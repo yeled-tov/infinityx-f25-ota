@@ -1,0 +1,115 @@
+name: Build patched Infinity-X for Qin F25
+
+on:
+  schedule:
+    - cron: "17 4 * * *"        # every day
+  workflow_dispatch:
+    inputs:
+      upstream_tag:
+        description: "Upstream release tag to build (empty = newest)"
+        required: false
+        default: ""
+      force:
+        description: "Rebuild even if already built"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Find upstream release
+        id: up
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/find_upstream.py --tag "${{ inputs.upstream_tag }}" --state ota.json | tee -a "$GITHUB_OUTPUT"
+          REV=$(cat patch/REVISION)
+          PREV_REV=$(python3 -c "import json;print(json.load(open('ota.json')).get('patch_rev',''))" 2>/dev/null || true)
+          echo "rev=$REV" >> "$GITHUB_OUTPUT"
+          if [ "$PREV_REV" != "$REV" ]; then echo "rev_changed=true" >> "$GITHUB_OUTPUT"; else echo "rev_changed=false" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Decide
+        id: go
+        run: |
+          if [ "${{ steps.up.outputs.built }}" = "false" ] || [ "${{ steps.up.outputs.rev_changed }}" = "true" ] || [ "${{ inputs.force }}" = "true" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"; echo "Building ${{ steps.up.outputs.asset }} rev ${{ steps.up.outputs.rev }}"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"; echo "Already built ${{ steps.up.outputs.asset }} rev ${{ steps.up.outputs.rev }} - nothing to do"
+          fi
+
+      - name: Free disk space
+        if: steps.go.outputs.run == 'true'
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost || true
+          df -h .
+
+      - name: Download upstream image
+        if: steps.go.outputs.run == 'true'
+        run: |
+          curl -fL --retry 5 -o upstream.img.xz "${{ steps.up.outputs.url }}"
+          test "$(stat -c %s upstream.img.xz)" = "${{ steps.up.outputs.size }}"
+          xz -T0 -d upstream.img.xz
+          mv upstream.img system.img
+          ls -l system.img
+
+      - name: Patch
+        if: steps.go.outputs.run == 'true'
+        id: patch
+        run: |
+          eval "$(python3 patch/read_props.py system.img ro.system.build.date.utc ro.build.version.release ro.build.version.security_patch)"
+          DATE=$(( ro_system_build_date_utc + ${{ steps.up.outputs.rev }} ))
+          OTA_URL="https://raw.githubusercontent.com/${{ github.repository }}/main/ota.json"
+          python3 patch/patch_gsi.py system.img --ota-url "$OTA_URL" --date-utc "$DATE"
+          echo "date=$DATE" >> "$GITHUB_OUTPUT"
+          echo "android=$ro_build_version_release" >> "$GITHUB_OUTPUT"
+          echo "spl=$ro_build_version_security_patch" >> "$GITHUB_OUTPUT"
+
+      - name: Compress
+        if: steps.go.outputs.run == 'true'
+        id: pack
+        run: |
+          NAME="Infinity-X-${{ steps.up.outputs.version }}-F25-${{ steps.up.outputs.date }}-r${{ steps.up.outputs.rev }}.img.xz"
+          xz -T0 -6 -c system.img > "$NAME"
+          rm -f system.img
+          SIZE=$(stat -c %s "$NAME")
+          if [ "$SIZE" -ge 2147483648 ]; then echo "asset larger than 2GiB, GitHub would refuse it"; exit 1; fi
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          echo "size=$SIZE" >> "$GITHUB_OUTPUT"
+          echo "sha256=$(sha256sum "$NAME" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: Publish release
+        if: steps.go.outputs.run == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ steps.up.outputs.tag }}-r${{ steps.up.outputs.rev }}"
+          NOTES="Infinity-X ${{ steps.up.outputs.version }} (Android ${{ steps.patch.outputs.android }}, patch ${{ steps.patch.outputs.spl }}) + Qin F25 TrustKernel keymaster fix + OTA. sha256: ${{ steps.pack.outputs.sha256 }}"
+          gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "$TAG" "${{ steps.pack.outputs.name }}" --title "Infinity-X ${{ steps.up.outputs.version }} F25 r${{ steps.up.outputs.rev }}" --notes "$NOTES"
+
+      - name: Update ota.json
+        if: steps.go.outputs.run == 'true'
+        run: |
+          TAG="${{ steps.up.outputs.tag }}-r${{ steps.up.outputs.rev }}"
+          URL="https://github.com/${{ github.repository }}/releases/download/$TAG/${{ steps.pack.outputs.name }}"
+          python3 scripts/make_ota_json.py --date "${{ steps.patch.outputs.date }}" \
+            --version "Infinity-X ${{ steps.up.outputs.version }} F25 r${{ steps.up.outputs.rev }}" \
+            --url "$URL" --size "${{ steps.pack.outputs.size }}" --sha256 "${{ steps.pack.outputs.sha256 }}" \
+            --variants "$(cat patch/VARIANTS)" --patch-rev "${{ steps.up.outputs.rev }}" \
+            --upstream-tag "${{ steps.up.outputs.tag }}" --upstream-asset "${{ steps.up.outputs.asset }}"
+          git config user.name "f25-ota-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add ota.json
+          git commit -m "ota: ${{ steps.pack.outputs.name }}"
+          git push
