@@ -79,23 +79,42 @@ jobs:
           echo "android=$ro_build_version_release" >> "$GITHUB_OUTPUT"
           echo "spl=$ro_build_version_security_patch" >> "$GITHUB_OUTPUT"
 
-      - name: Hebrew translation overlays
+      - name: Hebrew overlays + F25 settings app and service
         if: steps.go.outputs.run == 'true'
         run: |
           sudo apt-get install -y -qq e2fsprogs >/dev/null
           K=$(mktemp -d)
-          openssl req -x509 -newkey rsa:2048 -nodes -keyout "$K/key.pem" -out "$K/cert.pem" -days 10000 -subj "/CN=F25 Hebrew overlays" 2>/dev/null
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout "$K/key.pem" -out "$K/cert.pem" -days 10000 -subj "/CN=F25 build" 2>/dev/null
           openssl pkcs8 -topk8 -inform PEM -outform DER -in "$K/key.pem" -out "$K/key.pk8" -nocrypt
           python3 scripts/build_overlays.py --i18n i18n --out overlays --key "$K/key.pk8" --cert "$K/cert.pem" --sdk "$ANDROID_HOME"
+          mkdir -p extra
+          bash scripts/build_f25app.sh extra/F25Settings.apk "$K/key.pk8" "$K/cert.pem"
           rm -rf "$K"
-          bash scripts/inject_overlays.sh system.img overlays
+          sh -n f25/system/bin/f25d.sh
+          : > inject.list
+          for apk in overlays/*.apk; do n=$(basename "$apk" .apk); echo "$apk /system/product/overlay/$n/$n.apk 0644" >> inject.list; done
+          echo "extra/F25Settings.apk /system/app/F25Settings/F25Settings.apk 0644" >> inject.list
+          echo "f25/system/bin/f25d.sh /system/bin/f25d.sh 0755" >> inject.list
+          echo "f25/system/etc/init/f25d.rc /system/etc/init/f25d.rc 0644" >> inject.list
+          cat inject.list
+          bash scripts/inject_files.sh system.img inject.list
           echo "img_size=$(stat -c %s system.img)" >> "$GITHUB_ENV"
           echo "img_sha256=$(sha256sum system.img | cut -d' ' -f1)" >> "$GITHUB_ENV"
+
+      - name: Keep the built APKs (dry run)
+        if: steps.go.outputs.run == 'true' && inputs.dry_run
+        uses: actions/upload-artifact@v4
+        with:
+          name: f25-apks
+          path: |
+            overlays/*.apk
+            extra/*.apk
+          retention-days: 7
 
       - name: Dry run summary
         if: steps.go.outputs.run == 'true' && inputs.dry_run
         run: |
-          ls -l overlays
+          ls -l overlays extra
           echo "dry run finished: image patched and checked, nothing published"
 
       - name: Compress

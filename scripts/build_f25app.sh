@@ -1,0 +1,26 @@
+#!/bin/bash
+# Build the "F25 settings" app (f25/app) without Gradle: aapt2 + javac + d8 + zipalign + apksigner.
+# usage: build_f25app.sh OUT.apk KEY.pk8 CERT.pem
+set -euo pipefail
+OUT=$1; KEY=$2; CERT=$3
+SDK=${ANDROID_HOME:-$ANDROID_SDK_ROOT}
+BT=$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)
+JAR=$(ls "$SDK"/platforms/android-*/android.jar | sort -V | tail -1)
+APP=$(cd "$(dirname "$0")/../f25/app" && pwd)
+W=$(mktemp -d)
+echo "build-tools: $BT"; echo "android.jar: $JAR"
+
+"$BT/aapt2" compile --dir "$APP/res" -o "$W/res.zip"
+mkdir -p "$W/gen" "$W/classes" "$W/dex"
+"$BT/aapt2" link -o "$W/app.apk" -I "$JAR" --manifest "$APP/AndroidManifest.xml" \
+    --min-sdk-version 30 --target-sdk-version 30 --java "$W/gen" "$W/res.zip"
+javac -nowarn -source 8 -target 8 -bootclasspath "$JAR" -d "$W/classes" \
+    $(find "$W/gen" "$APP/src" -name '*.java') 2>&1 | grep -v 'bootstrap classpath\|^1 warning\|source value 8\|target value 8\|obsolete' || true
+test -f "$W/classes/org/f25/settings/MainActivity.class"
+"$BT/d8" --release --min-api 30 --lib "$JAR" --output "$W/dex" $(find "$W/classes" -name '*.class')
+(cd "$W/dex" && zip -q -j "$W/app.apk" classes.dex)
+"$BT/zipalign" -p -f 4 "$W/app.apk" "$W/aligned.apk"
+"$BT/apksigner" sign --key "$KEY" --cert "$CERT" --out "$OUT" "$W/aligned.apk"
+"$BT/apksigner" verify "$OUT"
+"$BT/aapt2" dump badging "$OUT" | head -3
+rm -rf "$W"

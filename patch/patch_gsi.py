@@ -28,11 +28,17 @@ from ext4x import Ext4  # noqa: E402
 RW = '/system/bin/rw-system.sh'
 MARK = '# [f25-fix]'
 
+# The TrustKernel HAL refuses to configure with an empty digest. Its value is not bound to keys (it changes on
+# every normal OTA), so a stable per-device value is enough: the saved one, else one derived from the serial
+# number and saved, so clean installs on any F25 work too.
 DIGEST_BLOCK = (
     '\n' + MARK + ' restore ro.boot.vbmeta.digest for the TrustKernel keymaster\n'
-    'if [ -z "$(getprop ro.boot.vbmeta.digest)" ] && [ -s /metadata/phh/vbmeta_digest ]; then\n'
-    '    resetprop_phh ro.boot.vbmeta.digest "$(cat /metadata/phh/vbmeta_digest)"\n'
-    '    echo "phhfix: vbmeta digest restored" > /dev/kmsg 2>/dev/null\n'
+    'if [ -z "$(getprop ro.boot.vbmeta.digest)" ]; then\n'
+    '    f=/metadata/phh/vbmeta_digest\n'
+    '    [ -s $f ] || { mkdir -p /metadata/phh; echo "$(getprop ro.serialno)-f25" | sha256sum | cut -c1-64 > $f; }\n'
+    '    d=$(cut -c1-64 $f 2>/dev/null)\n'
+    '    [ -n "$d" ] || d=$(echo "$(getprop ro.serialno)-f25" | sha256sum | cut -c1-64)\n'
+    '    resetprop_phh ro.boot.vbmeta.digest "$d"\n'
     'fi\n')
 
 OTA_BLOCK = (

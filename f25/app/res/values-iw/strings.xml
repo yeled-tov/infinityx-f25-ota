@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">הגדרות F25</string>
+    <string name="tile_title">הגדרות F25</string>
+    <string name="tile_summary">מסנן רעשים ברמקול, VoLTE, שיחות Wi-Fi</string>
+
+    <string name="sec_speaker">שיחות ברמקול (דיבורית)</string>
+    <string name="speaker_hint">ערך נמוך יותר = פחות סינון. כל שינוי נשמר מיד. אפשר לנסות שיחה ברמקול ולכוונן עד שהצד השני שומע אותך טוב.</string>
+    <string name="nr_title">מסנן רעשים</string>
+    <string name="exp_title">השתקת רקע בין מילים</string>
+    <string name="mic_title">הגברת מיקרופון</string>
+    <string name="agc_title">הגברה אוטומטית של הקול</string>
+    <string name="es_title">עוצמת דיכוי ההד</string>
+    <string name="es_hint">פחות דיכוי מעביר את הקול שלך גם כשהצד השני מדבר, אבל עלול לגרום להד.</string>
+    <string name="now">כרגע: %1$s</string>
+    <string name="stock">ברירת המחדל של הטלפון: %1$s</string>
+    <string name="off">כבוי</string>
+    <string name="db">‏%1$s dB</string>
+    <string name="db_plus">‏+%1$s dB</string>
+    <string name="agc_off">כבויה</string>
+    <string name="agc_10">קבועה ‎+10 dB</string>
+    <string name="agc_6_10">אוטומטית 6–10 dB</string>
+    <string name="agc_0_10">אוטומטית 0–10 dB</string>
+    <string name="es_strong">חזק</string>
+    <string name="es_weak">חלש</string>
+    <string name="btn_recommended">ערכים מומלצים</string>
+    <string name="btn_stock">ערכי היצרן</string>
+
+    <string name="sec_calls">שיחות</string>
+    <string name="ims_title">תיקון יציבות VoLTE</string>
+    <string name="ims_summary">מונע את הלולאה שמנתקת את ה-VoLTE (מומלץ להשאיר פועל). כיבוי נכנס לתוקף אחרי הפעלה מחדש.</string>
+    <string name="volte_title">VoLTE (שיחות 4G)</string>
+    <string name="volte_summary">הפעלה וכיבוי בהגדרות ה-SIM</string>
+    <string name="wfc_title">שיחות Wi-Fi</string>
+    <string name="wfc_summary">הפעלה, כיבוי והעדפה בהגדרות ה-SIM</string>
+
+    <string name="sec_other">שונות</string>
+    <string name="cts_title">חיפוש במעגל (Circle to Search)</string>
+    <string name="cts_summary">רק אפליקציית Google מזוהה כ-Pixel 9 Pro, שום דבר אחר לא משתנה</string>
+    <string name="pcs_title">תיקון הקריסה של Private Compute Services</string>
+    <string name="pcs_summary">משבית את השירות שקורס בכל הפעלה</string>
+
+    <string name="status_saved">נשמר, מחיל…</string>
+    <string name="status_applied">הוחל ✓</string>
+    <string name="status_after_call">נשמר ✓ ייכנס לתוקף אחרי השיחה</string>
+    <string name="status_no_service">נשמר. שירות F25 לא פועל כרגע (הוא מתחיל אחרי הפעלה מחדש).</string>
+</resources>

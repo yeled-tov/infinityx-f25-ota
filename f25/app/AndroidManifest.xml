@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="org.f25.settings"
+    android:versionCode="1"
+    android:versionName="1.0">
+
+    <application
+        android:label="@string/app_name"
+        android:icon="@drawable/ic_f25"
+        android:supportsRtl="true"
+        android:allowBackup="false"
+        android:theme="@android:style/Theme.DeviceDefault.DayNight">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:label="@string/app_name">
+            <!-- shown as an entry on the main Settings screen -->
+            <intent-filter>
+                <action android:name="com.android.settings.action.EXTRA_SETTINGS" />
+            </intent-filter>
+            <meta-data android:name="com.android.settings.category"
+                android:value="com.android.settings.category.ia.homepage" />
+            <meta-data android:name="com.android.settings.icon"
+                android:resource="@drawable/ic_f25" />
+            <meta-data android:name="com.android.settings.title"
+                android:resource="@string/tile_title" />
+            <meta-data android:name="com.android.settings.summary"
+                android:resource="@string/tile_summary" />
+            <meta-data android:name="com.android.settings.order"
+                android:value="-120" />
+        </activity>
+    </application>
+</manifest>

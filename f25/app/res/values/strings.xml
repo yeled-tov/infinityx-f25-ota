@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">F25 settings</string>
+    <string name="tile_title">F25 settings</string>
+    <string name="tile_summary">Speakerphone noise filter, VoLTE, Wi-Fi calling</string>
+
+    <string name="sec_speaker">Speakerphone calls</string>
+    <string name="speaker_hint">Lower values = less filtering. Changes are saved immediately; try a speakerphone call and adjust until the other side hears you well.</string>
+    <string name="nr_title">Noise filter</string>
+    <string name="exp_title">Background silencing between words</string>
+    <string name="mic_title">Microphone gain</string>
+    <string name="agc_title">Automatic voice boost</string>
+    <string name="es_title">Echo suppression limit</string>
+    <string name="es_hint">Less suppression lets your voice through while the other side talks, but may cause echo.</string>
+    <string name="now">Now: %1$s</string>
+    <string name="stock">Phone default: %1$s</string>
+    <string name="off">Off</string>
+    <string name="db">%1$s dB</string>
+    <string name="db_plus">+%1$s dB</string>
+    <string name="agc_off">Off</string>
+    <string name="agc_10">Fixed +10 dB</string>
+    <string name="agc_6_10">Auto 6–10 dB</string>
+    <string name="agc_0_10">Auto 0–10 dB</string>
+    <string name="es_strong">Strong</string>
+    <string name="es_weak">Weak</string>
+    <string name="btn_recommended">Recommended</string>
+    <string name="btn_stock">Phone defaults</string>
+
+    <string name="sec_calls">Calls</string>
+    <string name="ims_title">VoLTE stability fix</string>
+    <string name="ims_summary">Stops the loop that keeps dropping VoLTE (keep it on). Turning it off takes effect after a restart.</string>
+    <string name="volte_title">VoLTE (4G calling)</string>
+    <string name="volte_summary">On/off in the SIM settings</string>
+    <string name="wfc_title">Wi-Fi calling</string>
+    <string name="wfc_summary">On/off and preference in the SIM settings</string>
+
+    <string name="sec_other">Other</string>
+    <string name="cts_title">Circle to Search</string>
+    <string name="cts_summary">Shows only the Google app a Pixel 9 Pro, nothing else changes</string>
+    <string name="pcs_title">Private Compute Services crash fix</string>
+    <string name="pcs_summary">Disables the service that crashes on every boot</string>
+
+    <string name="status_saved">Saved, applying…</string>
+    <string name="status_applied">Applied ✓</string>
+    <string name="status_after_call">Saved ✓ will apply after the call</string>
+    <string name="status_no_service">Saved. The F25 service is not running (it starts after boot).</string>
+</resources>
