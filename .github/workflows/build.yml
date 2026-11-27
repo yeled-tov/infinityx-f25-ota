@@ -13,6 +13,10 @@ on:
         description: "Rebuild even if already built"
         type: boolean
         default: false
+      dry_run:
+        description: "Test only: patch and check the image, publish nothing"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -42,7 +46,7 @@ jobs:
       - name: Decide
         id: go
         run: |
-          if [ "${{ steps.up.outputs.built }}" = "false" ] || [ "${{ steps.up.outputs.rev_changed }}" = "true" ] || [ "${{ inputs.force }}" = "true" ]; then
+          if [ "${{ steps.up.outputs.built }}" = "false" ] || [ "${{ steps.up.outputs.rev_changed }}" = "true" ] || [ "${{ inputs.force }}" = "true" ] || [ "${{ inputs.dry_run }}" = "true" ]; then
             echo "run=true" >> "$GITHUB_OUTPUT"; echo "Building ${{ steps.up.outputs.asset }} rev ${{ steps.up.outputs.rev }}"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"; echo "Already built ${{ steps.up.outputs.asset }} rev ${{ steps.up.outputs.rev }} - nothing to do"
@@ -74,11 +78,28 @@ jobs:
           echo "date=$DATE" >> "$GITHUB_OUTPUT"
           echo "android=$ro_build_version_release" >> "$GITHUB_OUTPUT"
           echo "spl=$ro_build_version_security_patch" >> "$GITHUB_OUTPUT"
-          echo "img_size=$(stat -c %s system.img)" >> "$GITHUB_OUTPUT"
-          echo "img_sha256=$(sha256sum system.img | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: Hebrew translation overlays
+        if: steps.go.outputs.run == 'true'
+        run: |
+          sudo apt-get install -y -qq e2fsprogs >/dev/null
+          K=$(mktemp -d)
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout "$K/key.pem" -out "$K/cert.pem" -days 10000 -subj "/CN=F25 Hebrew overlays" 2>/dev/null
+          openssl pkcs8 -topk8 -inform PEM -outform DER -in "$K/key.pem" -out "$K/key.pk8" -nocrypt
+          python3 scripts/build_overlays.py --i18n i18n --out overlays --key "$K/key.pk8" --cert "$K/cert.pem" --sdk "$ANDROID_HOME"
+          rm -rf "$K"
+          bash scripts/inject_overlays.sh system.img overlays
+          echo "img_size=$(stat -c %s system.img)" >> "$GITHUB_ENV"
+          echo "img_sha256=$(sha256sum system.img | cut -d' ' -f1)" >> "$GITHUB_ENV"
+
+      - name: Dry run summary
+        if: steps.go.outputs.run == 'true' && inputs.dry_run
+        run: |
+          ls -l overlays
+          echo "dry run finished: image patched and checked, nothing published"
 
       - name: Compress
-        if: steps.go.outputs.run == 'true'
+        if: steps.go.outputs.run == 'true' && !inputs.dry_run
         id: pack
         run: |
           NAME="Infinity-X-${{ steps.up.outputs.version }}-F25-${{ steps.up.outputs.date }}-r${{ steps.up.outputs.rev }}.img.xz"
@@ -91,27 +112,27 @@ jobs:
           echo "sha256=$(sha256sum "$NAME" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 
       - name: Publish release
-        if: steps.go.outputs.run == 'true'
+        if: steps.go.outputs.run == 'true' && !inputs.dry_run
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="${{ steps.up.outputs.tag }}-r${{ steps.up.outputs.rev }}"
-          NOTES="Infinity-X ${{ steps.up.outputs.version }} (Android ${{ steps.patch.outputs.android }}, patch ${{ steps.patch.outputs.spl }}) + Qin F25 fixes (TrustKernel keymaster, 6 GiB OTA slot) + OTA. sha256: ${{ steps.pack.outputs.sha256 }}"
+          NOTES="Infinity-X ${{ steps.up.outputs.version }} (Android ${{ steps.patch.outputs.android }}, patch ${{ steps.patch.outputs.spl }}) + Qin F25 fixes (TrustKernel keymaster, 6 GiB OTA slot, Hebrew translations) + OTA. sha256: ${{ steps.pack.outputs.sha256 }}"
           gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
           gh release create "$TAG" "${{ steps.pack.outputs.name }}" --title "Infinity-X ${{ steps.up.outputs.version }} F25 r${{ steps.up.outputs.rev }}" --notes "$NOTES"
 
       - name: Update ota.json
-        if: steps.go.outputs.run == 'true'
+        if: steps.go.outputs.run == 'true' && !inputs.dry_run
         run: |
           TAG="${{ steps.up.outputs.tag }}-r${{ steps.up.outputs.rev }}"
           URL="https://github.com/${{ github.repository }}/releases/download/$TAG/${{ steps.pack.outputs.name }}"
           python3 scripts/make_ota_json.py --date "${{ steps.patch.outputs.date }}" \
             --version "Infinity-X ${{ steps.up.outputs.version }} F25 r${{ steps.up.outputs.rev }}" \
             --url "$URL" --size "${{ steps.pack.outputs.size }}" --sha256 "${{ steps.pack.outputs.sha256 }}" \
-            --img-size "${{ steps.patch.outputs.img_size }}" --img-sha256 "${{ steps.patch.outputs.img_sha256 }}"             --variants "$(cat patch/VARIANTS)" --patch-rev "${{ steps.up.outputs.rev }}" \
+            --img-size "$img_size" --img-sha256 "$img_sha256"             --variants "$(cat patch/VARIANTS)" --patch-rev "${{ steps.up.outputs.rev }}" \
             --upstream-tag "${{ steps.up.outputs.tag }}" --upstream-asset "${{ steps.up.outputs.asset }}"
           git config user.name "f25-ota-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add ota.json
           git commit -m "ota: ${{ steps.pack.outputs.name }}"
-          git push
+          git pull --rebase -q origin main && git push
