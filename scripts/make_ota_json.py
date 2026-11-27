@@ -13,6 +13,8 @@ ap.add_argument('--version', required=True)
 ap.add_argument('--url', required=True)
 ap.add_argument('--size', required=True, type=int)
 ap.add_argument('--sha256', required=True)
+ap.add_argument('--img-size', default='', help='size of the uncompressed system image')
+ap.add_argument('--img-sha256', default='', help='sha256 of the uncompressed system image')
 ap.add_argument('--variants', default='infinity_gsi', help='comma separated variant names')
 ap.add_argument('--patch-rev', required=True)
 ap.add_argument('--upstream-tag', required=True)
@@ -23,6 +25,8 @@ doc = {
     'version': a.version,
     'variants': [{'name': v.strip(), 'size': str(a.size), 'url': a.url} for v in a.variants.split(',') if v.strip()],
     'sha256': a.sha256,
+    'img_size': str(a.img_size),
+    'img_sha256': a.img_sha256,
     'patch_rev': str(a.patch_rev),
     'upstream_tag': a.upstream_tag,
     'upstream_asset': a.upstream_asset,

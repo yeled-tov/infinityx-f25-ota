@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Patch an Infinity-X GSI system image (ext4, raw) in place for the Qin F25 (MT6768, TrustKernel Keymaster 4.1).
 
-Only /system/bin/rw-system.sh is modified, and only its contents: the file keeps its exact length and inode,
-so the rest of the image stays byte-identical. Space for the new lines is taken from comment lines.
+Only file contents are modified, never sizes or inodes, so the rest of the image stays byte-identical:
+/system/bin/rw-system.sh (space for the new lines is taken from comment lines) and one instruction of
+/system/bin/phh-ota.
 
 Fixes (both needed for TrustKernel Keymaster 4.1 on GSIs whose bootloader only passes verifiedbootstate):
  1. ro.boot.vbmeta.digest is restored early from /metadata/phh/vbmeta_digest (init no longer sets it).
@@ -10,8 +11,11 @@ Fixes (both needed for TrustKernel Keymaster 4.1 on GSIs whose bootloader only p
     fixSPL() tmpfs/bind-mount mechanism, because the libc per-process "debug.phh.props" redirect no longer works.
 Extra:
  3. ro.system.ota.json_url is pointed at this project's ota.json so the Treble app updater finds new builds.
+ 4. phh-ota creates its update slot with a fixed 4 GiB size, but Infinity-X GAPPS images are bigger (4.27 GiB for 4.2),
+    so an on-phone update fails at the end of the download. The slot is raised to 6 GiB. Note: the slot is created
+    by the phh-ota of the system that is *running* when the update is installed.
 
-usage: patch_gsi.py IMAGE [--ota-url URL] [--check]
+usage: patch_gsi.py IMAGE [--ota-url URL] [--date-utc N] [--check]
 """
 import argparse
 import os
@@ -58,8 +62,53 @@ for a, b in (('ro.boot.verifiedbootstate', 'ro.keymaster.xxx.vbootstt'),
     assert len(a) == len(b)
 
 
+PHH_OTA = '/system/bin/phh-ota'
+# IImageManager::CreateBackingImage(name, size, flags, ...) is called with the size in x2
+SLOT_OLD = struct.pack('<II', 0xD2C00022, 0x2A1F03E3)  # mov x2, #0x100000000 (4 GiB) ; mov w3, wzr
+SLOT_NEW = struct.pack('<II', 0xB26107E2, 0x2A1F03E3)  # mov x2, #0x180000000 (6 GiB) ; mov w3, wzr
+SLOT_SIZE = 6 << 30
+
+
 class PatchError(Exception):
     pass
+
+
+def file_extents(fs, n):
+    ino = fs.inode(n)
+    if not struct.unpack_from('<I', ino, 32)[0] & 0x80000:
+        raise PatchError('inode %d is not extent mapped' % n)
+    return fs.extents(ino[40:100])
+
+
+def assert_exclusive(fs, targets):
+    """The image is built with shared_blocks (dedup): make sure no other inode uses the blocks we overwrite."""
+    sb = fs.read_at(1024, 1024)
+    if not struct.unpack_from('<I', sb, 0x64)[0] & 0x4000:
+        return
+    blocks = {}
+    for n, exts in targets.items():
+        for _l, ln, p, _u in exts:
+            for b in range(p, p + ln):
+                blocks[b] = n
+    lo, hi = min(blocks), max(blocks)
+    for n in range(1, struct.unpack_from('<I', sb, 0)[0] + 1):
+        if n in targets:
+            continue
+        ino = fs.inode(n)
+        if struct.unpack_from('<H', ino, 26)[0] == 0:
+            continue
+        flags = struct.unpack_from('<I', ino, 32)[0]
+        if not flags & 0x80000 or flags & 0x10000000:
+            continue
+        try:
+            exts = fs.extents(ino[40:100])
+        except ValueError:
+            continue
+        for _l, ln, p, _u in exts:
+            if p <= hi and p + ln > lo:
+                shared = [b for b in range(max(p, lo), min(p + ln, hi + 1)) if b in blocks]
+                if shared:
+                    raise PatchError('block %d of inode %d is shared with inode %d' % (shared[0], blocks[shared[0]], n))
 
 
 def insert_after(text, anchor, block, what):
@@ -116,21 +165,41 @@ def fit_length(text, size):
 
 
 def write_in_place(img, fs, exts, data):
+    """Write `data` over the file's blocks. Holes (sparse files such as phh-ota) must stay all-zero."""
     size = len(data)
-    written = 0
+    covered = []
+    for lblk, ln, pblk, uninit in exts:
+        start = lblk * fs.bs
+        if start >= size:
+            continue
+        if uninit or not pblk:
+            raise PatchError('unexpected uninitialized extent')
+        covered.append((start, min(start + ln * fs.bs, size), pblk))
+    pos = 0
+    for a, b, _p in sorted(covered):
+        if a > pos and any(data[pos:a]):
+            raise PatchError('non-zero data would fall into a hole of the file')
+        pos = max(pos, b)
+    if any(data[pos:size]):
+        raise PatchError('data is longer than the mapped blocks')
     with open(img, 'r+b') as f:
-        for lblk, ln, pblk, uninit in exts:
-            start = lblk * fs.bs
-            if start >= size:
-                continue
-            nb = min(ln * fs.bs, size - start)
-            if uninit or not pblk:
-                raise PatchError('unexpected uninitialized extent')
+        for a, b, pblk in covered:
             f.seek(pblk * fs.bs)
-            f.write(data[start:start + nb])
-            written += nb
-    if written != size:
-        raise PatchError('short write')
+            f.write(data[a:b])
+
+
+def phh_ota_new_data(fs):
+    """Returns (inode, new bytes) or (None, reason)."""
+    try:
+        n = fs.lookup(PHH_OTA)
+    except FileNotFoundError:
+        return None, 'phh-ota not in image'
+    data = fs.data(n)
+    if SLOT_OLD not in data and data.count(SLOT_NEW) == 1:
+        return None, 'phh-ota already uses 6 GiB'
+    if data.count(SLOT_OLD) != 1:
+        return None, 'phh-ota slot-size instruction not found (%d matches); upstream changed it?' % data.count(SLOT_OLD)
+    return n, data.replace(SLOT_OLD, SLOT_NEW)
 
 
 def main():
@@ -140,24 +209,34 @@ def main():
     ap.add_argument('--date-utc', default='', help='value for ro.system.build.date.utc (upstream + revision)')
     ap.add_argument('--check', action='store_true', help='only verify the patch would apply')
     a = ap.parse_args()
+    if os.path.getsize(a.image) > SLOT_SIZE:
+        raise PatchError('image is bigger than the 6 GiB update slot')
     fs = Ext4(a.image)
     n = fs.lookup(RW)
-    ino = fs.inode(n)
-    if not struct.unpack_from('<I', ino, 32)[0] & 0x80000:
-        raise PatchError('rw-system.sh is not extent mapped')
-    exts = fs.extents(ino[40:100])
+    exts = file_extents(fs, n)
     orig = fs.data(n)
     text = orig.decode('utf-8')
     new = fit_length(build_new_text(text, a.ota_url, a.date_utc), len(orig)).encode('utf-8')
+    on, onew = phh_ota_new_data(fs)
+    writes = {n: (exts, new)}
+    if on is None:
+        print('::warning::%s' % onew)
+    else:
+        writes[on] = (file_extents(fs, on), onew)
+    assert_exclusive(fs, {k: v[0] for k, v in writes.items()})
     if a.check:
-        print('OK: patch applies (%d bytes)' % len(orig))
+        print('OK: patch applies (%s)' % ', '.join(str(k) for k in writes))
         return
-    write_in_place(a.image, fs, exts, new)
+    for k, (e, d) in writes.items():
+        write_in_place(a.image, fs, e, d)
     fs.f.close()
     back = Ext4(a.image)
-    if back.data(back.lookup(RW)) != new:
-        raise PatchError('verification failed')
+    for k, (_e, d) in writes.items():
+        if back.data(k) != d:
+            raise PatchError('verification failed for inode %d' % k)
     print('patched %s (%d bytes, same length)' % (RW, len(orig)))
+    if on is not None:
+        print('patched %s: update slot 4 GiB -> 6 GiB' % PHH_OTA)
 
 
 if __name__ == '__main__':

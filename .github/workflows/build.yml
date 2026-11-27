@@ -74,6 +74,8 @@ jobs:
           echo "date=$DATE" >> "$GITHUB_OUTPUT"
           echo "android=$ro_build_version_release" >> "$GITHUB_OUTPUT"
           echo "spl=$ro_build_version_security_patch" >> "$GITHUB_OUTPUT"
+          echo "img_size=$(stat -c %s system.img)" >> "$GITHUB_OUTPUT"
+          echo "img_sha256=$(sha256sum system.img | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 
       - name: Compress
         if: steps.go.outputs.run == 'true'
@@ -94,7 +96,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="${{ steps.up.outputs.tag }}-r${{ steps.up.outputs.rev }}"
-          NOTES="Infinity-X ${{ steps.up.outputs.version }} (Android ${{ steps.patch.outputs.android }}, patch ${{ steps.patch.outputs.spl }}) + Qin F25 TrustKernel keymaster fix + OTA. sha256: ${{ steps.pack.outputs.sha256 }}"
+          NOTES="Infinity-X ${{ steps.up.outputs.version }} (Android ${{ steps.patch.outputs.android }}, patch ${{ steps.patch.outputs.spl }}) + Qin F25 fixes (TrustKernel keymaster, 6 GiB OTA slot) + OTA. sha256: ${{ steps.pack.outputs.sha256 }}"
           gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
           gh release create "$TAG" "${{ steps.pack.outputs.name }}" --title "Infinity-X ${{ steps.up.outputs.version }} F25 r${{ steps.up.outputs.rev }}" --notes "$NOTES"
 
@@ -106,7 +108,7 @@ jobs:
           python3 scripts/make_ota_json.py --date "${{ steps.patch.outputs.date }}" \
             --version "Infinity-X ${{ steps.up.outputs.version }} F25 r${{ steps.up.outputs.rev }}" \
             --url "$URL" --size "${{ steps.pack.outputs.size }}" --sha256 "${{ steps.pack.outputs.sha256 }}" \
-            --variants "$(cat patch/VARIANTS)" --patch-rev "${{ steps.up.outputs.rev }}" \
+            --img-size "${{ steps.patch.outputs.img_size }}" --img-sha256 "${{ steps.patch.outputs.img_sha256 }}"             --variants "$(cat patch/VARIANTS)" --patch-rev "${{ steps.up.outputs.rev }}" \
             --upstream-tag "${{ steps.up.outputs.tag }}" --upstream-asset "${{ steps.up.outputs.asset }}"
           git config user.name "f25-ota-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
