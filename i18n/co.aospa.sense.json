@@ -1,0 +1,18 @@
+{
+ "app_name": "שירות זיהוי פנים",
+ "attr_light_dark": "צריך יותר אור על הפנים",
+ "attr_light_high": "יש יותר מדי אור על הפנים",
+ "attr_light_shadow": "יש יותר מדי צללים על הפנים",
+ "btn_try_again": "ניסיון חוזר",
+ "face_enroll_description": "אל תזוז, וודא שאתה במקום מואר היטב",
+ "face_enroll_title": "מרכז את הפנים במצלמה",
+ "face_try_again_description": "הקש למטה כדי לנסות שוב. בפעם הבאה, וודא שאתה במקום מואר ושדבר לא מסתיר את הפנים",
+ "face_try_again_title": "לא הצלחנו לצלם את הפנים שלך",
+ "nav_rail_collapsed_a11y_label": "מכווץ",
+ "nav_rail_expanded_a11y_label": "מורחב",
+ "unlock_failed_face_blur": "הפנים מטושטשות מדי",
+ "unlock_failed_face_large": "הפנים קרובות מדי",
+ "unlock_failed_face_multi": "זוהו יותר מדי פנים",
+ "unlock_failed_face_not_complete": "זוהה רק חלק מהפנים",
+ "unlock_failed_face_small": "הפנים רחוקות מדי"
+}

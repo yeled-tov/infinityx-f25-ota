@@ -1,0 +1,15 @@
+{
+ "launcher_restart_message": "כדי שכל השינויים ייכנסו לתוקף, צריך להפעיל מחדש את מסך הבית. להפעיל מחדש עכשיו?",
+ "launcher_restart_title": "נדרשת הפעלה מחדש של מסך הבית",
+ "notification_channel_sleep": "מצב שינה",
+ "settings_restart_message": "כדי שכל השינויים ייכנסו לתוקף, צריך להפעיל מחדש את אפליקציית ההגדרות. להפעיל מחדש עכשיו?",
+ "settings_restart_title": "נדרשת הפעלה מחדש של ההגדרות",
+ "sleep_mode_disabled_toast": "מצב שינה כובה",
+ "sleep_mode_enabled_toast": "מצב שינה הופעל",
+ "sleep_mode_notification_content": "יש להקיש כדי לכבות את מצב השינה",
+ "sleep_mode_notification_title": "מצב שינה מופעל",
+ "system_restart_message": "כדי שכל השינויים ייכנסו לתוקף, צריך להפעיל מחדש את המערכת. להפעיל מחדש עכשיו?",
+ "system_restart_title": "נדרשת הפעלה מחדש של המערכת",
+ "systemui_restart_message": "כדי שכל השינויים ייכנסו לתוקף, צריך להפעיל מחדש את ממשק המערכת. להפעיל מחדש עכשיו?",
+ "systemui_restart_title": "נדרשת הפעלה מחדש של ממשק המערכת"
+}
