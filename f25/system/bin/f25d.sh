@@ -19,7 +19,13 @@ PCS=com.google.android.as.oss/com.google.android.apps.miphone.astrea.grpc.Astrea
 GSA=com.google.android.googlequicksearchbox
 GSA_ENTRY='"com.google.android.googlequicksearchbox":{"MANUFACTURER":"Google","BRAND":"google","MODEL":"Pixel 9 Pro","DEVICE":"caiman","PRODUCT":"caiman"}'
 
+STATE=/data/system/f25d.state
+
 say() { echo "f25d: $*" > /dev/kmsg 2>/dev/null; }
+
+# last value applied for slow actions (pm), so a slider move does not re-run them
+last() { grep -m1 "^$1=" "$STATE" 2>/dev/null | cut -d= -f2; }
+remember() { { grep -v "^$1=" "$STATE" 2>/dev/null; echo "$1=$2"; } > "$STATE.tmp"; mv -f "$STATE.tmp" "$STATE"; }
 
 # get KEY DEFAULT MIN MAX -> number from the app's file, or DEFAULT
 get() {
@@ -75,18 +81,19 @@ speech_apply() {
     [ -d "$DSTDIR" ] || { mkdir -p "$DSTDIR"; newdir=1; }
     chown audioserver:audio "$DSTDIR"; chmod 0770 "$DSTDIR"; chcon u:object_r:mtk_audiohal_data_file:s0 "$DSTDIR"
     tmp=$DSTDIR/.f25.tmp
-    unit=""
-    while IFS= read -r line || [ -n "$line" ]; do
-        case $line in
-            *'<ParamUnit param_id="'*) unit=${line#*param_id=\"}; unit=${unit%%\"*} ;;
-            *'</ParamUnit>'*) unit="" ;;
-        esac
-        case $line in
-            *'name="speech_mode_para"'*)
-                case "$ids" in *" $unit "*) [ -n "$unit" ] && line=$(fix_line "$line") ;; esac ;;
-        esac
-        printf '%s\n' "$line"
-    done < "$SRC" > "$tmp"
+    # rewrite only the speech_mode_para line of each hands-free ParamUnit (sed line replace, fast)
+    script=$DSTDIR/.f25.sed
+    : > "$script"
+    for id in $ids; do
+        start=$(grep -n "<ParamUnit param_id=\"$id\">" "$SRC" | head -1 | cut -d: -f1)
+        [ -n "$start" ] || continue
+        off=$(tail -n +"$start" "$SRC" | grep -n -m1 'name="speech_mode_para"' | cut -d: -f1)
+        [ -n "$off" ] || continue
+        ln=$((start + off - 1))
+        printf '%sc\\\n%s\n' "$ln" "$(fix_line "$(sed -n "${ln}p" "$SRC")")" >> "$script"
+    done
+    sed -f "$script" "$SRC" > "$tmp"
+    rm -f "$script"
     if [ "$NR,$EX,$MIC,$AGC,$ES" = "$STOCK" ] || ! grep -q '</AudioParam>' "$tmp"; then
         rm -f "$tmp"; SPEECH=stock
         [ -f "$DST" ] || return
@@ -125,8 +132,11 @@ ims_apply() {
 
 # ---------- Private Compute Services crash on every boot ----------
 pcs_apply() {
-    pm path com.google.android.as.oss > /dev/null 2>&1 || return
-    if [ "$(get pcs_fix 1 0 1)" = 1 ]; then pm disable "$PCS" > /dev/null 2>&1; else pm enable "$PCS" > /dev/null 2>&1; fi
+    want=$(get pcs_fix 1 0 1)
+    [ "$FORCE" = 1 ] || [ "$(last pcs)" != "$want" ] || return 0
+    pm path com.google.android.as.oss > /dev/null 2>&1 || return 0
+    if [ "$want" = 1 ]; then pm disable "$PCS" > /dev/null 2>&1; else pm enable "$PCS" > /dev/null 2>&1; fi
+    remember pcs "$want"
 }
 
 # ---------- Circle to Search: show only the Google app a Pixel ----------
@@ -153,7 +163,7 @@ cts_apply() {
 }
 
 write_status() {
-    [ -d "$DIR" ] || return
+    [ -d "$DIR" ] || return 0
     owner=$(stat -c '%u:%g' "$DIR"); ctx=$(stat -c '%C' "$DIR")
     t=$DIR/.status.tmp
     {
@@ -175,17 +185,19 @@ apply_all() {
     write_status
 }
 
+FORCE=0
 case "$1" in
     watch)
-        apply_all
+        FORCE=1; apply_all; FORCE=0
         while true; do
             while [ ! -d "$DIR" ]; do sleep 30; done
             inotifyd "$0" "$DIR:wy"
             sleep 5
         done ;;
     apply|"")
-        apply_all ;;
+        FORCE=1; apply_all ;;
     *)
         # inotifyd: EVENT DIR FILE - only react to the settings file itself
         [ "$3" = f25.conf ] && apply_all ;;
 esac
+exit 0
