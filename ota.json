@@ -1,15 +1,17 @@
 {
-  "date": "1795203559",
-  "version": "Infinity-X 4.2 F25 r1",
+  "date": "1795203560",
+  "version": "Infinity-X 4.2 F25 r2",
   "variants": [
     {
       "name": "infinity_gsi",
-      "size": "1817950764",
-      "url": "https://github.com/yeled-tov/infinityx-f25-ota/releases/download/2026-11-20-r1/Infinity-X-4.2-F25-20261120-r1.img.xz"
+      "size": "1817950816",
+      "url": "https://github.com/yeled-tov/infinityx-f25-ota/releases/download/2026-11-20-r2/Infinity-X-4.2-F25-20261120-r2.img.xz"
     }
   ],
-  "sha256": "a5c08ad2406e97afd7b4fee0125464e432f3d0cede442160c32e56ad62fb0315",
-  "patch_rev": "1",
+  "sha256": "2c75a0bdbd7c33cd8c3f75cdbea1b72ebec7760472a1cf7c5f401d8fce949d25",
+  "img_size": "4586856448",
+  "img_sha256": "b9dab33ffcb05084299fba809d1585cd29a52804307656c865a805c95a17c659",
+  "patch_rev": "2",
   "upstream_tag": "2026-11-20",
   "upstream_asset": "Infinity-X-4.2-GSI_treble_arm64-ab-GAPPS-Official-20261120.img.xz"
 }
