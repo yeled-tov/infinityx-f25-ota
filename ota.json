@@ -1,6 +1,6 @@
 {
   "date": "1795750695",
-  "version": "Infinity-X 4.2 F25 r2",
+  "version": "F25 עדכון 3 · Infinity-X 4.2",
   "variants": [
     {
       "name": "infinity_gsi",
@@ -11,7 +11,9 @@
   "sha256": "5bba39682e2293a3e77e9794ccb220523e906f77145282fad37afa07c3c40494",
   "img_size": "4406812672",
   "img_sha256": "5ef66110ada0aafd2f3837eaa3b1bad8fee52fea09f9adc169e399718865ff68",
-  "patch_rev": "2",
   "upstream_tag": "2026-11-27",
-  "upstream_asset": "Infinity-X-4.2-GSI_treble_arm64-ab-GAPPS-Official-20261127.img.xz"
+  "upstream_asset": "Infinity-X-4.2-GSI_treble_arm64-ab-GAPPS-Official-20261127.img.xz",
+  "f25_update": 3,
+  "source_hash": "6f0a7a1740c928821462824a82940f2773b227fa",
+  "changelog": "חדש\n- בסיס חדש: Infinity-X 4.2 מ-27.11.2026.\n- מסך \"הגדרות F25\" בעמוד הראשי של ההגדרות: פסים לכיוון מסנן הרעשים בשיחה ברמקול\n  (מכבוי עד 23dB), השתקת רקע, הגברת מיקרופון, הגברה אוטומטית ודיכוי הד; מתגים לתיקון VoLTE,\n  חיפוש במעגל ותיקון הקריסה של Private Compute Services; קיצורים ל-VoLTE ולשיחות Wi-Fi.\n- תרגום לעברית של 1,458 מחרוזות ב-12 אפליקציות.\n- תיקון השבב עובד גם בטלפונים אחרים (בלי קובץ שנשמר מראש), כך שאפשר לצרוב את המערכת לכל F25.\n\nבעיות ידועות\n- התרגום לא מופיע בפועל בטלפון – בבדיקה.\n- אחרי עדכון מהטלפון הרוט (Magisk) לא חוזר – בבדיקה."
 }
