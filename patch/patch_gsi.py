@@ -47,6 +47,7 @@ OTA_BLOCK = (
 
 # build date shown to the updater = upstream date + patch revision (lets a re-patched build count as newer)
 DATE_BLOCK = MARK + ' build revision\nresetprop_phh ro.system.build.date.utc "{date}"\n'
+UPDATE_BLOCK = MARK + ' our update number\nresetprop_phh ro.f25.update "{n}"\n'
 
 KM_BLOCK = (
     '        ' + MARK + ' 17 libc ignores debug.phh.props: rewrite the TrustKernel HAL chain directly\n'
@@ -124,11 +125,12 @@ def insert_after(text, anchor, block, what):
     return text.replace(anchor, anchor + block)
 
 
-def build_new_text(text, ota_url, date_utc=''):
+def build_new_text(text, ota_url, date_utc='', update=''):
     if MARK in text:
         raise PatchError('image is already patched')
     t = text
     extra = (OTA_BLOCK.format(url=ota_url) if ota_url else '') + (DATE_BLOCK.format(date=date_utc) if date_utc else '')
+    extra += UPDATE_BLOCK.format(n=update) if update else ''
     t = insert_after(t, 'setprop sys.usb.ffs.aio_compat true\n', DIGEST_BLOCK + extra, 'digest/ota')
     t = insert_after(t, '        setprop ro.keymaster.brn Android\n', KM_BLOCK, 'keymaster block')
     loop_old = ' $additional; do\n'
@@ -213,6 +215,7 @@ def main():
     ap.add_argument('image')
     ap.add_argument('--ota-url', default='')
     ap.add_argument('--date-utc', default='', help='value for ro.system.build.date.utc (upstream + revision)')
+    ap.add_argument('--f25-update', default='', help='our update number (ro.f25.update)')
     ap.add_argument('--check', action='store_true', help='only verify the patch would apply')
     a = ap.parse_args()
     if os.path.getsize(a.image) > SLOT_SIZE:
@@ -222,7 +225,7 @@ def main():
     exts = file_extents(fs, n)
     orig = fs.data(n)
     text = orig.decode('utf-8')
-    new = fit_length(build_new_text(text, a.ota_url, a.date_utc), len(orig)).encode('utf-8')
+    new = fit_length(build_new_text(text, a.ota_url, a.date_utc, a.f25_update), len(orig)).encode('utf-8')
     on, onew = phh_ota_new_data(fs)
     writes = {n: (exts, new)}
     if on is None:

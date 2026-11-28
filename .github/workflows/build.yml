@@ -1,5 +1,8 @@
 name: Build patched Infinity-X for Qin F25
 
+# A numbered "F25 update" (עדכון 1, 2, 3 ...) is built when Infinity-X publishes a new GSI or when anything
+# that goes into the image changes (patch/, f25/, i18n/, scripts/). Release notes come from CHANGELOG.md.
+
 on:
   schedule:
     - cron: "17 4 * * *"        # every day
@@ -10,7 +13,7 @@ on:
         required: false
         default: ""
       force:
-        description: "Rebuild even if already built"
+        description: "Build a new update even if nothing changed"
         type: boolean
         default: false
       dry_run:
@@ -32,24 +35,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Find upstream release
+      - name: Find upstream release and plan the update number
         id: up
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          python3 scripts/find_upstream.py --tag "${{ inputs.upstream_tag }}" --state ota.json | tee -a "$GITHUB_OUTPUT"
-          REV=$(cat patch/REVISION)
-          PREV_REV=$(python3 -c "import json;print(json.load(open('ota.json')).get('patch_rev',''))" 2>/dev/null || true)
-          echo "rev=$REV" >> "$GITHUB_OUTPUT"
-          if [ "$PREV_REV" != "$REV" ]; then echo "rev_changed=true" >> "$GITHUB_OUTPUT"; else echo "rev_changed=false" >> "$GITHUB_OUTPUT"; fi
+          python3 scripts/find_upstream.py --tag "${{ inputs.upstream_tag }}" --state ota.json --body-out upstream_notes.md | tee -a "$GITHUB_OUTPUT"
+          python3 scripts/release_info.py plan | tee -a "$GITHUB_OUTPUT"
 
       - name: Decide
         id: go
         run: |
-          if [ "${{ steps.up.outputs.built }}" = "false" ] || [ "${{ steps.up.outputs.rev_changed }}" = "true" ] || [ "${{ inputs.force }}" = "true" ] || [ "${{ inputs.dry_run }}" = "true" ]; then
-            echo "run=true" >> "$GITHUB_OUTPUT"; echo "Building ${{ steps.up.outputs.asset }} rev ${{ steps.up.outputs.rev }}"
+          if [ "${{ steps.up.outputs.built }}" = "false" ] || [ "${{ steps.up.outputs.source_changed }}" = "true" ] || [ "${{ inputs.force }}" = "true" ] || [ "${{ inputs.dry_run }}" = "true" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"; echo "Building F25 update ${{ steps.up.outputs.number }} on ${{ steps.up.outputs.asset }}"
           else
-            echo "run=false" >> "$GITHUB_OUTPUT"; echo "Already built ${{ steps.up.outputs.asset }} rev ${{ steps.up.outputs.rev }} - nothing to do"
+            echo "run=false" >> "$GITHUB_OUTPUT"; echo "Nothing new (upstream ${{ steps.up.outputs.asset }} already built, sources unchanged)"
           fi
 
       - name: Free disk space
@@ -72,9 +72,10 @@ jobs:
         id: patch
         run: |
           eval "$(python3 patch/read_props.py system.img ro.system.build.date.utc ro.build.version.release ro.build.version.security_patch)"
-          DATE=$(( ro_system_build_date_utc + ${{ steps.up.outputs.rev }} ))
+          N=${{ steps.up.outputs.number }}
+          DATE=$(( ro_system_build_date_utc + N ))
           OTA_URL="https://raw.githubusercontent.com/${{ github.repository }}/main/ota.json"
-          python3 patch/patch_gsi.py system.img --ota-url "$OTA_URL" --date-utc "$DATE"
+          python3 patch/patch_gsi.py system.img --ota-url "$OTA_URL" --date-utc "$DATE" --f25-update "$N"
           echo "date=$DATE" >> "$GITHUB_OUTPUT"
           echo "android=$ro_build_version_release" >> "$GITHUB_OUTPUT"
           echo "spl=$ro_build_version_security_patch" >> "$GITHUB_OUTPUT"
@@ -121,7 +122,7 @@ jobs:
         if: steps.go.outputs.run == 'true' && !inputs.dry_run
         id: pack
         run: |
-          NAME="Infinity-X-${{ steps.up.outputs.version }}-F25-${{ steps.up.outputs.date }}-r${{ steps.up.outputs.rev }}.img.xz"
+          NAME="F25-Update-${{ steps.up.outputs.number }}_Infinity-X-${{ steps.up.outputs.version }}-${{ steps.up.outputs.date }}.img.xz"
           xz -T0 -6 -c system.img > "$NAME"
           rm -f system.img
           SIZE=$(stat -c %s "$NAME")
@@ -130,28 +131,42 @@ jobs:
           echo "size=$SIZE" >> "$GITHUB_OUTPUT"
           echo "sha256=$(sha256sum "$NAME" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 
+      - name: Release notes
+        if: steps.go.outputs.run == 'true' && !inputs.dry_run
+        id: notes
+        run: |
+          python3 scripts/release_info.py notes ${{ steps.up.outputs.number }} --date "$(TZ=Asia/Jerusalem date +%d.%m.%Y)" \
+            --upstream-ver "${{ steps.up.outputs.version }}" --upstream-date "${{ steps.up.outputs.date }}" --upstream-body upstream_notes.md
+          {
+            echo ""; echo "---"
+            echo "Android ${{ steps.patch.outputs.android }} · security patch ${{ steps.patch.outputs.spl }} · Infinity-X ${{ steps.up.outputs.version }} (${{ steps.up.outputs.asset }})"
+            echo ""; echo "sha256 (xz): ${{ steps.pack.outputs.sha256 }}  ·  sha256 (img): $img_sha256"
+          } >> notes.md
+          (cd flash && zip -q ../F25-flash-kit.zip FLASH.bat)
+
       - name: Publish release
         if: steps.go.outputs.run == 'true' && !inputs.dry_run
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="${{ steps.up.outputs.tag }}-r${{ steps.up.outputs.rev }}"
-          NOTES="Infinity-X ${{ steps.up.outputs.version }} (Android ${{ steps.patch.outputs.android }}, patch ${{ steps.patch.outputs.spl }}) + Qin F25 fixes (TrustKernel keymaster, 6 GiB OTA slot, Hebrew translations) + OTA. sha256: ${{ steps.pack.outputs.sha256 }}"
+          TAG="f25-update-${{ steps.up.outputs.number }}"
           gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
-          gh release create "$TAG" "${{ steps.pack.outputs.name }}" --title "Infinity-X ${{ steps.up.outputs.version }} F25 r${{ steps.up.outputs.rev }}" --notes "$NOTES"
+          gh release create "$TAG" "${{ steps.pack.outputs.name }}" F25-flash-kit.zip \
+            --title "F25 עדכון ${{ steps.up.outputs.number }} · Infinity-X ${{ steps.up.outputs.version }}" --notes-file notes.md
 
-      - name: Update ota.json
+      - name: Update ota.json and CHANGELOG.md
         if: steps.go.outputs.run == 'true' && !inputs.dry_run
         run: |
-          TAG="${{ steps.up.outputs.tag }}-r${{ steps.up.outputs.rev }}"
-          URL="https://github.com/${{ github.repository }}/releases/download/$TAG/${{ steps.pack.outputs.name }}"
+          N=${{ steps.up.outputs.number }}
+          URL="https://github.com/${{ github.repository }}/releases/download/f25-update-$N/${{ steps.pack.outputs.name }}"
           python3 scripts/make_ota_json.py --date "${{ steps.patch.outputs.date }}" \
-            --version "Infinity-X ${{ steps.up.outputs.version }} F25 r${{ steps.up.outputs.rev }}" \
+            --version "F25 עדכון $N · Infinity-X ${{ steps.up.outputs.version }}" \
             --url "$URL" --size "${{ steps.pack.outputs.size }}" --sha256 "${{ steps.pack.outputs.sha256 }}" \
-            --img-size "$img_size" --img-sha256 "$img_sha256"             --variants "$(cat patch/VARIANTS)" --patch-rev "${{ steps.up.outputs.rev }}" \
+            --img-size "$img_size" --img-sha256 "$img_sha256" --variants "$(cat patch/VARIANTS)" \
+            --f25-update "$N" --source-hash "${{ steps.up.outputs.source_hash }}" --changelog-file changelog.txt \
             --upstream-tag "${{ steps.up.outputs.tag }}" --upstream-asset "${{ steps.up.outputs.asset }}"
           git config user.name "f25-ota-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add ota.json
-          git commit -m "ota: ${{ steps.pack.outputs.name }}"
+          git add ota.json CHANGELOG.md
+          git commit -m "F25 update $N: ${{ steps.pack.outputs.name }}"
           git pull --rebase -q origin main && git push

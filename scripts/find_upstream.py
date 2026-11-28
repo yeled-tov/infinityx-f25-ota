@@ -28,6 +28,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--tag', default='')
     ap.add_argument('--state', default='ota.json')
+    ap.add_argument('--body-out', default='', help='write the upstream release notes here')
     a = ap.parse_args()
     rels = [api('/repos/%s/releases/tags/%s' % (UPSTREAM, a.tag))] if a.tag else api('/repos/%s/releases?per_page=10' % UPSTREAM)
     for rel in rels:
@@ -50,6 +51,9 @@ def main():
             print('version=%s' % m.group('ver'))
             print('date=%s' % m.group('date'))
             print('built=%s' % ('true' if built else 'false'))
+            if a.body_out:
+                with open(a.body_out, 'w', encoding='utf-8') as f:
+                    f.write(rel.get('body') or '')
             return
     print('no matching upstream asset found', file=sys.stderr)
     sys.exit(1)

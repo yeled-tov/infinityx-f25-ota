@@ -16,7 +16,10 @@ ap.add_argument('--sha256', required=True)
 ap.add_argument('--img-size', default='', help='size of the uncompressed system image')
 ap.add_argument('--img-sha256', default='', help='sha256 of the uncompressed system image')
 ap.add_argument('--variants', default='infinity_gsi', help='comma separated variant names')
-ap.add_argument('--patch-rev', required=True)
+ap.add_argument('--patch-rev', default='')
+ap.add_argument('--f25-update', required=True, type=int)
+ap.add_argument('--source-hash', required=True)
+ap.add_argument('--changelog-file', default='')
 ap.add_argument('--upstream-tag', required=True)
 ap.add_argument('--upstream-asset', required=True)
 a = ap.parse_args()
@@ -27,7 +30,9 @@ doc = {
     'sha256': a.sha256,
     'img_size': str(a.img_size),
     'img_sha256': a.img_sha256,
-    'patch_rev': str(a.patch_rev),
+    'f25_update': a.f25_update,
+    'source_hash': a.source_hash,
+    'changelog': open(a.changelog_file, encoding='utf-8').read().strip() if a.changelog_file else '',
     'upstream_tag': a.upstream_tag,
     'upstream_asset': a.upstream_asset,
 }
