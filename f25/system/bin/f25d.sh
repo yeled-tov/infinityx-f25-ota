@@ -162,6 +162,91 @@ cts_apply() {
     fi
 }
 
+# ---------- finish an on-phone update so Magisk works again ----------
+# The Treble updater boots the new system from an image in /data (phh-ota). Magisk hooks the boot before
+# that switch and is lost, so: copy the running image into the normal system partition (system_a in
+# super), check it byte for byte, then stop using the image. After one reboot the phone boots system_a
+# normally (with Magisk). If anything fails, /metadata/phh/img is kept and the phone keeps booting the image.
+notify() {
+    cmd notification post -S bigtext -t "$1" f25_ota "$2" > /dev/null 2>&1
+}
+
+u32_at() { dd if="$1" bs=1 skip="$2" count=4 2> /dev/null | od -A n -t u4 | tr -d ' \n'; }
+u16_at() { dd if="$1" bs=1 skip="$2" count=2 2> /dev/null | od -A n -t u2 | tr -d ' \n'; }
+
+ota_commit() {
+    grep -q '^/dev/root-otaphh / ' /proc/mounts || return 0
+    [ -s /metadata/phh/img ] || return 0
+    src=/dev/root-otaphh
+    sys=/dev/block/mapper/system_a
+    [ -b "$src" ] && [ -b "$sys" ] || { say "commit: devices missing"; return 0; }
+    sysdev=$(readlink -f "$sys")
+    if grep -q -E "^($sys|$sysdev) " /proc/mounts; then say "commit: system_a is mounted"; return 0; fi
+    [ "$(u16_at "$src" 1080)" = 61267 ] || { say "commit: no ext4 on $src"; return 0; }
+    blocks=$(u32_at "$src" 1028); lbs=$(u32_at "$src" 1048)
+    bs=$((1024 << lbs)); bytes=$((blocks * bs))
+    asz=$(blockdev --getsize64 "$sys")
+    if [ "$bytes" -le 0 ] || [ "$bytes" -gt "$asz" ]; then
+        say "commit: image $bytes > system_a $asz"
+        notify "העדכון הותקן" "המערכת החדשה גדולה ממחיצת המערכת, ולכן היא ממשיכה לפעול מתוך קובץ העדכון (בלי רוט)."
+        return 0
+    fi
+    say "commit: copying $bytes bytes to system_a ($asz)"
+    notify "משלים את העדכון…" "מעתיק את המערכת החדשה למחיצה הרגילה כדי להחזיר את הרוט. זה לוקח כמה דקות, אפשר להמשיך להשתמש בטלפון."
+    # a writable view of exactly system_a's extents in super (the normal mapping is read-only)
+    dst=$sys; rw=""
+    if [ "$(blockdev --getro "$sys")" != 0 ]; then
+        args=""; total=0; ok=1
+        tbl=$(dmctl table system_a 2> /dev/null | grep -E '^[0-9]+-[0-9]+: ')
+        oifs=$IFS; IFS='
+'
+        for l in $tbl; do
+            IFS=$oifs
+            set -- $l
+            r=${1%:}; s=${r%-*}; e=${r#*-}
+            if [ "$2" != "linear," ] || [ $# -ne 4 ] || [ "$s" != "$total" ]; then ok=0; fi
+            args="$args linear $s $((e - s)) $3 $4"
+            total=$e
+            IFS='
+'
+        done
+        IFS=$oifs
+        if [ $ok != 1 ] || [ $((total * 512)) != "$asz" ]; then say "commit: unexpected system_a table"; return 0; fi
+        dmctl delete f25_system_a_w > /dev/null 2>&1
+        dmctl create f25_system_a_w $args > /dev/null 2>&1 || { say "commit: dmctl create failed"; return 0; }
+        rw=$(dmctl getpath f25_system_a_w 2> /dev/null | tr -d ' \n')
+        [ -b "$rw" ] || { dmctl delete f25_system_a_w; say "commit: no rw device"; return 0; }
+        [ "$(blockdev --getsize64 "$rw")" = "$asz" ] || { dmctl delete f25_system_a_w; return 0; }
+        dst=$rw
+    fi
+    dd if="$src" of="$dst" bs="$bs" count="$blocks" conv=fsync 2> /dev/null
+    sync
+    echo 3 > /proc/sys/vm/drop_caches
+    a=$(head -c "$bytes" "$src" | sha256sum | cut -c1-64)
+    b=$(head -c "$bytes" "$dst" | sha256sum | cut -c1-64)
+    [ -n "$rw" ] && dmctl delete f25_system_a_w > /dev/null 2>&1
+    if [ -n "$a" ] && [ "$a" = "$b" ]; then
+        rm -f /metadata/phh/img
+        sync
+        say "commit: done ($a)"
+        notify "העדכון הושלם ✓" "המערכת החדשה הועתקה ונבדקה. הפעל מחדש את הטלפון כדי שהרוט (Magisk) יחזור."
+    else
+        say "commit: verify failed ($a / $b), still booting from the update image"
+        notify "השלמת העדכון נכשלה" "הטלפון ממשיך לפעול מתוך קובץ העדכון. ננסה שוב בהפעלה הבאה."
+    fi
+}
+
+# after a finished update the image in /data is no longer used: free the space (only at boot, never
+# while the updater has a slot mapped)
+ota_cleanup() {
+    grep -q '^/dev/root-otaphh / ' /proc/mounts && return 0
+    [ -e /metadata/phh/img ] && return 0
+    getprop | grep -q 'gsid.mapped_image.system_otaphh.*/dev' && return 0
+    ls /data/gsi/phh/system_otaphh_* > /dev/null 2>&1 || return 0
+    rm -f /data/gsi/phh/system_otaphh_* /metadata/gsi/phh/system_otaphh_* /metadata/gsi/phh/lp_metadata
+    say "removed the old update image"
+}
+
 write_status() {
     [ -d "$DIR" ] || return 0
     owner=$(stat -c '%u:%g' "$DIR"); ctx=$(stat -c '%C' "$DIR")
@@ -189,6 +274,8 @@ FORCE=0
 case "$1" in
     watch)
         FORCE=1; apply_all; FORCE=0
+        ota_cleanup
+        ota_commit &
         while true; do
             while [ ! -d "$DIR" ]; do sleep 30; done
             inotifyd "$0" "$DIR:wy"

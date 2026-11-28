@@ -40,7 +40,7 @@ public class MainActivity extends Activity {
     // hands-free speech enhancement field values (see f25d.sh)
     private static final String[] NR_DB = {"23", "20.5", "18", "15.5", "13", "10.5", "8", null}; // field 0..7, 7 = off
     private static final String[] EXP_DB = {"3", "9", "12", "15"};                              // field 0..3
-    private static final int[] AGC_ORDER = {1, 3, 2, 0};                                        // slider pos -> field
+    private static final int[] AGC_ORDER = {1, 3, 2, 0};                                        // slider position to field value
     private static final int ES_MIN = 3, ES_STEP = 2, ES_POSITIONS = 14;                        // field 3..29
 
     private final Map<String, Integer> conf = new LinkedHashMap<>();
@@ -296,9 +296,12 @@ public class MainActivity extends Activity {
         s.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         s.setChecked(conf.get(key) == 1);
         s.setPadding(0, dp(8), 0, 0);
-        s.setOnCheckedChangeListener((v, on) -> {
-            conf.put(key, on ? 1 : 0);
-            save();
+        s.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(android.widget.CompoundButton v, boolean on) {
+                conf.put(key, on ? 1 : 0);
+                save();
+            }
         });
         root.addView(s);
         hint(summary);
@@ -313,12 +316,15 @@ public class MainActivity extends Activity {
         box.setBackgroundResource(tv.resourceId);
         box.addView(text(getString(title), 16, false, 0));
         box.addView(text(getString(summary), 13, false, attrColor(android.R.attr.textColorSecondary)));
-        box.setOnClickListener(v -> {
-            for (String a : actions) {
-                try {
-                    startActivity(new Intent(a));
-                    return;
-                } catch (ActivityNotFoundException ignored) {
+        box.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                for (String a : actions) {
+                    try {
+                        startActivity(new Intent(a));
+                        return;
+                    } catch (ActivityNotFoundException ignored) {
+                    }
                 }
             }
         });
@@ -341,17 +347,17 @@ public class MainActivity extends Activity {
                 new Mapper() {
                     public int field(int p) { return 7 - p; }
                     public int position(int f) { return 7 - f; }
-                }, this::nrLabel, stockNr, getString(R.string.off), getString(R.string.db, "23"));
+                }, new Labeler() { public String label(int f) { return nrLabel(f); } }, stockNr, getString(R.string.off), getString(R.string.db, "23"));
         expRow = new Row(R.string.exp_title, "exp", 4,
                 new Mapper() {
                     public int field(int p) { return p; }
                     public int position(int f) { return f; }
-                }, this::expLabel, stockExp, getString(R.string.db, "3"), getString(R.string.db, "15"));
+                }, new Labeler() { public String label(int f) { return expLabel(f); } }, stockExp, getString(R.string.db, "3"), getString(R.string.db, "15"));
         micRow = new Row(R.string.mic_title, "mic", 16,
                 new Mapper() {
                     public int field(int p) { return p; }
                     public int position(int f) { return f; }
-                }, this::micLabel, stockMic, getString(R.string.db_plus, "0"), getString(R.string.db_plus, "15"));
+                }, new Labeler() { public String label(int f) { return micLabel(f); } }, stockMic, getString(R.string.db_plus, "0"), getString(R.string.db_plus, "15"));
         agcRow = new Row(R.string.agc_title, "agc", 4,
                 new Mapper() {
                     public int field(int p) { return AGC_ORDER[p]; }
@@ -359,22 +365,32 @@ public class MainActivity extends Activity {
                         for (int i = 0; i < AGC_ORDER.length; i++) if (AGC_ORDER[i] == f) return i;
                         return 0;
                     }
-                }, this::agcLabel, stockAgc, getString(R.string.agc_off), getString(R.string.agc_10));
+                }, new Labeler() { public String label(int f) { return agcLabel(f); } }, stockAgc, getString(R.string.agc_off), getString(R.string.agc_10));
         esRow = new Row(R.string.es_title, "es", ES_POSITIONS,
                 new Mapper() {
                     public int field(int p) { return ES_MIN + ES_STEP * p; }
                     public int position(int f) { return Math.max(0, Math.min(ES_POSITIONS - 1, (f - ES_MIN) / ES_STEP)); }
-                }, this::esLabel, stockEs, getString(R.string.es_strong), getString(R.string.es_weak));
+                }, new Labeler() { public String label(int f) { return esLabel(f); } }, stockEs, getString(R.string.es_strong), getString(R.string.es_weak));
         hint(R.string.es_hint);
 
         LinearLayout buttons = new LinearLayout(this);
         buttons.setOrientation(LinearLayout.HORIZONTAL);
         Button rec = new Button(this);
         rec.setText(R.string.btn_recommended);
-        rec.setOnClickListener(v -> applyPreset(4, 1, stockMic, stockAgc));
+        rec.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                applyPreset(4, 1, stockMic, stockAgc);
+            }
+        });
         Button stock = new Button(this);
         stock.setText(R.string.btn_stock);
-        stock.setOnClickListener(v -> applyPreset(stockNr, stockExp, stockMic, stockAgc));
+        stock.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                applyPreset(stockNr, stockExp, stockMic, stockAgc);
+            }
+        });
         buttons.addView(rec, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         buttons.addView(stock, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         root.addView(buttons);
