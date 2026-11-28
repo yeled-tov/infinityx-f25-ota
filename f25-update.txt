@@ -1,0 +1,8 @@
+update=4
+version=F25 עדכון 4 · Infinity-X 4.2
+date=28.11.2026
+url=https://github.com/yeled-tov/infinityx-f25-ota/releases/download/f25-update-4/F25-Update-4_Infinity-X-4.2-20261127.img.xz
+size=1873376636
+sha256=327c4e4869e4c5f4f14cd2374973a32f4121ad458175a4be4a816aa9ddfabc70
+img_size=4406812672
+img_sha256=1a82753568ffd52edd66bed6246d0f0d0330841228c4ae1d6cdcc7e26b790bb3
