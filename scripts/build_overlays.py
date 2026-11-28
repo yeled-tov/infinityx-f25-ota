@@ -5,6 +5,9 @@ Each JSON maps a string resource name of the target app to its Hebrew text. One 
   F25Hebrew_<target>.apk  ->  /system/product/overlay/F25Hebrew_<target>/F25Hebrew_<target>.apk
 Needs the Android SDK (aapt2, zipalign, apksigner, platforms/android-XX/android.jar) and a signing key.
 
+targetSdkVersion 28 on purpose: for preinstalled overlays below Q the system does not enforce <overlayable>
+policies, so strings of targets that declare overlayables (framework-res, SystemUI ...) can be translated too.
+
 usage: build_overlays.py --i18n DIR --out DIR --key KEY.pk8 --cert CERT.pem [--sdk DIR]
 """
 import argparse
@@ -71,7 +74,7 @@ def find_tool(sdk, name):
 
 
 def run(*cmd):
-    r = subprocess.run(cmd, capture_output=True, text=True)
+    r = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8', errors='replace')
     if r.returncode != 0:
         sys.exit('command failed: %s\n%s%s' % (' '.join(cmd), r.stdout, r.stderr))
     return r.stdout
@@ -112,8 +115,13 @@ def main():
             run(aapt2, 'compile', '--dir', os.path.join(tmp, 'res'), '-o', flat)
             unsigned = os.path.join(tmp, 'unsigned.apk')
             run(aapt2, 'link', '-o', unsigned, '--manifest', os.path.join(tmp, 'AndroidManifest.xml'),
-                '-I', jars[-1], '--min-sdk-version', '29', '--target-sdk-version', '34',
-                '--no-resource-deduping', flat)
+                '-I', jars[-1], '--min-sdk-version', '28', '--target-sdk-version', '28',
+                '--no-resource-deduping', '--no-resource-removal', flat)
+            # every string must really be in the APK (without --no-resource-removal aapt2 silently drops
+            # strings that have no default value, which left the overlays of update 3 empty)
+            got = run(aapt2, 'dump', 'resources', unsigned).count('resource 0x')
+            if got != len(entries):
+                sys.exit('%s: %d of %d strings in the APK' % (name, got, len(entries)))
             aligned = os.path.join(tmp, 'aligned.apk')
             run(zipalign, '-p', '-f', '4', unsigned, aligned)
             apk = os.path.join(a.out, name + '.apk')

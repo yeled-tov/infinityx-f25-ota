@@ -3,8 +3,9 @@
 # Started by /system/etc/init/f25d.rc as root in the phh service domain.
 # The app only writes "key=number" lines; every value is range-checked here before it is used.
 #
-#   f25d.sh watch          apply now, then re-apply whenever the app saves (inotifyd)
+#   f25d.sh watch          apply now, finish a pending update, then re-apply whenever the app saves (inotifyd)
 #   f25d.sh apply          apply once
+#   f25d.sh commit         finish an update by hand (root shell)
 #   f25d.sh EVENT DIR FILE (called by inotifyd)
 
 PKG=org.f25.settings
@@ -21,7 +22,14 @@ GSA_ENTRY='"com.google.android.googlequicksearchbox":{"MANUFACTURER":"Google","B
 
 STATE=/data/system/f25d.state
 
-say() { echo "f25d: $*" > /dev/kmsg 2>/dev/null; }
+LOG=/data/local/tmp/f25d.log
+
+# log to the kernel log, logcat (adb logcat -s f25d) and a small file (adb shell cat /data/local/tmp/f25d.log)
+say() {
+    echo "f25d: $*" > /dev/kmsg 2>/dev/null
+    log -t f25d "$*" 2>/dev/null
+    echo "$(date '+%m-%d %H:%M:%S') $*" >> "$LOG" 2>/dev/null
+}
 
 # last value applied for slow actions (pm), so a slider move does not re-run them
 last() { grep -m1 "^$1=" "$STATE" 2>/dev/null | cut -d= -f2; }
@@ -162,45 +170,100 @@ cts_apply() {
     fi
 }
 
-# ---------- finish an on-phone update so Magisk works again ----------
-# The Treble updater boots the new system from an image in /data (phh-ota). Magisk hooks the boot before
-# that switch and is lost, so: copy the running image into the normal system partition (system_a in
-# super), check it byte for byte, then stop using the image. After one reboot the phone boots system_a
-# normally (with Magisk). If anything fails, /metadata/phh/img is kept and the phone keeps booting the image.
+# ======================================================================================================
+# System updates (our own updater) and finishing an update so Magisk keeps working
+#
+# Install: the app asks (ota_req=<time> in f25.conf). f25d reads f25-update.txt next to
+# ro.system.ota.json_url, downloads the image, checks its sha256, writes it into a new phh-ota slot (an image
+# file in /data), checks the written image's sha256 and switches the next boot to that slot.
+# Finish ("commit"): Magisk hooks the boot before init switches into the slot, so it is lost there. After
+# booting the slot, f25d copies the running image into the normal system partition (system_a in super),
+# checks it byte for byte and stops using the slot. After one more reboot the phone boots system_a
+# normally, with Magisk. If anything fails the slot stays in use and nothing is lost.
+#
+# Android's shell (mksh) does 32-bit arithmetic: numbers that can pass 2 GB (bytes) go through awk or
+# stay in 512-byte sectors / filesystem blocks. (Update 3 failed exactly here: 8958704*512 wrapped around.)
+# ======================================================================================================
+OTAST=$DIR/ota
+AVAIL=$DIR/available
+LOCK=/dev/f25d.lock
+TMPD=/data/local/tmp/f25-ota
+
+own() {  # make a file in $DIR readable by the app
+    chown "$(stat -c '%u:%g' "$DIR")" "$1"; chmod 0644 "$1"; chcon "$(stat -c '%C' "$DIR")" "$1" 2>/dev/null
+}
+
+ensure_dir() {
+    [ -d "$DIR" ] && return 0
+    p=${DIR%/files}
+    [ -d "$p" ] || return 1
+    mkdir "$DIR" && chown "$(stat -c '%u:%g' "$p")" "$DIR" && chmod 0771 "$DIR" && chcon "$(stat -c '%C' "$p")" "$DIR"
+}
+
+# ota_set PHASE PERCENT MESSAGE
+# phases: idle checking downloading verifying installing ready_reboot committing commit_done error
+ota_set() {
+    ensure_dir || return 0
+    t=$DIR/.ota.tmp
+    printf 'phase=%s\npct=%s\ntarget=%s\nt=%s\nmsg=%s\n' "$1" "$2" "$O_TARGET" "$(date +%s)" "$3" > "$t"
+    own "$t"; mv -f "$t" "$OTAST"
+}
+ota_phase() { grep -m1 '^phase=' "$OTAST" 2>/dev/null | cut -d= -f2; }
+ota_fail() { say "ota: $1"; ota_set error 0 "$2"; notify "$3" "$2"; }
+
 notify() {
+    [ -n "$1" ] || return 0
     cmd notification post -S bigtext -t "$1" f25_ota "$2" > /dev/null 2>&1
 }
 
+pct_of() { awk -v a="$1" -v b="$2" 'BEGIN { p = (b > 0) ? int(a * 100 / b) : 0; if (p > 100) p = 100; print p }'; }
+mb() { awk -v a="$1" 'BEGIN { printf "%d", a / 1048576 }'; }
+wchar() { grep -m1 '^wchar:' /proc/$1/io 2>/dev/null | tr -cd '0-9'; }
 u32_at() { dd if="$1" bs=1 skip="$2" count=4 2> /dev/null | od -A n -t u4 | tr -d ' \n'; }
 u16_at() { dd if="$1" bs=1 skip="$2" count=2 2> /dev/null | od -A n -t u2 | tr -d ' \n'; }
+awake() { echo f25d > /sys/power/wake_lock 2>/dev/null; }
+sleepy() { echo f25d > /sys/power/wake_unlock 2>/dev/null; }
 
+on_slot() { grep -q '^/dev/root-otaphh / ' /proc/mounts && [ -s /metadata/phh/img ]; }
+
+# run a long job in the background, one at a time
+start_bg() {
+    if ! mkdir "$LOCK" 2> /dev/null; then say "busy, $1 not started"; return 1; fi
+    ( awake; "$@"; sleepy; rmdir "$LOCK" ) < /dev/null > /dev/null 2>&1 &
+    return 0
+}
+
+# ---------- copy the running update image into system_a ----------
 ota_commit() {
-    grep -q '^/dev/root-otaphh / ' /proc/mounts || return 0
-    [ -s /metadata/phh/img ] || return 0
+    on_slot || return 0
     src=/dev/root-otaphh
     sys=/dev/block/mapper/system_a
-    [ -b "$src" ] && [ -b "$sys" ] || { say "commit: devices missing"; return 0; }
+    O_TARGET=$(getprop ro.f25.update)
+    E="השלמת העדכון נכשלה"
+    if ! [ -b "$src" ] || ! [ -b "$sys" ]; then ota_fail "commit: devices missing" "התקני המערכת לא נמצאו." "$E"; return 0; fi
     sysdev=$(readlink -f "$sys")
-    if grep -q -E "^($sys|$sysdev) " /proc/mounts; then say "commit: system_a is mounted"; return 0; fi
-    [ "$(u16_at "$src" 1080)" = 61267 ] || { say "commit: no ext4 on $src"; return 0; }
+    if grep -q -E "^($sys|$sysdev) " /proc/mounts; then ota_fail "commit: system_a mounted" "מחיצת המערכת בשימוש." "$E"; return 0; fi
+    [ "$(u16_at "$src" 1080)" = 61267 ] || { ota_fail "commit: no ext4 on $src" "קובץ העדכון לא תקין." "$E"; return 0; }
     blocks=$(u32_at "$src" 1028); lbs=$(u32_at "$src" 1048)
-    bs=$((1024 << lbs)); bytes=$((blocks * bs))
-    asz=$(blockdev --getsize64 "$sys")
-    if [ "$bytes" -le 0 ] || [ "$bytes" -gt "$asz" ]; then
-        say "commit: image $bytes > system_a $asz"
-        notify "העדכון הותקן" "המערכת החדשה גדולה ממחיצת המערכת, ולכן היא ממשיכה לפעול מתוך קובץ העדכון (בלי רוט)."
-        return 0
+    case "$blocks$lbs" in ''|*[!0-9]*) ota_fail "commit: bad superblock" "קובץ העדכון לא תקין." "$E"; return 0 ;; esac
+    bs=$((1024 << lbs)); spb=$((bs / 512))
+    secs=$(blockdev --getsz "$sys")              # system_a size in 512-byte sectors (fits 32 bits)
+    say "commit: image $blocks blocks of $bs, system_a $secs sectors"
+    if [ "$blocks" -le 0 ] || [ -z "$secs" ] || [ $((blocks * spb)) -gt "$secs" ]; then
+        M="המערכת החדשה גדולה ממחיצת המערכת, ולכן היא פועלת מתוך קובץ העדכון (בלי רוט). צריבה אחת מהמחשב (FLASH.bat) מגדילה את המחיצה."
+        ota_fail "commit: image larger than system_a" "$M" "העדכון הותקן בלי רוט"; return 0
     fi
-    say "commit: copying $bytes bytes to system_a ($asz)"
-    notify "משלים את העדכון…" "מעתיק את המערכת החדשה למחיצה הרגילה כדי להחזיר את הרוט. זה לוקח כמה דקות, אפשר להמשיך להשתמש בטלפון."
-    # a writable view of exactly system_a's extents in super (the normal mapping is read-only)
+    ota_set committing 0 "משלים את העדכון: מעתיק את המערכת החדשה למחיצה הרגילה כדי שהרוט יחזור…"
+    notify "משלים את העדכון…" "מעתיק את המערכת החדשה למחיצה הרגילה כדי שהרוט יחזור. זה לוקח כמה דקות; אפשר להמשיך להשתמש בטלפון."
+    # system_a is mapped read-only: make a writable view of exactly its extents in super
     dst=$sys; rw=""
     if [ "$(blockdev --getro "$sys")" != 0 ]; then
+        tbl=$(dmctl table system_a 2>&1)
         args=""; total=0; ok=1
-        tbl=$(dmctl table system_a 2> /dev/null | grep -E '^[0-9]+-[0-9]+: ')
+        lines=$(echo "$tbl" | grep -E '^[0-9]+-[0-9]+: ')
         oifs=$IFS; IFS='
 '
-        for l in $tbl; do
+        for l in $lines; do
             IFS=$oifs
             set -- $l
             r=${1%:}; s=${r%-*}; e=${r#*-}
@@ -211,29 +274,167 @@ ota_commit() {
 '
         done
         IFS=$oifs
-        if [ $ok != 1 ] || [ $((total * 512)) != "$asz" ]; then say "commit: unexpected system_a table"; return 0; fi
+        if [ $ok != 1 ] || [ -z "$lines" ] || [ "$total" != "$secs" ]; then
+            ota_fail "commit: unexpected system_a table: $(echo $tbl)" "מבנה מחיצת המערכת לא צפוי." "$E"; return 0
+        fi
         dmctl delete f25_system_a_w > /dev/null 2>&1
-        dmctl create f25_system_a_w $args > /dev/null 2>&1 || { say "commit: dmctl create failed"; return 0; }
+        if ! err=$(dmctl create f25_system_a_w $args 2>&1); then
+            ota_fail "commit: dmctl create: $err" "לא ניתן לפתוח את מחיצת המערכת לכתיבה." "$E"; return 0
+        fi
         rw=$(dmctl getpath f25_system_a_w 2> /dev/null | tr -d ' \n')
-        [ -b "$rw" ] || { dmctl delete f25_system_a_w; say "commit: no rw device"; return 0; }
-        [ "$(blockdev --getsize64 "$rw")" = "$asz" ] || { dmctl delete f25_system_a_w; return 0; }
+        i=0
+        while ! [ -b "$rw" ] && [ $i -lt 50 ]; do sleep 0.2; i=$((i + 1)); done     # ueventd makes the node
+        if ! [ -b "$rw" ] || [ "$(blockdev --getsz "$rw")" != "$secs" ] || [ "$(blockdev --getro "$rw")" != 0 ]; then
+            dmctl delete f25_system_a_w > /dev/null 2>&1
+            ota_fail "commit: no writable view ($rw)" "לא ניתן לפתוח את מחיצת המערכת לכתיבה." "$E"; return 0
+        fi
         dst=$rw
     fi
-    dd if="$src" of="$dst" bs="$bs" count="$blocks" conv=fsync 2> /dev/null
-    sync
-    echo 3 > /proc/sys/vm/drop_caches
-    a=$(head -c "$bytes" "$src" | sha256sum | cut -c1-64)
-    b=$(head -c "$bytes" "$dst" | sha256sum | cut -c1-64)
+    say "commit: writing to $dst"
+    n=20; step=$(( (blocks + n - 1) / n )); done_b=0
+    while [ $done_b -lt $blocks ]; do
+        c=$step; [ $((done_b + c)) -gt $blocks ] && c=$((blocks - done_b))
+        if ! dd if="$src" of="$dst" bs=$bs skip=$done_b seek=$done_b count=$c conv=notrunc,fsync 2> /dev/null; then
+            [ -n "$rw" ] && dmctl delete f25_system_a_w > /dev/null 2>&1
+            ota_fail "commit: write failed at block $done_b" "הכתיבה למחיצת המערכת נכשלה. הטלפון ממשיך לפעול מתוך קובץ העדכון." "$E"; return 0
+        fi
+        done_b=$((done_b + c))
+        ota_set committing $((done_b * 80 / blocks)) "משלים את העדכון: מעתיק את המערכת למחיצה הרגילה…"
+    done
+    sync; echo 3 > /proc/sys/vm/drop_caches
+    ota_set committing 82 "משלים את העדכון: בודק את ההעתקה…"
+    a=$(dd if="$src" bs=$bs count=$blocks 2> /dev/null | sha256sum | cut -c1-64)
+    ota_set committing 91 "משלים את העדכון: בודק את ההעתקה…"
+    b=$(dd if="$dst" bs=$bs count=$blocks 2> /dev/null | sha256sum | cut -c1-64)
     [ -n "$rw" ] && dmctl delete f25_system_a_w > /dev/null 2>&1
-    if [ -n "$a" ] && [ "$a" = "$b" ]; then
+    if [ ${#a} = 64 ] && [ "$a" = "$b" ]; then
         rm -f /metadata/phh/img
         sync
         say "commit: done ($a)"
-        notify "העדכון הושלם ✓" "המערכת החדשה הועתקה ונבדקה. הפעל מחדש את הטלפון כדי שהרוט (Magisk) יחזור."
+        ota_set commit_done 100 "העדכון הושלם ונבדק. הפעל מחדש את הטלפון כדי שהרוט (Magisk) יחזור."
+        notify "העדכון הושלם ✓" "הפעל מחדש את הטלפון כדי שהרוט (Magisk) יחזור (אפשר מהגדרות ← הגדרות F25)."
     else
-        say "commit: verify failed ($a / $b), still booting from the update image"
-        notify "השלמת העדכון נכשלה" "הטלפון ממשיך לפעול מתוך קובץ העדכון. ננסה שוב בהפעלה הבאה."
+        ota_fail "commit: verify failed ($a / $b)" "בדיקת ההעתקה נכשלה. הטלפון ממשיך לפעול מתוך קובץ העדכון; אפשר לנסות שוב מהגדרות F25." "$E"
     fi
+}
+
+# ---------- updates: check / install ----------
+ota_base() {
+    b=$(getprop ro.system.ota.json_url)
+    case "$b" in https://*/ota.json) echo "${b%/ota.json}" ;; esac
+}
+
+kv() { echo "$INFO" | grep -m1 "^$1=" | cut -d= -f2- | tr -d '\r'; }
+
+# fetch f25-update.txt into INFO and check it; $1 = quiet (no error state shown)
+ota_fetch() {
+    base=$(ota_base)
+    [ -n "$base" ] || { [ "$1" = quiet ] || ota_fail "no json_url" "כתובת העדכונים לא מוגדרת." ""; return 1; }
+    if ! INFO=$(curl -fsSL --connect-timeout 20 --max-time 60 "$base/f25-update.txt"); then
+        [ "$1" = quiet ] || ota_fail "cannot fetch f25-update.txt" "אין חיבור לשרת העדכונים. בדוק את החיבור לאינטרנט ונסה שוב." ""
+        return 1
+    fi
+    N=$(kv update); URL=$(kv url); SIZE=$(kv size); XSHA=$(kv sha256); ISIZE=$(kv img_size); ISHA=$(kv img_sha256)
+    case "$N$SIZE$ISIZE" in ''|*[!0-9]*) ota_fail "bad f25-update.txt" "פרטי העדכון בשרת לא תקינים." ""; return 1 ;; esac
+    case "$URL" in https://github.com/*) ;; *) ota_fail "bad url $URL" "פרטי העדכון בשרת לא תקינים." ""; return 1 ;; esac
+    echo "$XSHA$ISHA" | grep -q -E '^[0-9a-f]{128}$' || { ota_fail "bad sha" "פרטי העדכון בשרת לא תקינים." ""; return 1; }
+    # what the app shows: the newest update and its changelog
+    t=$DIR/.avail.tmp
+    { echo "$INFO" | grep -E '^(update|version|date|size)='; echo "checked=$(date +%s)"; } > "$t"
+    own "$t"; mv -f "$t" "$AVAIL"
+    if curl -fsSL --connect-timeout 20 --max-time 60 "$base/f25-changelog.txt" > "$DIR/.cl.tmp"; then
+        own "$DIR/.cl.tmp"; mv -f "$DIR/.cl.tmp" "$DIR/changelog"
+    else
+        rm -f "$DIR/.cl.tmp"
+    fi
+    return 0
+}
+
+ota_check() {
+    ensure_dir || return 0
+    O_TARGET=""
+    [ "$1" = quiet ] || ota_set checking 0 "בודק אם יש עדכון…"
+    ota_fetch "$1" || return 0
+    cur=$(getprop ro.f25.update)
+    if [ -z "$cur" ] || [ "$N" -gt "$cur" ]; then
+        O_TARGET=$N
+        case "$(ota_phase)" in ready_reboot|commit_done|committing) ;; *) ota_set idle 0 "יש עדכון חדש: $(kv version)." ;; esac
+        if [ "$1" = quiet ] && [ "$(last notified)" != "$N" ]; then
+            notify "יש עדכון מערכת חדש" "$(kv version) מוכן להתקנה: הגדרות ← הגדרות F25 ← עדכוני מערכת."
+            remember notified "$N"
+        fi
+    else
+        case "$(ota_phase)" in ready_reboot|commit_done|committing) ;; *) ota_set idle 0 "המערכת מעודכנת (עדכון $cur)." ;; esac
+    fi
+}
+
+ota_install() {
+    ensure_dir || return 0
+    O_TARGET=""
+    E="העדכון נכשל"
+    ota_set checking 0 "בודק אם יש עדכון…"
+    ota_fetch || return 0
+    O_TARGET=$N
+    cur=$(getprop ro.f25.update)
+    if [ -n "$cur" ] && [ "$N" -le "$cur" ]; then ota_set idle 0 "המערכת מעודכנת (עדכון $cur)."; return 0; fi
+    # room for the download and the 6 GB update slot
+    free=$(df -k /data | awk 'NR == 2 { print $4 }')
+    need=$(awk -v s="$SIZE" 'BEGIN { printf "%d", s / 1024 + 7 * 1048576 }')
+    if [ -z "$free" ] || [ "$free" -lt "$need" ]; then
+        ota_fail "no space ($free KB free, $need needed)" "אין מספיק מקום פנוי. צריך בערך $((need / 1048576)) GB פנויים." "$E"; return 0
+    fi
+    mkdir -p "$TMPD"
+    for old in "$TMPD"/update-*.img.xz; do [ "$old" = "$TMPD/update-$N.img.xz" ] || rm -f "$old"; done
+    f=$TMPD/update-$N.img.xz
+    if [ "$(stat -c %s "$f" 2> /dev/null)" != "$SIZE" ]; then
+        say "ota: downloading update $N from $URL"
+        ota_set downloading 0 "מוריד את עדכון $N…"
+        curl -fL --retry 5 --retry-delay 10 --connect-timeout 30 -C - -s -o "$f" "$URL" &
+        cp=$!
+        while kill -0 $cp 2> /dev/null; do
+            s=$(stat -c %s "$f" 2> /dev/null); [ -n "$s" ] || s=0
+            ota_set downloading "$(pct_of "$s" "$SIZE")" "מוריד את עדכון $N: $(mb "$s") מתוך $(mb "$SIZE") MB"
+            sleep 3
+        done
+        if ! wait $cp || [ "$(stat -c %s "$f" 2> /dev/null)" != "$SIZE" ]; then
+            ota_fail "download failed" "ההורדה נכשלה. אפשר לנסות שוב, וההורדה תמשיך מאיפה שנעצרה." "$E"; return 0
+        fi
+    fi
+    ota_set verifying 0 "בודק את הקובץ שהורד…"
+    if [ "$(sha256sum "$f" | cut -c1-64)" != "$XSHA" ]; then
+        rm -f "$f"; ota_fail "download sha256 mismatch" "הקובץ שהורד פגום ונמחק. נסה שוב." "$E"; return 0
+    fi
+    ota_set installing 0 "מכין מקום להתקנה…"
+    out=$(phh-ota new-slot 2>&1); say "ota: phh-ota new-slot: $(echo $out)"
+    dev=/dev/phh-ota
+    [ -b "$dev" ] || dev=$(echo "$out" | grep -o '/dev/[^ ]*' | tail -1)
+    if ! [ -b "$dev" ]; then ota_fail "no slot device" "יצירת מקום ההתקנה נכשלה." "$E"; return 0; fi
+    say "ota: writing to $dev"
+    busybox_phh xz -d -c "$f" > "$dev" &
+    xp=$!
+    while kill -0 $xp 2> /dev/null; do
+        w=$(wchar $xp); [ -n "$w" ] || w=0
+        ota_set installing "$(pct_of "$w" "$ISIZE")" "מתקין את עדכון $N…"
+        sleep 3
+    done
+    if ! wait $xp; then ota_fail "xz failed" "פריסת העדכון נכשלה." "$E"; return 0; fi
+    sync; blockdev --flushbufs "$dev" 2> /dev/null; echo 3 > /proc/sys/vm/drop_caches
+    ota_set installing 99 "בודק את ההתקנה…"
+    got=$(head -c "$ISIZE" "$dev" | sha256sum | cut -c1-64)
+    if [ "$got" != "$ISHA" ]; then ota_fail "slot sha256 mismatch ($got)" "בדיקת ההתקנה נכשלה. אפשר לנסות שוב." "$E"; return 0; fi
+    out=$(phh-ota switch-slot 2>&1); say "ota: phh-ota switch-slot: $(echo $out)"
+    if ! [ -s /metadata/phh/img ]; then ota_fail "switch-slot failed" "הפעלת העדכון נכשלה." "$E"; return 0; fi
+    rm -f "$f"
+    say "ota: update $N installed into $(cat /metadata/phh/img)"
+    ota_set ready_reboot 100 "עדכון $N הותקן ונבדק. הפעל מחדש: הטלפון יעלה עם המערכת החדשה, ישלים את העדכון לבד (כמה דקות) ויבקש הפעלה מחדש נוספת, שאחריה הרוט חוזר."
+    notify "עדכון $N מוכן" "הפעל מחדש כדי לעבור למערכת החדשה (אפשר מהגדרות ← הגדרות F25)."
+}
+
+do_reboot() {
+    case "$(ota_phase)" in
+        ready_reboot|commit_done) say "reboot requested by the app"; sync; svc power reboot 2> /dev/null || reboot ;;
+        *) say "reboot request ignored (phase $(ota_phase))" ;;
+    esac
 }
 
 # after a finished update the image in /data is no longer used: free the space (only at boot, never
@@ -247,17 +448,53 @@ ota_cleanup() {
     say "removed the old update image"
 }
 
+ota_boot() {
+    O_TARGET=$(getprop ro.f25.update)
+    case "$(ota_phase)" in
+        checking|downloading|verifying|installing|committing)
+            ota_set error 0 "הפעולה הופסקה כי הטלפון הופעל מחדש. אפשר לנסות שוב." ;;
+    esac
+    if on_slot; then
+        start_bg ota_commit
+        return 0
+    fi
+    case "$(ota_phase)" in
+        commit_done) ota_set idle 0 "העדכון הושלם ✓ (עדכון $O_TARGET)." ;;
+        ready_reboot) ota_set error 0 "הטלפון הופעל מחדש אבל המערכת החדשה לא נטענה. אפשר לנסות להתקין שוב." ;;
+    esac
+    ota_cleanup
+}
+
+# the app asks by writing KEY=<unix time>; each request is handled once and only if it is recent
+req_new() {
+    v=$(grep -m1 "^$1=" "$CONF" 2> /dev/null | cut -d= -f2 | tr -cd '0-9' | cut -c1-10)
+    [ -n "$v" ] && [ "$v" != 0 ] || return 1
+    [ "$(last "$1")" = "$v" ] && return 1
+    remember "$1" "$v"
+    now=$(date +%s)
+    [ $((now - v)) -lt 600 ] && [ $((v - now)) -lt 600 ]
+}
+
+ota_requests() {
+    req_new reboot_req && do_reboot
+    req_new check_req && start_bg ota_check
+    req_new ota_req && start_bg ota_install
+    req_new commit_req && start_bg ota_commit
+}
+
 write_status() {
-    [ -d "$DIR" ] || return 0
-    owner=$(stat -c '%u:%g' "$DIR"); ctx=$(stat -c '%C' "$DIR")
+    ensure_dir || return 0
     t=$DIR/.status.tmp
+    slot=0; on_slot && slot=1
     {
         echo "applied=$(date +%s)"; echo "speech=$SPEECH"; echo "reload=$RELOAD"; echo "incall=$INCALL"
         echo "stock_nr=$S_NR"; echo "stock_exp=$S_EX"; echo "stock_mic=$S_MIC"; echo "stock_agc=$S_AGC"; echo "stock_es=$S_ES"
         echo "nr=$NR"; echo "exp=$EX"; echo "mic=$MIC"; echo "agc=$AGC"; echo "es=$ES"
+        echo "update=$(getprop ro.f25.update)"; echo "infinity=$(getprop ro.infinity.build.version)"
+        echo "android=$(getprop ro.build.version.release)"; echo "spl=$(getprop ro.build.version.security_patch)"
+        echo "onslot=$slot"
     } > "$t"
-    chown "$owner" "$t"; chmod 0644 "$t"; chcon "$ctx" "$t" 2>/dev/null
-    mv -f "$t" "$STATUS"
+    own "$t"; mv -f "$t" "$STATUS"
 }
 
 apply_all() {
@@ -273,9 +510,12 @@ apply_all() {
 FORCE=0
 case "$1" in
     watch)
+        tail -n 400 "$LOG" > "$LOG.tmp" 2> /dev/null; mv -f "$LOG.tmp" "$LOG"; chmod 0644 "$LOG"
+        say "start (update $(getprop ro.f25.update), root $(grep -m1 ' / ' /proc/mounts | cut -d' ' -f1))"
         FORCE=1; apply_all; FORCE=0
-        ota_cleanup
-        ota_commit &
+        ota_boot
+        # look for new updates a few minutes after boot and then twice a day
+        ( sleep 240; while true; do start_bg ota_check quiet; sleep 43200; done ) < /dev/null > /dev/null 2>&1 &
         while true; do
             while [ ! -d "$DIR" ]; do sleep 30; done
             inotifyd "$0" "$DIR:wy"
@@ -283,8 +523,11 @@ case "$1" in
         done ;;
     apply|"")
         FORCE=1; apply_all ;;
+    commit)
+        # manual run from a root shell: f25d.sh commit
+        ota_commit ;;
     *)
         # inotifyd: EVENT DIR FILE - only react to the settings file itself
-        [ "$3" = f25.conf ] && apply_all ;;
+        if [ "$3" = f25.conf ]; then apply_all; ota_requests; fi ;;
 esac
 exit 0

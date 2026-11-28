@@ -2,6 +2,7 @@
 """Write ota.json in the format read by the Treble app updater (me.phh.treble.app.UpdaterActivity):
 {"date": <ro.system.build.date.utc>, "version": "...", "variants": [{"name": ..., "size": ..., "url": ...}]}
 Extra keys (upstream_*, sha256) are ignored by the phone and used by the builder.
+Also writes f25-update.txt (key=value lines), read by the F25 updater service (f25d) on the phone.
 """
 import argparse
 import json
@@ -22,6 +23,8 @@ ap.add_argument('--source-hash', required=True)
 ap.add_argument('--changelog-file', default='')
 ap.add_argument('--upstream-tag', required=True)
 ap.add_argument('--upstream-asset', required=True)
+ap.add_argument('--notes-date', default='', help='release date shown on the phone (DD.MM.YYYY)')
+ap.add_argument('--txt-out', default='f25-update.txt')
 a = ap.parse_args()
 doc = {
     'date': str(a.date),
@@ -40,3 +43,7 @@ with open(a.out, 'w', encoding='utf-8') as f:
     json.dump(doc, f, ensure_ascii=False, indent=2)
     f.write('\n')
 print(json.dumps(doc, ensure_ascii=False))
+txt = ['update=%d' % a.f25_update, 'version=%s' % a.version, 'date=%s' % a.notes_date, 'url=%s' % a.url,
+       'size=%d' % a.size, 'sha256=%s' % a.sha256, 'img_size=%s' % a.img_size, 'img_sha256=%s' % a.img_sha256]
+with open(a.txt_out, 'w', encoding='utf-8', newline='\n') as f:
+    f.write('\n'.join(txt) + '\n')

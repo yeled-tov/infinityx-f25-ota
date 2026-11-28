@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">F25 settings</string>
     <string name="tile_title">F25 settings</string>
-    <string name="tile_summary">Speakerphone noise filter, VoLTE, Wi-Fi calling</string>
+    <string name="tile_summary">System updates, speakerphone noise filter, VoLTE, Wi-Fi calling</string>
 
     <string name="sec_speaker">Speakerphone calls</string>
     <string name="speaker_hint">Lower values = less filtering. Changes are saved immediately; try a speakerphone call and adjust until the other side hears you well.</string>
@@ -44,4 +44,31 @@
     <string name="status_applied">Applied ✓</string>
     <string name="status_after_call">Saved ✓ will apply after the call</string>
     <string name="status_no_service">Saved. The F25 service is not running (it starts after boot).</string>
+    <string name="sec_updates">System updates</string>
+    <string name="upd_installed">F25 update %1$d</string>
+    <string name="upd_installed_unknown">F25 (update 3 or older)</string>
+    <string name="upd_sub_inf">Infinity-X %1$s from %2$s</string>
+    <string name="upd_android">Android %1$s</string>
+    <string name="upd_on_slot">⚠ The system is running from the update image, so there is no root. Finishing the update brings it back.</string>
+    <string name="upd_available">Available: %1$s (%2$s MB)</string>
+    <string name="upd_latest">You have the latest update ✓</string>
+    <string name="upd_checked">Last checked: %1$s</string>
+    <string name="upd_show_all">Show all changes ▾</string>
+    <string name="upd_show_less">Show less ▴</string>
+    <string name="upd_asking">Contacting the update service…</string>
+    <string name="upd_no_service">The update service did not answer. It exists from update 4 on; older builds update through Settings → Treble → Updater.</string>
+    <string name="btn_check">Check for updates</string>
+    <string name="btn_install">Download and install update %1$d</string>
+    <string name="btn_reboot">Restart</string>
+    <string name="btn_retry_commit">Retry finishing</string>
+    <string name="btn_busy">Working…</string>
+    <string name="btn_history">Changes online</string>
+    <string name="dlg_install_title">Install update %1$d?</string>
+    <string name="dlg_install_msg">About %1$s MB will be downloaded. When it is installed you will be asked to restart: the phone boots the new system (without root for a few minutes), finishes the update by itself and asks for one more restart, after which root is back.
+
+Apps and data are kept.</string>
+    <string name="dlg_install_ok">Install</string>
+    <string name="dlg_cancel">Cancel</string>
+    <string name="dlg_reboot_title">Restart now?</string>
+    <string name="dlg_reboot_msg">The phone will shut down and start again. Finish calls and save open work first.</string>
 </resources>

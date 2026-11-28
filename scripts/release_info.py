@@ -4,7 +4,8 @@
   release_info.py plan    -> prints GitHub outputs: number (next update number), source_hash, source_changed
   release_info.py notes N --date DD.MM.YYYY --upstream-ver 4.2 --upstream-date YYYYMMDD [--upstream-body FILE]
                           -> turns the "## הבא" section of CHANGELOG.md into "## עדכון N ...", writes
-                             notes.md (release notes) and changelog.txt (short text for the phone)
+                             notes.md (release notes), changelog.txt (this update, for ota.json) and
+                             f25-changelog.txt (every update, plain text, shown in the phone's updater)
 
 The source hash covers everything that ends up in the image, so any change to the fixes, the app, the
 service or the translations produces a new numbered update automatically.
@@ -67,12 +68,31 @@ def notes(a):
         md += ['', '<details><summary>מה חדש ב-Infinity-X (מהמפתחים, באנגלית)</summary>', '',
                upstream[:6000], '', '</details>', '']
     md += ['', '### התקנה',
-           '- **מהטלפון:** Treble ← Updater.',
+           '- **מהטלפון:** הגדרות ← הגדרות F25 ← עדכוני מערכת (מעדכון 4 ואילך; בגרסה ישנה יותר: הגדרות ← Treble ← Updater).',
            '- **מהמחשב:** מחלצים את קובץ ה-img.xz (7-Zip) ומריצים את FLASH.bat (fastboot).', '']
     open('notes.md', 'w', encoding='utf-8', newline='\n').write('\n'.join(md))
     plain = re.sub(r'\*\*', '', body)
     open('changelog.txt', 'w', encoding='utf-8', newline='\n').write(plain + '\n')
+    write_phone_changelog(new_text)
     print(head)
+
+
+def write_phone_changelog(text):
+    '''CHANGELOG.md -> plain text for the phone: every numbered update, newest first.'''
+    i = text.find('## עדכון')
+    out = []
+    for line in (text[i:] if i >= 0 else '').splitlines():
+        if line.startswith('## '):
+            if out:
+                out.append('')
+            out.append(line[3:].strip())
+        elif line.startswith('**') and line.rstrip().endswith('**'):
+            out.append(line.strip().strip('*') + ':')
+        elif line.startswith('  ') and out and out[-1].strip():
+            out[-1] += ' ' + line.strip().replace('**', '').replace('`', '')   # wrapped bullet: one line on the phone
+        else:
+            out.append(line.replace('**', '').replace('`', ''))
+    open('f25-changelog.txt', 'w', encoding='utf-8', newline='\n').write('\n'.join(out).strip() + '\n')
 
 
 def main():

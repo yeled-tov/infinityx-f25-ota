@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">הגדרות F25</string>
     <string name="tile_title">הגדרות F25</string>
-    <string name="tile_summary">מסנן רעשים ברמקול, VoLTE, שיחות Wi-Fi</string>
+    <string name="tile_summary">עדכוני מערכת, מסנן רעשים ברמקול, VoLTE, שיחות Wi-Fi</string>
 
     <string name="sec_speaker">שיחות ברמקול (דיבורית)</string>
     <string name="speaker_hint">ערך נמוך יותר = פחות סינון. כל שינוי נשמר מיד. אפשר לנסות שיחה ברמקול ולכוונן עד שהצד השני שומע אותך טוב.</string>
@@ -44,4 +44,31 @@
     <string name="status_applied">הוחל ✓</string>
     <string name="status_after_call">נשמר ✓ ייכנס לתוקף אחרי השיחה</string>
     <string name="status_no_service">נשמר. שירות F25 לא פועל כרגע (הוא מתחיל אחרי הפעלה מחדש).</string>
+    <string name="sec_updates">עדכוני מערכת</string>
+    <string name="upd_installed">F25 עדכון %1$d</string>
+    <string name="upd_installed_unknown">F25 (עדכון 3 או ישן יותר)</string>
+    <string name="upd_sub_inf">Infinity-X %1$s מ-%2$s</string>
+    <string name="upd_android">אנדרואיד %1$s</string>
+    <string name="upd_on_slot">⚠ המערכת פועלת כרגע מתוך קובץ העדכון, ולכן אין רוט. השלמת העדכון מחזירה אותו.</string>
+    <string name="upd_available">זמין להתקנה: %1$s (%2$s MB)</string>
+    <string name="upd_latest">המערכת מעודכנת לגרסה האחרונה ✓</string>
+    <string name="upd_checked">נבדק לאחרונה: %1$s</string>
+    <string name="upd_show_all">הצג את כל השינויים ▾</string>
+    <string name="upd_show_less">הצג פחות ▴</string>
+    <string name="upd_asking">פונה לשירות העדכונים…</string>
+    <string name="upd_no_service">שירות העדכונים לא הגיב. הוא קיים מעדכון 4 ואילך; בגרסה ישנה יותר מעדכנים דרך הגדרות ← Treble ← Updater.</string>
+    <string name="btn_check">בדוק עדכונים</string>
+    <string name="btn_install">הורד והתקן את עדכון %1$d</string>
+    <string name="btn_reboot">הפעל מחדש</string>
+    <string name="btn_retry_commit">נסה שוב להשלים</string>
+    <string name="btn_busy">פועל…</string>
+    <string name="btn_history">השינויים באתר</string>
+    <string name="dlg_install_title">להתקין את עדכון %1$d?</string>
+    <string name="dlg_install_msg">יורדים בערך %1$s MB. בסוף ההתקנה תתבקש להפעיל מחדש: הטלפון יעלה עם המערכת החדשה (בלי רוט לכמה דקות), ישלים את העדכון לבד ויבקש הפעלה מחדש נוספת, שאחריה הרוט חוזר.
+
+האפליקציות והנתונים לא נמחקים.</string>
+    <string name="dlg_install_ok">התקן</string>
+    <string name="dlg_cancel">ביטול</string>
+    <string name="dlg_reboot_title">להפעיל מחדש עכשיו?</string>
+    <string name="dlg_reboot_msg">הטלפון ייכבה ויעלה מחדש. כדאי לסיים קודם שיחות ולשמור עבודה פתוחה.</string>
 </resources>

@@ -164,9 +164,11 @@ jobs:
             --url "$URL" --size "${{ steps.pack.outputs.size }}" --sha256 "${{ steps.pack.outputs.sha256 }}" \
             --img-size "$img_size" --img-sha256 "$img_sha256" --variants "$(cat patch/VARIANTS)" \
             --f25-update "$N" --source-hash "${{ steps.up.outputs.source_hash }}" --changelog-file changelog.txt \
-            --upstream-tag "${{ steps.up.outputs.tag }}" --upstream-asset "${{ steps.up.outputs.asset }}"
+            --upstream-tag "${{ steps.up.outputs.tag }}" --upstream-asset "${{ steps.up.outputs.asset }}" \
+            --notes-date "$(TZ=Asia/Jerusalem date +%d.%m.%Y)"
+          cat f25-update.txt
           git config user.name "f25-ota-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add ota.json CHANGELOG.md
+          git add ota.json CHANGELOG.md f25-update.txt f25-changelog.txt
           git commit -m "F25 update $N: ${{ steps.pack.outputs.name }}"
           git pull --rebase -q origin main && git push
