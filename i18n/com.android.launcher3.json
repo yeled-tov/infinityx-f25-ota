@@ -108,6 +108,8 @@
  "misc_category_title": "שונות",
  "msg_minus_one_on_left": "בהחלקה הצידה מהמסך הראשי של מסך הבית",
  "mtrl_button_overflow_icon_content_description": "תפריט נוסף",
+ "mtrl_picker_pane_title_calendar_view": "תצוגת לוח שנה",
+ "mtrl_picker_pane_title_year_view": "תצוגת שנים",
  "navbar_burn_in_interval_title": "מרווח זמן להזזה",
  "navbar_burn_in_protection_summary": "הזזה תקופתית של סרגל הניווט התחתון כדי למנוע צריבה במסך OLED.",
  "navbar_burn_in_protection_title": "הגנה מצריבה לסרגל הניווט",

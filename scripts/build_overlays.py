@@ -8,6 +8,11 @@ Needs the Android SDK (aapt2, zipalign, apksigner, platforms/android-XX/android.
 targetSdkVersion 28 on purpose: for preinstalled overlays below Q the system does not enforce <overlayable>
 policies, so strings of targets that declare overlayables (framework-res, SystemUI ...) can be translated too.
 
+The strings go into values-iw and values-iw-rIL. Infinity-X's own apps ship a values-iw-rIL (from their
+translation site) in which untranslated strings are simply the English text. A phone set to Hebrew (Israel)
+prefers iw-rIL over plain iw, so an overlay with only values-iw lost to that English: most of the launcher stayed
+English until update 8. With the same iw-rIL folder the overlay wins (same configuration, overlay comes last).
+
 usage: build_overlays.py --i18n DIR --out DIR --key KEY.pk8 --cert CERT.pem [--sdk DIR]
 """
 import argparse
@@ -20,6 +25,7 @@ import sys
 import tempfile
 from xml.sax.saxutils import escape
 
+LOCALES = ('values-iw', 'values-iw-rIL')
 PH = re.compile(r'%(?:(\d+)\$)?[-#+ 0,(]*\d*(?:\.\d+)?([sdfxXcobeEgG%])')
 
 
@@ -111,10 +117,11 @@ def main():
         name = overlay_name(target)
         pkg = 'org.f25.hebrew.' + re.sub(r'[^A-Za-z0-9]+', '_', target).lower()
         with tempfile.TemporaryDirectory() as tmp:
-            res = os.path.join(tmp, 'res', 'values-iw')
-            os.makedirs(res)
-            with open(os.path.join(res, 'strings.xml'), 'w', encoding='utf-8') as f:
-                f.write(strings_xml(entries))
+            for folder in LOCALES:
+                res = os.path.join(tmp, 'res', folder)
+                os.makedirs(res)
+                with open(os.path.join(res, 'strings.xml'), 'w', encoding='utf-8') as f:
+                    f.write(strings_xml(entries))
             with open(os.path.join(tmp, 'AndroidManifest.xml'), 'w', encoding='utf-8') as f:
                 f.write(manifest(target, pkg))
             flat = os.path.join(tmp, 'compiled.zip')
