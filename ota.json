@@ -1,19 +1,19 @@
 {
-  "date": "1795750703",
-  "version": "F25 עדכון 10 · Infinity-X 4.2",
+  "date": "1795750704",
+  "version": "F25 עדכון 11 · Infinity-X 4.2",
   "variants": [
     {
       "name": "infinity_gsi",
-      "size": "1875021124",
-      "url": "https://github.com/yeled-tov/infinityx-f25-ota/releases/download/f25-update-10/F25-Update-10_Infinity-X-4.2-20261127.img.xz"
+      "size": "1875020132",
+      "url": "https://github.com/yeled-tov/infinityx-f25-ota/releases/download/f25-update-11/F25-Update-11_Infinity-X-4.2-20261127.img.xz"
     }
   ],
-  "sha256": "c059697f333c85857c0e86d9eda2f4cce698249a7f03e41f356b75fb1497f53c",
+  "sha256": "c43ff68c94a7a03b469e1cddaefdfc7e0f475695a4fd4f93203cb21d6087f2c4",
   "img_size": "4406812672",
-  "img_sha256": "e0aa3ca91790ece5059018a6edb90e28b70e1cd1bfd765a68b96ae1103cc954b",
-  "f25_update": 10,
-  "source_hash": "27c6735d916413bcf619a49c24ccd6b58f82c6bc",
-  "changelog": "תיקונים\n- השעון במסך הבית: הספרה הצבעונית נמצאת שוב על הספרה הראשונה. התיקון משנה רק סגנון וגדלים (בלי להעתיק את\n  קובצי הפריסה, כמו בעדכון 5 שגרם לקריסה), ונבדק בטלפון לפני העדכון.\n- החיתוך בסגנון המורחב: השורות קטנות קצת יותר, כך שגם משפט אקראי ארוך לא דוחף את השעון אל מחוץ למסגרת.\n- \"עכשיו יום ראשון…\" מתחת לשעון הפך ל\"היום יום ראשון…\".\n- שם הטלפון: Qin F25 במקום F22Pro (שם המכשיר בהגדרות, ב-Quick Share, במחשב וב-Bluetooth של מכשירים חדשים).\n  מזהה הדגם הפנימי נשאר F22Pro, כי רכיב האבטחה של הטלפון (TrustKernel) קורא אותו בבדיקת המפתחות.\n- השלמת העדכון: ההפעלה מחדש האוטומטית מחכה עד שאין שיחה 15 שניות ברצף. בעדכון 9 היא ויתרה מוקדם מדי\n  כשמצב השיחה הבהב, והשאירה את ההפעלה מחדש למשתמש.",
+  "img_sha256": "4fc9cefdffef841193ee878be2e74ba553fc6bc5738941a7d0ae6d9a77befd94",
+  "f25_update": 11,
+  "source_hash": "fd4a863766d9c7dd7bdaa50527dbf7b0ca2cf04d",
+  "changelog": "תיקונים\n- השעון במסך הבית גם בסגנון הרגיל (השעון הגדול): הספרה הצבעונית נמצאת על הספרה הראשונה. בעדכון 10 התיקון\n  התאים רק לסגנון המורחב, כי הרוחב של השעון היה קבוע. עכשיו הרוחב נקבע לפי גודל הגופן, ונבדק בטלפון.",
   "upstream_tag": "2026-11-27",
   "upstream_asset": "Infinity-X-4.2-GSI_treble_arm64-ab-GAPPS-Official-20261127.img.xz"
 }
