@@ -196,6 +196,8 @@ static int is_virtual(int n) {
 }
 
 static int open_keypad(void) {
+    const char *forced = getenv("F25KEYS_DEVICE");   /* testing only: use this event device */
+    if (forced && *forced) return open(forced, O_RDWR | O_NONBLOCK | O_CLOEXEC);
     DIR *d = opendir("/dev/input");
     if (!d) return -1;
     struct dirent *e;
