@@ -1,0 +1,9 @@
+# built-in key remapping (see f25/keys/f25keys.c); it only takes over the keypad when a key has an action
+service f25keys /system/bin/f25keys /data/user_de/0/org.f25.settings/files
+    user root
+    group root input uhid
+    seclabel u:r:phhsu_daemon:s0
+    disabled
+
+on property:sys.boot_completed=1
+    start f25keys

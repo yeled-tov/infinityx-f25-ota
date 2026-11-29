@@ -1,8 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="org.f25.settings"
-    android:versionCode="1"
-    android:versionName="1.0">
+    android:versionCode="2"
+    android:versionName="2.0">
+
+    <!-- ring / vibrate / silent switching from the key settings (silent needs Do Not Disturb access, granted by f25d) -->
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+
+    <!-- the app list for "open an app" -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
 
     <application
         android:label="@string/app_name"
@@ -30,5 +42,34 @@
             <meta-data android:name="com.android.settings.order"
                 android:value="-120" />
         </activity>
+
+        <activity
+            android:name=".KeysActivity"
+            android:exported="true"
+            android:label="@string/keys_title">
+            <intent-filter>
+                <action android:name="com.android.settings.action.EXTRA_SETTINGS" />
+            </intent-filter>
+            <meta-data android:name="com.android.settings.category"
+                android:value="com.android.settings.category.ia.homepage" />
+            <meta-data android:name="com.android.settings.icon"
+                android:resource="@drawable/ic_keys" />
+            <meta-data android:name="com.android.settings.title"
+                android:resource="@string/keys_tile_title" />
+            <meta-data android:name="com.android.settings.summary"
+                android:resource="@string/keys_tile_summary" />
+            <meta-data android:name="com.android.settings.order"
+                android:value="-119" />
+        </activity>
+
+        <!-- actions of the key settings, sent by f25d (root); ordinary apps cannot hold this permission -->
+        <receiver
+            android:name=".KeyActionReceiver"
+            android:exported="true"
+            android:permission="android.permission.WRITE_SECURE_SETTINGS">
+            <intent-filter>
+                <action android:name="org.f25.settings.KEY_ACTION" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

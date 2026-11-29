@@ -507,12 +507,47 @@ apply_all() {
     write_status
 }
 
+# ---------- actions of the key settings (run by f25keys: f25d.sh key ACTION [ARG]) ----------
+locked() { dumpsys window policy 2> /dev/null | grep -q 'showing=true'; }
+
+key_action() {
+    case "$1" in
+        ringer_vibrate|ringer_silent|ringer_cycle|torch)
+            am broadcast --user 0 -n "$PKG/.KeyActionReceiver" -a org.f25.settings.KEY_ACTION --es action "$1" > /dev/null 2>&1 ;;
+        camera)
+            input keyevent KEYCODE_WAKEUP
+            if locked; then a=android.media.action.STILL_IMAGE_CAMERA_SECURE; else a=android.media.action.STILL_IMAGE_CAMERA; fi
+            am start --user 0 -a "$a" > /dev/null 2>&1 ;;
+        app)
+            case "$2" in ''|*[!A-Za-z0-9._/\$]*) return ;; esac
+            input keyevent KEYCODE_WAKEUP
+            am start --user 0 -n "$2" > /dev/null 2>&1 ;;
+        call)
+            case "$2" in ''|*[!0-9+*#]*) return ;; esac
+            n=$(echo "$2" | sed 's/#/%23/g')
+            input keyevent KEYCODE_WAKEUP
+            am start --user 0 -a android.intent.action.CALL -d "tel:$n" > /dev/null 2>&1 ;;
+        notifications) cmd statusbar expand-notifications ;;
+        quick_settings) cmd statusbar expand-settings ;;
+        dnd)
+            if [ "$(settings get global zen_mode)" = 0 ]; then cmd notification set_dnd priority; else cmd notification set_dnd off; fi ;;
+        wifi)
+            if [ "$(settings get global wifi_on)" = 0 ]; then cmd wifi set-wifi-enabled enabled; else cmd wifi set-wifi-enabled disabled; fi ;;
+        bluetooth)
+            if [ "$(settings get global bluetooth_on)" = 0 ]; then cmd bluetooth_manager enable; else cmd bluetooth_manager disable; fi ;;
+        data)
+            if [ "$(settings get global mobile_data)" = 1 ]; then svc data disable; else svc data enable; fi ;;
+    esac
+}
+
 FORCE=0
 case "$1" in
     watch)
         tail -n 400 "$LOG" > "$LOG.tmp" 2> /dev/null; mv -f "$LOG.tmp" "$LOG"; chmod 0644 "$LOG"
         say "start (update $(getprop ro.f25.update), root $(grep -m1 ' / ' /proc/mounts | cut -d' ' -f1))"
         FORCE=1; apply_all; FORCE=0
+        # the key settings switch ring / vibrate / silent; silent needs Do Not Disturb access
+        cmd notification allow_dnd "$PKG" > /dev/null 2>&1
         ota_boot
         # look for new updates a few minutes after boot and then twice a day
         ( sleep 240; while true; do start_bg ota_check quiet; sleep 43200; done ) < /dev/null > /dev/null 2>&1 &
@@ -526,6 +561,8 @@ case "$1" in
     commit)
         # manual run from a root shell: f25d.sh commit
         ota_commit ;;
+    key)
+        key_action "$2" "$3" ;;
     *)
         # inotifyd: EVENT DIR FILE - only react to the settings file itself
         if [ "$3" = f25.conf ]; then apply_all; ota_requests; fi ;;

@@ -1,0 +1,10 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24"
+    android:tint="?android:attr/colorControlNormal">
+    <!-- keypad: 3x4 keys -->
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M5,2h3v3H5zM10.5,2h3v3h-3zM16,2h3v3h-3zM5,7.5h3v3H5zM10.5,7.5h3v3h-3zM16,7.5h3v3h-3zM5,13h3v3H5zM10.5,13h3v3h-3zM16,13h3v3h-3zM10.5,18.5h3v3h-3z"/>
+</vector>
