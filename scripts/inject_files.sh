@@ -1,6 +1,7 @@
 #!/bin/bash
 # Add files to the system image with debugfs.
-# LIST has one file per line:  LOCAL_FILE  IMAGE_PATH  MODE      (e.g. "f25d.sh /system/bin/f25d.sh 0755")
+# LIST has one file per line:  LOCAL_FILE  IMAGE_PATH  MODE [replace]   (e.g. "f25d.sh /system/bin/f25d.sh 0755")
+# "replace" allows overwriting a file that is already in the image (it gets the same owner/mode/label rules).
 # New files and missing parent folders get root:root and u:object_r:system_file:s0 (folders 0755).
 # The image is checked with e2fsck before and after; any new problem, or a file that does not read back
 # identical, fails the build.
@@ -28,11 +29,13 @@ echo "e2fsck before: exit $(cat "$WORK/before.rc")"
 CMDS=$WORK/cmds
 : > "$CMDS"
 declare -A made
-while read -r src dst mode; do
+while read -r src dst mode flag; do
   [ -n "${src:-}" ] || continue
   case "$src" in \#*) continue ;; esac
   test -f "$src"
-  if exists "$dst"; then echo "already in image: $dst"; exit 1; fi
+  if exists "$dst"; then
+    if [ "${flag:-}" = replace ]; then printf 'rm %s\n' "$dst" >> "$CMDS"; else echo "already in image: $dst"; exit 1; fi
+  fi
   # create missing parent folders, top-down
   parent=$(dirname "$dst"); todo=()
   while [ "$parent" != / ] && [ -z "${made[$parent]:-}" ] && ! exists "$parent"; do
@@ -59,7 +62,7 @@ if [ "$(cat "$WORK/after.rc")" != "$(cat "$WORK/before.rc")" ] || ! diff "$WORK/
   echo "e2fsck result changed:"; cat "$WORK/after.full"; exit 1
 fi
 
-while read -r src dst mode; do
+while read -r src dst mode flag; do
   [ -n "${src:-}" ] || continue
   case "$src" in \#*) continue ;; esac
   debugfs -R "dump $dst $WORK/back" "$IMG" 2>/dev/null

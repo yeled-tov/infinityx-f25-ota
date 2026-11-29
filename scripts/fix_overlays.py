@@ -12,22 +12,13 @@ phone has 6+2 cores, but a correct profile changes nothing. Android 17 counts pe
 the BPF program timeInState.bpf, which needs kernel BTF; this kernel (android12-5.10) has none, so the program does
 not load and the CPU power model has no input either way.
 
-F25Fix_Launcher  (com.android.launcher3, values only: one style and two dimens)
-    The Quickspace clock paints its accent-coloured first digit with a second TextClock (maxLength=1) laid over the
-    first one; both are wrap_content and aligned "start". In Hebrew "start" is the right edge, so the one-character
-    clock landed on the LAST digit. style/QuickSpaceText (used by both clocks) now gives every quickspace text a
-    minimum width of 2 "ems" (TextView measures ems in line heights; lineSpacingMultiplier 1.2 makes 2 of them
-    about 2.95 em, a little more than "00:00"), so in both styles (70sp and 16sp clocks) the two clocks get
-    exactly the same box. textDirection firstStrongLtr lays a time (no letters) out left to right inside its box,
-    so the accent digit sits on the first digit; text with letters keeps its own direction (Hebrew stays RTL).
-    The multiplier does not change single-line heights (no extra spacing after the last line). Update 10 used a
-    fixed 45sp, which fitted only the extended style.
-    The extended style's rows are also smaller (title 18 -> 16sp, subtitle 16 -> 14sp), so a long random sentence
-    no longer pushes the clock out of the quickspace box. Checked on the phone: regular style both clocks
-    [298,84][611,174], accent exactly on the first digit.
-    (Update 5 copied two compiled launcher layouts instead; references inside a layout copied from the target are
-    not resolved against the target when it is loaded from an overlay, and the launcher crashed in a loop. Only
-    plain values, with no references to launcher resources, are safe here.)
+F25Fix_Launcher  (com.android.launcher3, two dimens)
+    The extended Quickspace style's rows are smaller (title 18 -> 16sp, subtitle 16 -> 14sp), so a long random
+    sentence no longer pushes the clock out of the quickspace box (checked on the phone with four rows).
+    The clock's accent digit is fixed at the source instead, in the launcher's own layouts (scripts/patch_launcher.py).
+    Updates 10 and 11 worked around it here with style/QuickSpaceText (a fixed box width); that matched only some
+    layouts. Update 5 copied the layouts into an overlay, and references inside them broke (crash loop). Only
+    plain values, with no references to launcher resources, belong in this overlay.
 
 usage: fix_overlays.py --out DIR --key KEY.pk8 --cert CERT.pem [--sdk SDK]
 """
@@ -62,12 +53,6 @@ VENDOR_XML = '''<?xml version="1.0" encoding="utf-8"?>
 
 LAUNCHER_VALUES = '''<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="QuickSpaceText">
-        <item name="android:fontFamily">variable-title-medium-emphasized</item>
-        <item name="android:textDirection">firstStrongLtr</item>
-        <item name="android:minEms">2</item>
-        <item name="android:lineSpacingMultiplier">1.2</item>
-    </style>
     <dimen name="quickspace_alternate_title_size">16sp</dimen>
     <dimen name="quickspace_alternate_subtitle_size">14sp</dimen>
 </resources>
