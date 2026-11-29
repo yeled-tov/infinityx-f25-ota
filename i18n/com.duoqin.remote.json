@@ -66,7 +66,7 @@
  "toast_not_matched": "לא נמצא קוד שלט מתאים",
  "toast_server_error": "שגיאה בשרת",
  "tts_toast_no_network": "אין חיבור לרשת. אפשר לנסות שוב אחרי שמתחברים.",
- "wizard_of_match": "כדאי לכוון את הטלפון אל %s וללחוץ על הכפתור. האם %s הגיב?",
+ "wizard_of_match": "כדאי לכוון את הטלפון אל %1$s וללחוץ על הכפתור. האם %2$s הגיב?",
  "wizard_of_match_test_key_count": "כפתור בדיקה %s",
  "wizard_of_match_tv_is_on": "האם %s דולק?"
 }
