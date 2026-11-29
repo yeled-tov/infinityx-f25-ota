@@ -48,6 +48,8 @@ OTA_BLOCK = (
 # build date shown to the updater = upstream date + patch revision (lets a re-patched build count as newer)
 DATE_BLOCK = MARK + ' build revision\nresetprop_phh ro.system.build.date.utc "{date}"\n'
 UPDATE_BLOCK = MARK + ' our update number\nresetprop_phh ro.f25.update "{n}"\n'
+# Duoqin's own apps (the IR remote) refuse to run without the stock tag of an F25 sold outside China
+DUOQIN_BLOCK = MARK + ' Duoqin apps\nresetprop_phh ro.duoqin.ota.tag duoqin_f25_oversea\n'
 
 KM_BLOCK = (
     '        ' + MARK + ' 17 libc ignores debug.phh.props: rewrite the TrustKernel HAL chain directly\n'
@@ -131,6 +133,7 @@ def build_new_text(text, ota_url, date_utc='', update=''):
     t = text
     extra = (OTA_BLOCK.format(url=ota_url) if ota_url else '') + (DATE_BLOCK.format(date=date_utc) if date_utc else '')
     extra += UPDATE_BLOCK.format(n=update) if update else ''
+    extra += DUOQIN_BLOCK
     t = insert_after(t, 'setprop sys.usb.ffs.aio_compat true\n', DIGEST_BLOCK + extra, 'digest/ota')
     t = insert_after(t, '        setprop ro.keymaster.brn Android\n', KM_BLOCK, 'keymaster block')
     loop_old = ' $additional; do\n'

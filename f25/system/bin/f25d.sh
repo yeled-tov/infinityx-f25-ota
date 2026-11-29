@@ -165,6 +165,13 @@ ui_apply() {
     if [ "$(last ui)" != "$want" ]; then remember ui "$want"; say "ui boost=$want"; fi
 }
 
+# ---------- Duoqin remote (IR): the app also wants the stock "product" flag of an F25 sold outside China ----------
+# (with ro.duoqin.ota.tag, set by rw-system.sh; without both it only shows "System environment error!")
+duoqin_apply() {
+    [ "$(settings get secure DUOQIN_PRODUCT 2> /dev/null)" = 1 ] && return 0
+    settings put secure DUOQIN_PRODUCT 1 && say "duoqin product flag set (IR remote)"
+}
+
 # ---------- Circle to Search: show only the Google app a Pixel ----------
 cts_apply() {
     want=$(get cts 1 0 1)
@@ -609,6 +616,7 @@ apply_all() {
     pcs_apply
     cts_apply
     ui_apply
+    duoqin_apply
     write_status
 }
 
