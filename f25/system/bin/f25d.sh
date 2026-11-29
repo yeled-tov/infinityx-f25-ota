@@ -595,6 +595,20 @@ apply_all() {
     write_status
 }
 
+# ---------- carrier config: make the F25Fix_CarrierConfig overlay count ----------
+# Telephony caches each SIM's carrier config and reuses it across updates, so a config cached before the overlay
+# existed keeps the crashing iwlan proposal. Drop such a cache; the next boot builds it again with the fix (every
+# update boots twice, so this happens by itself).
+cc_refresh() {
+    cmd overlay list 2> /dev/null | grep -q '\[x\] org.f25.fix.carrierconfig' || return 0
+    for f in /data/user_de/0/com.android.phone/files/carrierconfig-com.android.carrierconfig-*.xml; do
+        [ -f "$f" ] || continue
+        grep -q 'iwlan.supported_integrity_algorithms_int_array' "$f" && continue
+        rm -f "$f"
+        say "dropped the cached carrier config $f (fix overlay applies on the next boot)"
+    done
+}
+
 # ---------- actions of the key settings (run by f25keys: f25d.sh key ACTION [ARG]) ----------
 locked() { dumpsys window policy 2> /dev/null | grep -q 'showing=true'; }
 
@@ -636,6 +650,7 @@ case "$1" in
         FORCE=1; apply_all; FORCE=0
         # the key settings switch ring / vibrate / silent; silent needs Do Not Disturb access
         cmd notification allow_dnd "$PKG" > /dev/null 2>&1
+        cc_refresh
         ota_boot
         # look for new updates a few minutes after boot and then twice a day
         ( sleep 240; while true; do start_bg ota_check quiet; sleep 43200; done ) < /dev/null > /dev/null 2>&1 &
