@@ -6,35 +6,28 @@ F25Fix_CarrierConfig  (com.android.carrierconfig, res/xml/vendor.xml)
     com.google.android.iwlan threw "Unsupported integrity algorithm 5" and crashed on every Wi-Fi calling attempt.
     vendor.xml is merged on top of every carrier's config.
 
-F25Fix_Launcher  (com.android.launcher3)
-    The Quickspace clock paints its accent-coloured first digit with a second one-character TextClock laid over the
-    first one, both aligned "start". In Hebrew "start" is the right edge, so the colour landed on the last digit.
-    The layouts are taken from the image's own launcher (compiled XML) and only the clocks' gravity is made absolute
-    (left). The rows of the extended style are also tightened, so a quote line no longer pushes the clock out of
-    its box.
+F25Fix_PowerProfile  (android, res/xml/power_profile.xml)
+    The vendor's power profile is MediaTek's template: 4+4 cores at 2.0/3.0 GHz and a 4000 mAh battery. This phone
+    (MT6768) has 6 Cortex-A55 up to 1.8 GHz and 2 Cortex-A75 up to 2.0 GHz, 16 steps each, and a 2946 mAh battery.
+    With the wrong cluster layout Android cannot model the CPU at all, so the battery screen showed only the screen
+    and never which app used the processor. The CPU numbers below come from this kernel's own energy model
+    (/sys/kernel/debug/energy_model, mW per core at each frequency), converted to battery current. Everything else
+    is the vendor's file unchanged.
 
-usage: fix_overlays.py --image system.img --out DIR --key KEY.pk8 --cert CERT.pem [--sdk SDK]
-       fix_overlays.py --patch-test LAUNCHER.apk   (only patch and print what changed)
+(Update 5 also had F25Fix_Launcher, a copy of two compiled launcher layouts with the clock gravity changed. It made
+the launcher crash in a loop: references inside a layout copied from the target are not resolved against the
+target when the layout is loaded from an overlay. It was removed in update 7; the clock needs another way.)
+
+usage: fix_overlays.py --out DIR --key KEY.pk8 --cert CERT.pem [--sdk SDK]
 """
 import argparse
+import glob
 import os
-import struct
-import subprocess
 import sys
 import tempfile
-import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import build_overlays as bo  # noqa: E402
-
-LAUNCHER_APK = '/system/system_ext/priv-app/Launcher3QuickStep/Launcher3QuickStep.apk'
-LAYOUTS = ['quickspace_alternate_double', 'quickspace_doubleline']
-
-ATTR_LAYOUT_GRAVITY = 0x010100b3
-ATTR_PADDING_TOP = 0x010100d7
-GRAVITY_RELATIVE = 0x00800000          # Gravity.RELATIVE_LAYOUT_DIRECTION: start/end instead of left/right
-TYPE_DIMENSION, TYPE_INT_HEX = 0x05, 0x11
-DIP_8, DIP_3 = (8 << 8) | 1, (3 << 8) | 1   # complex dimension values
 
 VENDOR_XML = '''<?xml version="1.0" encoding="utf-8"?>
 <carrier_config_list>
@@ -49,112 +42,56 @@ VENDOR_XML = '''<?xml version="1.0" encoding="utf-8"?>
 </carrier_config_list>
 '''
 
-LAUNCHER_DIMENS = '''<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <dimen name="quickspace_alternate_title_size">16sp</dimen>
-    <dimen name="quickspace_alternate_subtitle_size">14sp</dimen>
-</resources>
-'''
+# kernel energy model of the F25 (kHz, mW per core); cpufreq policy0 = cpu0-5, policy6 = cpu6-7
+EM_CLUSTERS = [
+    (6, [(500000, 17), (774000, 29), (850000, 35), (900000, 39), (950000, 43), (999000, 46), (1050000, 51),
+         (1100000, 56), (1175000, 63), (1275000, 74), (1325000, 80), (1375000, 85), (1450000, 95),
+         (1500000, 101), (1625000, 119), (1800000, 154)]),
+    (2, [(850000, 106), (909000, 122), (998000, 146), (1087000, 176), (1176000, 206), (1295000, 253),
+         (1354000, 280), (1443000, 321), (1532000, 365), (1621000, 417), (1710000, 470), (1800000, 526),
+         (1850000, 560), (1900000, 589), (1950000, 619), (2000000, 649)]),
+]
+BATTERY_MV = 3850          # nominal cell voltage
+PMIC_EFFICIENCY = 0.9      # buck converter efficiency, battery -> CPU rail
+BATTERY_MAH = 2946         # charge_full of this phone's fuel gauge
+
+# vendor values kept as they are (vendor/overlay/FrameworkResOverlay power_profile.xml)
+VENDOR_ITEMS = [
+    ('ambient.on', '100'), ('screen.on', '90'), ('screen.full', '100'), ('bluetooth.active', '10'),
+    ('bluetooth.on', '1'), ('wifi.on', '3'), ('wifi.active', '200'), ('wifi.scan', '100'), ('audio', '10'),
+    ('video', '50'), ('camera.flashlight', '160'), ('camera.avg', '550'), ('gps.on', '50'),
+    ('radio.active', '200'), ('radio.scanning', '10'), ('cpu.idle', '1.11'), ('cpu.suspend', '5'),
+    ('cpu.active', '2.55'), ('cpu.cluster_power.cluster0', '2.11'), ('cpu.cluster_power.cluster1', '2.22'),
+    ('wifi.controller.idle', '0'), ('wifi.controller.rx', '0'), ('wifi.controller.tx', '0'),
+    ('wifi.controller.voltage', '0'), ('modem.controller.sleep', '0'), ('modem.controller.idle', '0'),
+    ('modem.controller.rx', '0'), ('modem.controller.voltage', '0'), ('gps.voltage', '0'),
+]
+VENDOR_ARRAYS = [
+    ('radio.on', ['2', '1']), ('memory.bandwidths', ['22.7']),
+    ('wifi.batchedscan', ['.0002', '.002', '.02', '.2', '2']), ('modem.controller.tx', ['0'] * 5),
+    ('gps.signalqualitybased', ['0', '0']),
+]
 
 
-def string_pool(buf, off):
-    _t, hs, _sz = struct.unpack_from('<HHI', buf, off)
-    count, _sc, flags, sstart, _st = struct.unpack_from('<IIIII', buf, off + 8)
-    utf8 = flags & 0x100
-    offs = struct.unpack_from('<%dI' % count, buf, off + hs)
-    out = []
-    for o in offs:
-        p = off + sstart + o
-        if utf8:
-            p += 2 if buf[p] & 0x80 else 1
-            n = buf[p]
-            if n & 0x80:
-                n = ((n & 0x7f) << 8) | buf[p + 1]
-                p += 2
-            else:
-                p += 1
-            out.append(buf[p:p + n].decode('utf-8', 'replace'))
-        else:
-            n = struct.unpack_from('<H', buf, p)[0]
-            p += 2
-            if n & 0x8000:
-                n = ((n & 0x7fff) << 16) | struct.unpack_from('<H', buf, p)[0]
-                p += 2
-            out.append(buf[p:p + n * 2].decode('utf-16le', 'replace'))
-    return out
+def power_profile():
+    def arr(name, values):
+        return '    <array name="%s">\n%s    </array>\n' % (
+            name, ''.join('        <value>%s</value>\n' % v for v in values))
 
-
-def patch_layout(data, name):
-    """Compiled layout XML -> (new bytes, list of changes). Only 4-byte values are rewritten in place."""
-    buf = bytearray(data)
-    t, hs, size = struct.unpack_from('<HHI', buf, 0)
-    if t != 0x0003:
-        raise ValueError('%s: not a compiled XML file' % name)
-    strings, resmap = [], []
-    changes = []
-    depth = 0
-    off = hs
-    while off < size:
-        ct, chs, csz = struct.unpack_from('<HHI', buf, off)
-        if ct == 0x0001:
-            strings = string_pool(buf, off)
-        elif ct == 0x0180:
-            resmap = list(struct.unpack_from('<%dI' % ((csz - chs) // 4), buf, off + chs))
-        elif ct == 0x0102:                                   # start element
-            depth += 1
-            ext = off + chs
-            _ns, el_name, a_start, a_size, a_count = struct.unpack_from('<IIHHH', buf, ext)
-            tag = strings[el_name] if el_name < len(strings) else ''
-            for i in range(a_count):
-                a = ext + a_start + i * a_size
-                _ans, an, _raw, _vs, _r0, vtype, vdata = struct.unpack_from('<IIIHBBI', buf, a)
-                rid = resmap[an] if an < len(resmap) else 0
-                new = None
-                if tag == 'TextClock' and rid == ATTR_LAYOUT_GRAVITY and vtype == TYPE_INT_HEX and vdata & GRAVITY_RELATIVE:
-                    new = vdata & ~GRAVITY_RELATIVE
-                elif (name.startswith('quickspace_alternate') and tag == 'LinearLayout' and depth > 1
-                      and rid == ATTR_PADDING_TOP and vtype == TYPE_DIMENSION and vdata == DIP_8):
-                    new = DIP_3
-                if new is not None:
-                    struct.pack_into('<I', buf, a + 16, new)
-                    changes.append('%s %s 0x%08x -> 0x%08x' % (tag, 'gravity' if rid == ATTR_LAYOUT_GRAVITY else 'paddingTop', vdata, new))
-        elif ct == 0x0103:
-            depth -= 1
-        off += csz
-    return bytes(buf), changes
-
-
-def layout_paths(aapt2, apk):
-    """layout name -> path of its default file inside the APK"""
-    out = bo.run(aapt2, 'dump', 'resources', apk)
-    paths, cur = {}, None
-    for line in out.splitlines():
-        s = line.strip()
-        if s.startswith('resource 0x') and ' layout/' in s:
-            cur = s.split(' layout/')[1].split()[0]
-        elif s.startswith('resource 0x'):
-            cur = None
-        elif cur and s.startswith('() (file) '):
-            paths[cur] = s.split('() (file) ')[1].split()[0]
-            cur = None
-    return paths
-
-
-def patched_layouts(aapt2, apk):
-    paths = layout_paths(aapt2, apk)
-    res = {}
-    with zipfile.ZipFile(apk) as z:
-        for name in LAYOUTS:
-            if name not in paths:
-                print('::warning::launcher has no layout %s (skipped)' % name)
-                continue
-            data, changes = patch_layout(z.read(paths[name]), name)
-            if not any('gravity' in c for c in changes):
-                print('::warning::%s: clock gravity not found (layout changed upstream?)' % name)
-            print('%s: %s' % (name, '; '.join(changes) or 'no change'))
-            if changes:
-                res[name] = data
-    return res
+    ma = 1000.0 / (BATTERY_MV * PMIC_EFFICIENCY)          # mW -> mA at the battery
+    out = ['<?xml version="1.0" encoding="utf-8"?>\n', '<device name="Android">\n',
+           '    <item name="battery.capacity">%d</item>\n' % BATTERY_MAH]
+    out += ['    <item name="%s">%s</item>\n' % kv for kv in VENDOR_ITEMS]
+    out.append(arr('cpu.clusters.cores', [str(n) for n, _ in EM_CLUSTERS]))
+    for i, (_n, steps) in enumerate(EM_CLUSTERS):
+        freqs = [f for f, _ in steps]
+        if freqs != sorted(freqs) or len(set(freqs)) != len(freqs):
+            sys.exit('power profile: cluster %d frequencies must be ascending and unique' % i)
+        out.append(arr('cpu.core_speeds.cluster%d' % i, [str(f) for f in freqs]))
+        out.append(arr('cpu.core_power.cluster%d' % i, ['%.1f' % (mw * ma) for _f, mw in steps]))
+    out += [arr(name, values) for name, values in VENDOR_ARRAYS]
+    out.append('</device>\n')
+    return ''.join(out)
 
 
 def manifest(target, pkg):
@@ -165,8 +102,8 @@ def manifest(target, pkg):
             '</manifest>\n') % (pkg, target)
 
 
-def build(tools, jar, key, cert, outdir, name, target, files, replace=None):
-    """files: {relative res path: text}; replace: {zip entry: bytes} swapped in after linking"""
+def build(tools, jar, key, cert, outdir, name, target, files):
+    """files: {relative res path: text}"""
     aapt2, zipalign, apksigner = tools
     with tempfile.TemporaryDirectory() as tmp:
         for rel, text in files.items():
@@ -180,20 +117,6 @@ def build(tools, jar, key, cert, outdir, name, target, files, replace=None):
         unsigned = os.path.join(tmp, 'unsigned.apk')
         bo.run(aapt2, 'link', '-o', unsigned, '--manifest', os.path.join(tmp, 'AndroidManifest.xml'), '-I', jar,
                '--min-sdk-version', '28', '--target-sdk-version', '28', '--no-resource-removal', flat)
-        if replace:
-            swapped = os.path.join(tmp, 'swapped.apk')
-            seen = set()
-            with zipfile.ZipFile(unsigned) as zin, zipfile.ZipFile(swapped, 'w') as zout:
-                for info in zin.infolist():
-                    data = zin.read(info.filename)
-                    if info.filename in replace:
-                        data = replace[info.filename]
-                        seen.add(info.filename)
-                    zout.writestr(info, data)
-            missing = set(replace) - seen
-            if missing:
-                sys.exit('%s: entries not found after linking: %s' % (name, ', '.join(sorted(missing))))
-            unsigned = swapped
         aligned = os.path.join(tmp, 'aligned.apk')
         bo.run(zipalign, '-p', '-f', '4', unsigned, aligned)
         apk = os.path.join(outdir, 'F25Fix_%s.apk' % name)
@@ -204,35 +127,20 @@ def build(tools, jar, key, cert, outdir, name, target, files, replace=None):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--image')
     ap.add_argument('--out')
     ap.add_argument('--key')
     ap.add_argument('--cert')
     ap.add_argument('--sdk', default=os.environ.get('ANDROID_HOME') or os.environ.get('ANDROID_SDK_ROOT', ''))
-    ap.add_argument('--aapt2', default='')
-    ap.add_argument('--patch-test', default='')
+    ap.add_argument('--print-power-profile', action='store_true')
     a = ap.parse_args()
-    if a.patch_test:
-        patched_layouts(a.aapt2 or 'aapt2', a.patch_test)
+    if a.print_power_profile:
+        sys.stdout.write(power_profile())
         return
     tools = (bo.find_tool(a.sdk, 'aapt2'), bo.find_tool(a.sdk, 'zipalign'), bo.find_tool(a.sdk, 'apksigner'))
-    jar = sorted(__import__('glob').glob(os.path.join(a.sdk, 'platforms', 'android-*', 'android.jar')))[-1]
+    jar = sorted(glob.glob(os.path.join(a.sdk, 'platforms', 'android-*', 'android.jar')))[-1]
     os.makedirs(a.out, exist_ok=True)
-
     build(tools, jar, a.key, a.cert, a.out, 'CarrierConfig', 'com.android.carrierconfig', {'xml/vendor.xml': VENDOR_XML})
-
-    with tempfile.TemporaryDirectory() as tmp:
-        l3 = os.path.join(tmp, 'launcher.apk')
-        subprocess.run(['debugfs', '-R', 'dump %s %s' % (LAUNCHER_APK, l3), a.image], check=True, capture_output=True)
-        if not os.path.getsize(l3):
-            print('::warning::launcher APK not found in the image, no launcher fix')
-            return
-        layouts = patched_layouts(tools[0], l3)
-    placeholder = '<View xmlns:android="http://schemas.android.com/apk/res/android" />\n'
-    files = {'values/dimens.xml': LAUNCHER_DIMENS}
-    files.update({'layout/%s.xml' % n: placeholder for n in layouts})
-    build(tools, jar, a.key, a.cert, a.out, 'Launcher', 'com.android.launcher3', files,
-          {'res/layout/%s.xml' % n: d for n, d in layouts.items()})
+    build(tools, jar, a.key, a.cert, a.out, 'PowerProfile', 'android', {'xml/power_profile.xml': power_profile()})
 
 
 if __name__ == '__main__':

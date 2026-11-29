@@ -88,7 +88,7 @@ jobs:
           openssl req -x509 -newkey rsa:2048 -nodes -keyout "$K/key.pem" -out "$K/cert.pem" -days 10000 -subj "/CN=F25 build" 2>/dev/null
           openssl pkcs8 -topk8 -inform PEM -outform DER -in "$K/key.pem" -out "$K/key.pk8" -nocrypt
           python3 scripts/build_overlays.py --i18n i18n --out overlays --key "$K/key.pk8" --cert "$K/cert.pem" --sdk "$ANDROID_HOME"
-          python3 scripts/fix_overlays.py --image system.img --out overlays --key "$K/key.pk8" --cert "$K/cert.pem" --sdk "$ANDROID_HOME"
+          python3 scripts/fix_overlays.py --out overlays --key "$K/key.pk8" --cert "$K/cert.pem" --sdk "$ANDROID_HOME"
           mkdir -p extra
           bash scripts/build_f25app.sh extra/F25Settings.apk "$K/key.pk8" "$K/cert.pem"
           bash scripts/build_f25keys.sh extra/f25keys

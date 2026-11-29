@@ -39,6 +39,8 @@
     <string name="cts_summary">רק אפליקציית Google מזוהה כ-Pixel 9 Pro, שום דבר אחר לא משתנה</string>
     <string name="pcs_title">תיקון הקריסה של Private Compute Services</string>
     <string name="pcs_summary">משבית את השירות שקורס בכל הפעלה</string>
+    <string name="ui_title">האצת הממשק</string>
+    <string name="ui_summary">האפליקציה שעל המסך מקבלת עדיפות במעבד, כך שהגלילה והאנימציות חלקות יותר. צורך קצת יותר סוללה, רק בזמן שהמסך בשימוש</string>
 
     <string name="status_saved">נשמר, מחיל…</string>
     <string name="status_applied">הוחל ✓</string>

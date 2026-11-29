@@ -1,6 +1,6 @@
 name: Test build of the F25 pieces
 
-# Quick check without the 4 GB image: builds f25keys, the F25 settings app and the translation overlays and
+# Quick check without the 4 GB image: builds f25keys, the F25 settings app, the translation and fix overlays and
 # keeps them as an artifact (for testing on a rooted phone).
 
 on:
@@ -25,6 +25,7 @@ jobs:
           openssl pkcs8 -topk8 -inform PEM -outform DER -in "$K/key.pem" -out "$K/key.pk8" -nocrypt
           bash scripts/build_f25app.sh out/F25Settings.apk "$K/key.pk8" "$K/cert.pem"
           python3 scripts/build_overlays.py --i18n i18n --out out/overlays --key "$K/key.pk8" --cert "$K/cert.pem" --sdk "$ANDROID_HOME"
+          python3 scripts/fix_overlays.py --out out/overlays --key "$K/key.pk8" --cert "$K/cert.pem" --sdk "$ANDROID_HOME"
           rm -rf "$K"
           ls -lR out
       - uses: actions/upload-artifact@v4

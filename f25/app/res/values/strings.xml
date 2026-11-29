@@ -39,6 +39,8 @@
     <string name="cts_summary">Shows only the Google app a Pixel 9 Pro, nothing else changes</string>
     <string name="pcs_title">Private Compute Services crash fix</string>
     <string name="pcs_summary">Disables the service that crashes on every boot</string>
+    <string name="ui_title">UI boost</string>
+    <string name="ui_summary">Gives the app on screen priority on the processor, for smoother scrolling and animations. Uses a little more power, only while the screen is in use</string>
 
     <string name="status_saved">Saved, applying…</string>
     <string name="status_applied">Applied ✓</string>

@@ -149,6 +149,22 @@ pcs_apply() {
     remember pcs "$want"
 }
 
+# ---------- UI boost: favour the app on screen in the scheduler ----------
+# This vendor's frame boosting (FPSGO, mtkpower) is fed by hooks in MediaTek's own framework, which a GSI does not
+# have, and the power HAL has no hint sessions, so nothing boosts drawing: SystemUI dropped ~20% of its frames
+# while the GPU was nearly idle. Instead the top-app group gets the stock Android scheduler knobs: latency
+# sensitive (its threads are placed on idle cores) and a small utilization floor, so the governor ramps up sooner.
+# Costs power only while an app on screen is actually running.
+UI_TA=/dev/cpuctl/top-app
+ui_apply() {
+    [ -f "$UI_TA/cpu.uclamp.min" ] || return 0
+    want=$(get ui_boost 1 0 1)
+    if [ "$want" = 1 ]; then ls=1; mn=15; else ls=0; mn=0; fi
+    echo "$mn" > "$UI_TA/cpu.uclamp.min" 2>/dev/null
+    [ -f "$UI_TA/cpu.uclamp.latency_sensitive" ] && echo "$ls" > "$UI_TA/cpu.uclamp.latency_sensitive" 2>/dev/null
+    if [ "$(last ui)" != "$want" ]; then remember ui "$want"; say "ui boost=$want"; fi
+}
+
 # ---------- Circle to Search: show only the Google app a Pixel ----------
 cts_apply() {
     want=$(get cts 1 0 1)
@@ -592,6 +608,7 @@ apply_all() {
     ims_apply
     pcs_apply
     cts_apply
+    ui_apply
     write_status
 }
 

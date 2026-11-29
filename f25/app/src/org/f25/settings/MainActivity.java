@@ -165,6 +165,7 @@ public class MainActivity extends Activity {
         conf.put("ims_fix", num(m.get("ims_fix"), 1));
         conf.put("cts", num(m.get("cts"), 1));
         conf.put("pcs_fix", num(m.get("pcs_fix"), 1));
+        conf.put("ui_boost", num(m.get("ui_boost"), 1));
         for (String k : new String[]{"check_req", "ota_req", "commit_req", "reboot_req"}) {
             conf.put(k, num(m.get(k), 0));
         }
@@ -517,6 +518,7 @@ public class MainActivity extends Activity {
         card(R.string.sec_other);
         switchRow(R.string.cts_title, R.string.cts_summary, "cts");
         switchRow(R.string.pcs_title, R.string.pcs_summary, "pcs_fix");
+        switchRow(R.string.ui_title, R.string.ui_summary, "ui_boost");
         return scroll;
     }
 
