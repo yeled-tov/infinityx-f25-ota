@@ -50,7 +50,9 @@ OTA_BLOCK = (
 DATE_BLOCK = MARK + ' build revision\nresetprop_phh ro.system.build.date.utc "{date}"\n'
 UPDATE_BLOCK = MARK + ' our update number\nresetprop_phh ro.f25.update "{n}"\n'
 # Duoqin's own apps (the IR remote) refuse to run without the stock tag of an F25 sold outside China
-DUOQIN_BLOCK = MARK + ' Duoqin apps\nresetprop_phh ro.duoqin.ota.tag duoqin_f25_oversea\n'
+DUOQIN_BLOCK = (MARK + ' Duoqin apps\nresetprop_phh ro.duoqin.ota.tag duoqin_f25_oversea\n'
+                # Bluetooth name of a phone with no Bluetooth settings yet (else it is the model id, "F22Pro")
+                'resetprop_phh bluetooth.device.default_name "Qin F25"\n')
 
 KM_BLOCK = (
     '        ' + MARK + ' 17 libc ignores debug.phh.props: rewrite the TrustKernel HAL chain directly\n'

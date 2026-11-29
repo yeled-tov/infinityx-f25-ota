@@ -12,9 +12,18 @@ phone has 6+2 cores, but a correct profile changes nothing. Android 17 counts pe
 the BPF program timeInState.bpf, which needs kernel BTF; this kernel (android12-5.10) has none, so the program does
 not load and the CPU power model has no input either way.
 
-(Update 5 also had F25Fix_Launcher, a copy of two compiled launcher layouts with the clock gravity changed. It made
-the launcher crash in a loop: references inside a layout copied from the target are not resolved against the
-target when the layout is loaded from an overlay. It was removed in update 7; the clock needs another way.)
+F25Fix_Launcher  (com.android.launcher3, values only: one style and two dimens)
+    The Quickspace clock paints its accent-coloured first digit with a second TextClock (maxLength=1) laid over the
+    first one; both are wrap_content and aligned "start". In Hebrew "start" is the right edge, so the one-character
+    clock landed on the LAST digit. style/QuickSpaceText (used by both clocks) now gives every quickspace text a
+    minimum width of 45sp, a little more than "00:00" at the extended style's 16sp, so both clocks get exactly
+    the same box, and textDirection firstStrongLtr: a time (no letters) is laid out left to right inside its box,
+    so the accent digit sits on the first digit. Text with letters keeps its own direction (Hebrew stays RTL).
+    The extended style's rows are also smaller (title 18 -> 16sp, subtitle 16 -> 14sp), so a long random sentence
+    no longer pushes the clock out of the quickspace box. Checked on the phone (both clocks [324,42][392,66]).
+    (Update 5 copied two compiled launcher layouts instead; references inside a layout copied from the target are
+    not resolved against the target when it is loaded from an overlay, and the launcher crashed in a loop. Only
+    plain values, with no references to launcher resources, are safe here.)
 
 usage: fix_overlays.py --out DIR --key KEY.pk8 --cert CERT.pem [--sdk SDK]
 """
@@ -46,6 +55,19 @@ VENDOR_XML = '''<?xml version="1.0" encoding="utf-8"?>
     </carrier_config>
 </carrier_config_list>
 '''
+
+LAUNCHER_VALUES = '''<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="QuickSpaceText">
+        <item name="android:fontFamily">variable-title-medium-emphasized</item>
+        <item name="android:textDirection">firstStrongLtr</item>
+        <item name="android:minWidth">45sp</item>
+    </style>
+    <dimen name="quickspace_alternate_title_size">16sp</dimen>
+    <dimen name="quickspace_alternate_subtitle_size">14sp</dimen>
+</resources>
+'''
+
 
 def manifest(target, pkg):
     return ('<?xml version="1.0" encoding="utf-8"?>\n'
@@ -89,6 +111,7 @@ def main():
     jar = sorted(glob.glob(os.path.join(a.sdk, 'platforms', 'android-*', 'android.jar')))[-1]
     os.makedirs(a.out, exist_ok=True)
     build(tools, jar, a.key, a.cert, a.out, 'CarrierConfig', 'com.android.carrierconfig', {'xml/vendor.xml': VENDOR_XML})
+    build(tools, jar, a.key, a.cert, a.out, 'Launcher', 'com.android.launcher3', {'values/values.xml': LAUNCHER_VALUES})
 
 
 if __name__ == '__main__':
