@@ -561,10 +561,14 @@ do_reboot() {
 # After a commit made at boot the phone restarts by itself, so an update needs only the one restart the user
 # starts (Magisk cannot load from the update slot, hence the second, automatic one). Never during a call.
 auto_reboot() {
-    i=0
-    while in_call && [ $i -lt 360 ]; do sleep 10; i=$((i + 1)); done
-    sleep 8
-    in_call && { say "commit: still in a call, restart left to the user"; return 0; }
+    # wait for 15 seconds in a row without a call (the call state can flicker), for at most an hour
+    i=0; quiet=0
+    while [ $quiet -lt 3 ] && [ $i -lt 720 ]; do
+        if in_call; then quiet=0; else quiet=$((quiet + 1)); fi
+        [ $quiet -lt 3 ] && sleep 5
+        i=$((i + 1))
+    done
+    if [ $quiet -lt 3 ]; then say "commit: still in a call after an hour, restart left to the user"; return 0; fi
     say "commit: restarting to finish the update"
     sync; svc power reboot 2> /dev/null || reboot
 }
