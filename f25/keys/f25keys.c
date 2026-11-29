@@ -20,6 +20,7 @@
  * usage: f25keys <dir>
  */
 #include <dirent.h>
+#include <limits.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/input.h>
@@ -186,13 +187,12 @@ static struct keymap *find_map(int code) {
 }
 
 /* ------------------------------------------------------------------ devices */
+/* uinput devices (ours, Key Mapper's ...) live under /sys/devices/virtual */
 static int is_virtual(int n) {
-    char p[64], target[256];
-    snprintf(p, sizeof p, "/sys/class/input/event%d/device", n);
-    ssize_t l = readlink(p, target, sizeof target - 1);
-    if (l <= 0) return 1;
-    target[l] = 0;
-    return strstr(target, "virtual") != NULL;
+    char p[64], real[PATH_MAX];
+    snprintf(p, sizeof p, "/sys/class/input/event%d", n);
+    if (!realpath(p, real)) return 1;
+    return strstr(real, "/virtual/") != NULL;
 }
 
 static int open_keypad(void) {
