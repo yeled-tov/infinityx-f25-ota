@@ -339,14 +339,17 @@ ota_fetch() {
     N=$(kv update); URL=$(kv url); SIZE=$(kv size); XSHA=$(kv sha256); ISIZE=$(kv img_size); ISHA=$(kv img_sha256)
     case "$N$SIZE$ISIZE" in ''|*[!0-9]*) ota_fail "bad f25-update.txt" "פרטי העדכון בשרת לא תקינים." ""; return 1 ;; esac
     case "$URL" in https://github.com/*) ;; *) ota_fail "bad url $URL" "פרטי העדכון בשרת לא תקינים." ""; return 1 ;; esac
-    echo "$XSHA$ISHA" | grep -q -E '^[0-9a-f]{128}$' || { ota_fail "bad sha" "פרטי העדכון בשרת לא תקינים." ""; return 1; }
+    echo "$XSHA" | grep -q -E '^[0-9a-f]{64}$' && echo "$ISHA" | grep -q -E '^[0-9a-f]{64}$' ||
+        { ota_fail "bad sha" "פרטי העדכון בשרת לא תקינים." ""; return 1; }
     # optional delta from the previous update (only the blocks that changed)
     DFROM=$(kv delta_from); DBB=$(kv delta_base_blocks); DBSHA=$(kv delta_base_sha256); DBLOCKS=$(kv delta_blocks)
     DSHA=$(kv delta_sha256); DURL=$(kv delta_url); DSIZE=$(kv delta_size); DXSHA=$(kv delta_xz_sha256)
     DRURL=$(kv delta_runs_url); DRSHA=$(kv delta_runs_sha256)
     case "$DFROM$DBB$DBLOCKS$DSIZE" in ''|*[!0-9]*) DFROM="" ;; esac
     case "$DURL$DRURL" in https://github.com/*https://github.com/*) ;; *) DFROM="" ;; esac
-    echo "$DBSHA$DSHA$DXSHA$DRSHA" | grep -q -E '^[0-9a-f]{256}$' || DFROM=""
+    for h in "$DBSHA" "$DSHA" "$DXSHA" "$DRSHA"; do      # (one at a time: bionic regex repeats stop at 255)
+        echo "$h" | grep -q -E '^[0-9a-f]{64}$' || DFROM=""
+    done
     # what the app shows: the newest update and its changelog
     t=$DIR/.avail.tmp
     {
