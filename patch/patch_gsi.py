@@ -10,7 +10,8 @@ Fixes (both needed for TrustKernel Keymaster 4.1 on GSIs whose bootloader only p
  2. the TrustKernel HAL binary + the vendor libs that read the version props are rewritten through the GSI's own
     fixSPL() tmpfs/bind-mount mechanism, because the libc per-process "debug.phh.props" redirect no longer works.
 Extra:
- 3. ro.system.ota.json_url is pointed at this project's ota.json so the Treble app updater finds new builds.
+ 3. ro.f25.ota_url points at this project's ota.json for our own updater (F25 settings). Since update 9
+   ro.system.ota.json_url stays empty: the Treble app updater would install the full image without root.
  4. phh-ota creates its update slot with a fixed 4 GiB size, but Infinity-X GAPPS images are bigger (4.27 GiB for 4.2),
     so an on-phone update fails at the end of the download. The slot is raised to 6 GiB. Note: the slot is created
     by the phh-ota of the system that is *running* when the update is installed.
@@ -43,7 +44,7 @@ DIGEST_BLOCK = (
 
 OTA_BLOCK = (
     MARK + ' updates for this phone\n'
-    '[ -z "$(getprop ro.system.ota.json_url)" ] && resetprop_phh ro.system.ota.json_url "{url}"\n')
+    'resetprop_phh ro.f25.ota_url "{url}"\n')
 
 # build date shown to the updater = upstream date + patch revision (lets a re-patched build count as newer)
 DATE_BLOCK = MARK + ' build revision\nresetprop_phh ro.system.build.date.utc "{date}"\n'

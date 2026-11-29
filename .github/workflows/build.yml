@@ -96,7 +96,8 @@ jobs:
           sh -n f25/system/bin/f25d.sh
           : > inject.list
           for apk in overlays/*.apk; do n=$(basename "$apk" .apk); echo "$apk /system/product/overlay/$n/$n.apk 0644" >> inject.list; done
-          echo "extra/F25Settings.apk /system/app/F25Settings/F25Settings.apk 0644" >> inject.list
+          # priv-app: lets "System update" in Settings open our updater (intent priority), see f25/app/AndroidManifest.xml
+          echo "extra/F25Settings.apk /system/priv-app/F25Settings/F25Settings.apk 0644" >> inject.list
           # Duoqin's IR remote app (stock F25 app, re-signed because the copy we have lost its v2 signature);
           # a preinstalled app loads its native libraries from lib/<arch> next to the APK
           mkdir -p extra/remote-lib
@@ -104,6 +105,12 @@ jobs:
           echo "f25/apps/DuoqinRemote.apk /system/app/DuoqinRemote/DuoqinRemote.apk 0644" >> inject.list
           for so in extra/remote-lib/*.so; do echo "$so /system/app/DuoqinRemote/lib/arm/$(basename "$so") 0644" >> inject.list; done
           echo "extra/f25keys /system/bin/f25keys 0755" >> inject.list
+          # binder numbers f25d needs (ring/vibrate key), taken from this image's own framework.jar
+          debugfs -R "dump /system/framework/framework.jar fw.jar" system.img > /dev/null 2>&1
+          python3 scripts/framework_txn.py fw.jar > extra/f25-txn.conf
+          rm -f fw.jar
+          cat extra/f25-txn.conf
+          echo "extra/f25-txn.conf /system/etc/f25-txn.conf 0644" >> inject.list
           echo "f25/system/bin/f25d.sh /system/bin/f25d.sh 0755" >> inject.list
           echo "f25/system/etc/init/f25d.rc /system/etc/init/f25d.rc 0644" >> inject.list
           echo "f25/system/etc/init/f25keys.rc /system/etc/init/f25keys.rc 0644" >> inject.list

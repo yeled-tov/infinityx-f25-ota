@@ -6,6 +6,7 @@
 #   f25d.sh watch          apply now, finish a pending update, then re-apply whenever the app saves (inotifyd)
 #   f25d.sh apply          apply once
 #   f25d.sh commit         finish an update by hand (root shell)
+#   f25d.sh boot-commit    early in the boot: finish an update that just booted, then restart by itself
 #   f25d.sh install        install the newest update by hand (root shell)
 #   f25d.sh key ACTION ARG run an action of the key settings (called by f25keys)
 #   f25d.sh EVENT DIR FILE (called by inotifyd)
@@ -199,7 +200,7 @@ cts_apply() {
 # System updates (our own updater) and finishing an update so Magisk keeps working
 #
 # Install: the app asks (ota_req=<time> in f25.conf). f25d reads f25-update.txt next to
-# ro.system.ota.json_url, downloads the image, checks its sha256, writes it into a new phh-ota slot (an image
+# ro.f25.ota_url (ro.system.ota.json_url before update 9), downloads the image, checks its sha256, writes it into a new phh-ota slot (an image
 # file in /data), checks the written image's sha256 and switches the next boot to that slot.
 # Finish ("commit"): Magisk hooks the boot before init switches into the slot, so it is lost there. After
 # booting the slot, f25d copies the running image into the normal system partition (system_a in super),
@@ -336,8 +337,14 @@ ota_commit() {
         rm -f /metadata/phh/img
         sync
         say "commit: done ($a)"
-        ota_set commit_done 100 "העדכון הושלם ונבדק. הפעל מחדש את הטלפון כדי שהרוט (Magisk) יחזור."
-        notify "העדכון הושלם ✓" "הפעל מחדש את הטלפון כדי שהרוט (Magisk) יחזור (אפשר מהגדרות ← הגדרות F25)."
+        if [ "${AUTO_REBOOT:-0}" = 1 ]; then
+            ota_set commit_done 100 "העדכון הושלם ונבדק. הטלפון מופעל מחדש לבד כדי שהרוט (Magisk) יחזור…"
+            notify "העדכון הושלם ✓" "הטלפון יופעל מחדש לבד בעוד כמה שניות כדי לסיים (הרוט חוזר)."
+            auto_reboot
+        else
+            ota_set commit_done 100 "העדכון הושלם ונבדק. הפעל מחדש את הטלפון כדי שהרוט (Magisk) יחזור."
+            notify "העדכון הושלם ✓" "הפעל מחדש את הטלפון כדי שהרוט (Magisk) יחזור (אפשר מהגדרות ← הגדרות F25)."
+        fi
     else
         ota_fail "commit: verify failed ($a / $b)" "בדיקת ההעתקה נכשלה. הטלפון ממשיך לפעול מתוך קובץ העדכון; אפשר לנסות שוב מהגדרות F25." "$E"
     fi
@@ -345,7 +352,8 @@ ota_commit() {
 
 # ---------- updates: check / install ----------
 ota_base() {
-    b=$(getprop ro.system.ota.json_url)
+    b=$(getprop ro.f25.ota_url)                  # since update 9 (the Treble updater gets no URL any more)
+    [ -n "$b" ] || b=$(getprop ro.system.ota.json_url)
     case "$b" in https://*/ota.json) echo "${b%/ota.json}" ;; esac
 }
 
@@ -471,7 +479,7 @@ ota_install() {
     if ! [ -s /metadata/phh/img ]; then ota_fail "switch-slot failed" "הפעלת העדכון נכשלה." "$E"; return 0; fi
     rm -f "$f"
     say "ota: update $N installed into $(cat /metadata/phh/img)"
-    ota_set ready_reboot 100 "עדכון $N הותקן ונבדק. הפעל מחדש: הטלפון יעלה עם המערכת החדשה, ישלים את העדכון לבד (כמה דקות) ויבקש הפעלה מחדש נוספת, שאחריה הרוט חוזר."
+    ota_set ready_reboot 100 "עדכון $N הותקן ונבדק. הפעל מחדש פעם אחת: הטלפון יעלה עם המערכת החדשה, ישלים את העדכון לבד (כשתי דקות) ויופעל מחדש לבד, ואז הרוט חוזר."
     notify "עדכון $N מוכן" "הפעל מחדש כדי לעבור למערכת החדשה (אפשר מהגדרות ← הגדרות F25)."
 }
 
@@ -536,7 +544,7 @@ ota_delta() {
     [ -s /metadata/phh/img ] || { ota_fail "switch-slot failed" "הפעלת העדכון נכשלה." "העדכון נכשל"; return 2; }
     rm -f "$x" "$r"
     say "ota: update $N (delta from $DFROM) installed into $(cat /metadata/phh/img)"
-    ota_set ready_reboot 100 "עדכון $N הותקן ונבדק (הורדו רק השינויים). הפעל מחדש: הטלפון יעלה עם המערכת החדשה, ישלים את העדכון לבד (כמה דקות) ויבקש הפעלה מחדש נוספת, שאחריה הרוט חוזר."
+    ota_set ready_reboot 100 "עדכון $N הותקן ונבדק (הורדו רק השינויים). הפעל מחדש פעם אחת: הטלפון יעלה עם המערכת החדשה, ישלים את העדכון לבד (כשתי דקות) ויופעל מחדש לבד, ואז הרוט חוזר."
     notify "עדכון $N מוכן" "הפעל מחדש כדי לעבור למערכת החדשה (אפשר מהגדרות ← הגדרות F25)."
     return 0
 }
@@ -550,6 +558,16 @@ do_reboot() {
 
 # after a finished update the image in /data is no longer used: free the space (only at boot, never
 # while the updater has a slot mapped)
+# After a commit made at boot the phone restarts by itself, so an update needs only the one restart the user
+# starts (Magisk cannot load from the update slot, hence the second, automatic one). Never during a call.
+auto_reboot() {
+    i=0
+    while in_call && [ $i -lt 360 ]; do sleep 10; i=$((i + 1)); done
+    sleep 8
+    in_call && { say "commit: still in a call, restart left to the user"; return 0; }
+    say "commit: restarting to finish the update"
+    sync; svc power reboot 2> /dev/null || reboot
+}
 ota_cleanup() {
     grep -q '^/dev/root-otaphh / ' /proc/mounts && return 0
     [ -e /metadata/phh/img ] && return 0
@@ -561,11 +579,14 @@ ota_cleanup() {
 
 ota_boot() {
     O_TARGET=$(getprop ro.f25.update)
+    # the early boot service (f25d.sh boot-commit) may already be finishing the update
+    if [ -d "$LOCK" ]; then say "update job already running"; return 0; fi
     case "$(ota_phase)" in
         checking|downloading|verifying|installing|committing)
             ota_set error 0 "הפעולה הופסקה כי הטלפון הופעל מחדש. אפשר לנסות שוב." ;;
     esac
     if on_slot; then
+        AUTO_REBOOT=1
         start_bg ota_commit
         return 0
     fi
@@ -628,7 +649,7 @@ cc_refresh() {
     cmd overlay list 2> /dev/null | grep -q '\[x\] org.f25.fix.carrierconfig' || return 0
     for f in /data/user_de/0/com.android.phone/files/carrierconfig-com.android.carrierconfig-*.xml; do
         [ -f "$f" ] || continue
-        grep -q 'iwlan.supported_integrity_algorithms_int_array' "$f" && continue
+        grep -q 'iwlan.supported_integrity_algorithms_int_array' "$f" && grep -q 'qns.ims_transport_type_int' "$f" && continue
         rm -f "$f"
         say "dropped the cached carrier config $f (fix overlay applies on the next boot)"
     done
@@ -637,10 +658,39 @@ cc_refresh() {
 # ---------- actions of the key settings (run by f25keys: f25d.sh key ACTION [ARG]) ----------
 locked() { dumpsys window policy 2> /dev/null | grep -q 'showing=true'; }
 
+# Ring / vibrate / silent go straight to AudioService (as root). Since Android 15 AudioService ignores
+# setRingerMode from an app that is not on screen ("AudioHardening"), so the F25 app's receiver switched the
+# mode only while its settings were open. The binder numbers come from this image's framework.jar (written to
+# /system/etc/f25-txn.conf at build time). Modes: 2 ring, 1 vibrate, 0 silent; $1 = the order to cycle through.
+TXN=/system/etc/f25-txn.conf
+txn() { grep -m1 "^$1=" "$TXN" 2> /dev/null | cut -d= -f2; }
+ringer_key() {
+    st=$(txn audio_set_ringer_mode); gt=$(txn audio_get_ringer_mode)
+    [ -n "$st" ] && [ -n "$gt" ] || return 1
+    set -- "$1" $(service call audio "$gt" 2> /dev/null | tr -s ' \t' '\n' | grep -E '^[0-9a-f]{8}$')
+    [ "$2" = 00000000 ] || return 1
+    cur=$(echo "$3" | sed 's/^0*//'); cur=${cur:-0}
+    case "$cur" in 0|1|2) ;; *) return 1 ;; esac
+    next=""; first=""; take=0
+    for m in $1; do
+        [ -n "$first" ] || first=$m
+        if [ $take = 1 ]; then next=$m; break; fi
+        [ "$m" = "$cur" ] && take=1
+    done
+    [ -n "$next" ] || next=$first
+    service call audio "$st" i32 "$next" s16 android > /dev/null 2>&1 || return 1
+    if [ "$next" = 1 ]; then ms=200; else ms=40; fi
+    cmd vibrator_manager synced -f oneshot $ms > /dev/null 2>&1
+    say "key: ringer mode $cur -> $next"
+}
+app_action() { am broadcast --user 0 -f 0x10000000 -n "$PKG/.KeyActionReceiver" -a org.f25.settings.KEY_ACTION --es action "$1" > /dev/null 2>&1; }
+
 key_action() {
     case "$1" in
-        ringer_vibrate|ringer_silent|ringer_cycle|torch)
-            am broadcast --user 0 -n "$PKG/.KeyActionReceiver" -a org.f25.settings.KEY_ACTION --es action "$1" > /dev/null 2>&1 ;;
+        ringer_vibrate) ringer_key "2 1" || app_action "$1" ;;
+        ringer_silent) ringer_key "2 0" || app_action "$1" ;;
+        ringer_cycle) ringer_key "2 1 0" || app_action "$1" ;;
+        torch) app_action "$1" ;;
         camera)
             input keyevent KEYCODE_WAKEUP
             if locked; then a=android.media.action.STILL_IMAGE_CAMERA_SECURE; else a=android.media.action.STILL_IMAGE_CAMERA; fi
@@ -689,6 +739,15 @@ case "$1" in
     commit)
         # manual run from a root shell: f25d.sh commit
         ota_commit ;;
+    boot-commit)
+        # early in the boot (f25d.rc, on zygote-start): right after an update, finish it while the phone is still
+        # starting and restart by itself, so the user restarts only once
+        on_slot || exit 0
+        O_TARGET=$(getprop ro.f25.update)
+        mkdir "$LOCK" 2> /dev/null || exit 0
+        say "boot-commit: update $O_TARGET is running from the update slot, finishing it now"
+        AUTO_REBOOT=1
+        awake; ota_commit; sleepy; rmdir "$LOCK" ;;
     key)
         key_action "$2" "$3" ;;
     install)

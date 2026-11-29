@@ -66,9 +66,7 @@
     <string name="btn_busy">Working…</string>
     <string name="btn_history">Changes online</string>
     <string name="dlg_install_title">Install update %1$d?</string>
-    <string name="dlg_install_msg">About %1$s MB will be downloaded. When it is installed you will be asked to restart: the phone boots the new system (without root for a few minutes), finishes the update by itself and asks for one more restart, after which root is back.
-
-Apps and data are kept.</string>
+    <string name="dlg_install_msg">About %1$s MB will be downloaded. When it is installed, restart once: the phone boots the new system, finishes the update by itself (about two minutes, without root meanwhile) and restarts by itself, after which root is back.</string>
     <string name="dlg_install_ok">Install</string>
     <string name="dlg_cancel">Cancel</string>
     <string name="dlg_reboot_title">Restart now?</string>

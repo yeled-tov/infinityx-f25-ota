@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="org.f25.settings"
-    android:versionCode="3"
-    android:versionName="3.0">
+    android:versionCode="4"
+    android:versionName="4.0">
 
     <!-- ring / vibrate / silent switching from the key settings (silent needs Do Not Disturb access, granted by f25d) -->
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
@@ -61,6 +61,20 @@
             <meta-data android:name="com.android.settings.order"
                 android:value="-119" />
         </activity>
+
+        <!-- "System update" in Settings opens our updater: the other updaters on the phone (Treble app, Google)
+             would install the whole image and boot it without root. Priority counts because the app is in
+             /system/priv-app (only privileged apps may raise an activity's priority). -->
+        <activity-alias
+            android:name=".SystemUpdate"
+            android:targetActivity=".MainActivity"
+            android:exported="true"
+            android:label="@string/sec_updates">
+            <intent-filter android:priority="10">
+                <action android:name="android.settings.SYSTEM_UPDATE_SETTINGS" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity-alias>
 
         <!-- actions of the key settings, sent by f25d (root); ordinary apps cannot hold this permission -->
         <receiver

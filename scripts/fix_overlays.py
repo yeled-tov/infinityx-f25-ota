@@ -4,6 +4,7 @@
 F25Fix_CarrierConfig  (com.android.carrierconfig, res/xml/vendor.xml)
     Drops AES-XCBC (IKE integrity algorithm 5) from the Wi-Fi calling proposals. This kernel has no xcbc(aes), so
     com.google.android.iwlan threw "Unsupported integrity algorithm 5" and crashed on every Wi-Fi calling attempt.
+    Keeps IMS away from QNS/iwlan (qns.ims_transport_type_int=0, see VENDOR_XML): MediaTek does Wi-Fi calling.
     vendor.xml is merged on top of every carrier's config.
 
 No power profile overlay: the vendor's power_profile.xml is MediaTek's template (4+4 cores, 4000 mAh) while the
@@ -26,6 +27,12 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import build_overlays as bo  # noqa: E402
 
+# qns.ims_transport_type_int = 0 (WWAN only): Wi-Fi calling on this phone is done by MediaTek's own IMS stack
+# (its ePDG client registers IMS over Wi-Fi by itself). Android's QNS + Google iwlan also tried to move the IMS
+# connection to Wi-Fi with a second ePDG tunnel for the same SIM; the carrier's ePDG refused it
+# (IWLAN_IKE_PROTOCOL_EXCEPTION 10500) and the IMS registration dropped and came back in a loop ("VoLTE keeps
+# crashing" as soon as Wi-Fi calling was on). Before update 5 iwlan crashed before it reached the ePDG, which is
+# why Wi-Fi calling worked then. With 0, QNS leaves IMS alone and MediaTek handles Wi-Fi calling alone again.
 VENDOR_XML = '''<?xml version="1.0" encoding="utf-8"?>
 <carrier_config_list>
     <carrier_config>
@@ -35,6 +42,7 @@ VENDOR_XML = '''<?xml version="1.0" encoding="utf-8"?>
             <item value="13"/>
             <item value="14"/>
         </int-array>
+        <int name="qns.ims_transport_type_int" value="0"/>
     </carrier_config>
 </carrier_config_list>
 '''

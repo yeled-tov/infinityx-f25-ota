@@ -66,9 +66,7 @@
     <string name="btn_busy">פועל…</string>
     <string name="btn_history">השינויים באתר</string>
     <string name="dlg_install_title">להתקין את עדכון %1$d?</string>
-    <string name="dlg_install_msg">יורדים בערך %1$s MB. בסוף ההתקנה תתבקש להפעיל מחדש: הטלפון יעלה עם המערכת החדשה (בלי רוט לכמה דקות), ישלים את העדכון לבד ויבקש הפעלה מחדש נוספת, שאחריה הרוט חוזר.
-
-האפליקציות והנתונים לא נמחקים.</string>
+    <string name="dlg_install_msg">יורדים בערך %1$s MB. בסוף ההתקנה צריך להפעיל מחדש פעם אחת: הטלפון יעלה עם המערכת החדשה, ישלים את העדכון לבד (כשתי דקות, בלי רוט בזמן הזה) ויופעל מחדש לבד, ואז הרוט חוזר.</string>
     <string name="dlg_install_ok">התקן</string>
     <string name="dlg_cancel">ביטול</string>
     <string name="dlg_reboot_title">להפעיל מחדש עכשיו?</string>
