@@ -1,0 +1,23 @@
+{
+"add_captcha_keyword": "הוספת מילת מפתח",
+"captcha_enable_summary": "זיהוי קוד האימות בהודעה והוספת כפתור העתקה בהתראה",
+"captcha_enable_title": "זיהוי קודי אימות",
+"captcha_has_copied_toast": "קוד האימות הועתק. לחיצה ארוכה בתיבת הטקסט כדי להדביק.",
+"captcha_keywords_footer": "אם רשימת מילות המפתח ריקה, היא תחזור לרשימת ברירת המחדל",
+"captcha_keywords_title": "מילות מפתח לקודי אימות",
+"contact_picker_hint_text": "הקש כדי לפתוח את רשימת אנשי הקשר במכשיר",
+"dialog_delete_message": "להסיר את הפריט שנבחר?",
+"dialog_delete_title": "מחיקה",
+"disallow_emergency_call": "אי אפשר להתקשר מכאן לשירותי חירום.",
+"email_sms_mms_dump_file_chooser_title": "שליחת קובץ גיבוי הודעות במייל",
+"email_sms_mms_dump_file_subject": "קובץ גיבוי הודעות",
+"email_sms_mms_from_dump_file_dialog_title": "שליחת קובץ גיבוי במייל",
+"load_sms_mms_from_dump_file_dialog_title": "טעינת קובץ גיבוי",
+"mediapicker_contactChooserDescription": "בחירת איש קשר מהמכשיר",
+"mediapicker_contact_title": "בחירת איש קשר",
+"notification_channel_messages_title": "הודעות",
+"notification_mark_as_read": "סימון כנקרא",
+"show_quick_reply_templates_summary": "הצגת תבניות לתשובה מהירה בהתראה.",
+"show_quick_reply_templates_title": "תבניות לתשובה מהירה",
+"work_directory_display_name": "אנשי קשר בפרופיל העבודה"
+}

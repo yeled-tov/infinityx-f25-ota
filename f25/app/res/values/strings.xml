@@ -152,4 +152,5 @@ Apps and data are kept.</string>
     <string name="ringer_normal">Ring</string>
     <string name="ringer_vibrate">Vibrate</string>
     <string name="ringer_silent">Silent</string>
+    <string name="upd_available_delta">Available: %1$s (only the changes: %2$s MB)</string>
 </resources>

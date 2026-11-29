@@ -50,6 +50,12 @@ def strings_xml(entries):
     lines = ['<?xml version="1.0" encoding="utf-8"?>', '<resources>']
     for name in sorted(entries):
         text = entries[name]
+        if isinstance(text, list):          # string-array: same number of items, in the same order as the target
+            lines.append('    <string-array name="%s">' % name)
+            for item in text:
+                lines.append('        <item>%s</item>' % android_escape(item))
+            lines.append('    </string-array>')
+            continue
         attr = ''
         if '%' in text and not placeholders(text):
             attr = ' formatted="false"'

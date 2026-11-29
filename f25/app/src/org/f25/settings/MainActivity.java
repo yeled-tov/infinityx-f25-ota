@@ -627,7 +627,10 @@ public class MainActivity extends Activity {
         if (an > 0) {
             String v = avail.containsKey("version") ? avail.get("version") : getString(R.string.upd_installed, an);
             long size = lnum(avail.get("size"), 0);
-            String line = newer ? getString(R.string.upd_available, v, String.valueOf(size / 1048576)) : getString(R.string.upd_latest);
+            long delta = lnum(avail.get("delta_size"), 0);
+            String line = !newer ? getString(R.string.upd_latest)
+                    : delta > 0 ? getString(R.string.upd_available_delta, v, String.valueOf(Math.max(1, delta / 1048576)))
+                    : getString(R.string.upd_available, v, String.valueOf(size / 1048576));
             long checked = lnum(avail.get("checked"), 0);
             if (checked > 0) {
                 line += "\n" + getString(R.string.upd_checked,
@@ -682,12 +685,12 @@ public class MainActivity extends Activity {
             });
         } else if (newer) {
             updButton.setText(getString(R.string.btn_install, an));
-            final long size = lnum(avail.get("size"), 0);
+            final long size = lnum(avail.get("delta_size"), 0) > 0 ? lnum(avail.get("delta_size"), 0) : lnum(avail.get("size"), 0);
             updButton.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
                     confirm(getString(R.string.dlg_install_title, an),
-                            getString(R.string.dlg_install_msg, String.valueOf(size / 1048576)),
+                            getString(R.string.dlg_install_msg, String.valueOf(Math.max(1, size / 1048576))),
                             getString(R.string.dlg_install_ok), "ota_req");
                 }
             });

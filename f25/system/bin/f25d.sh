@@ -6,6 +6,8 @@
 #   f25d.sh watch          apply now, finish a pending update, then re-apply whenever the app saves (inotifyd)
 #   f25d.sh apply          apply once
 #   f25d.sh commit         finish an update by hand (root shell)
+#   f25d.sh install        install the newest update by hand (root shell)
+#   f25d.sh key ACTION ARG run an action of the key settings (called by f25keys)
 #   f25d.sh EVENT DIR FILE (called by inotifyd)
 
 PKG=org.f25.settings
@@ -338,9 +340,20 @@ ota_fetch() {
     case "$N$SIZE$ISIZE" in ''|*[!0-9]*) ota_fail "bad f25-update.txt" "פרטי העדכון בשרת לא תקינים." ""; return 1 ;; esac
     case "$URL" in https://github.com/*) ;; *) ota_fail "bad url $URL" "פרטי העדכון בשרת לא תקינים." ""; return 1 ;; esac
     echo "$XSHA$ISHA" | grep -q -E '^[0-9a-f]{128}$' || { ota_fail "bad sha" "פרטי העדכון בשרת לא תקינים." ""; return 1; }
+    # optional delta from the previous update (only the blocks that changed)
+    DFROM=$(kv delta_from); DBB=$(kv delta_base_blocks); DBSHA=$(kv delta_base_sha256); DBLOCKS=$(kv delta_blocks)
+    DSHA=$(kv delta_sha256); DURL=$(kv delta_url); DSIZE=$(kv delta_size); DXSHA=$(kv delta_xz_sha256)
+    DRURL=$(kv delta_runs_url); DRSHA=$(kv delta_runs_sha256)
+    case "$DFROM$DBB$DBLOCKS$DSIZE" in ''|*[!0-9]*) DFROM="" ;; esac
+    case "$DURL$DRURL" in https://github.com/*https://github.com/*) ;; *) DFROM="" ;; esac
+    echo "$DBSHA$DSHA$DXSHA$DRSHA" | grep -q -E '^[0-9a-f]{256}$' || DFROM=""
     # what the app shows: the newest update and its changelog
     t=$DIR/.avail.tmp
-    { echo "$INFO" | grep -E '^(update|version|date|size)='; echo "checked=$(date +%s)"; } > "$t"
+    {
+        echo "$INFO" | grep -E '^(update|version|date|size)='
+        [ -n "$DFROM" ] && [ "$DFROM" = "$(getprop ro.f25.update)" ] && echo "delta_size=$DSIZE"
+        echo "checked=$(date +%s)"
+    } > "$t"
     own "$t"; mv -f "$t" "$AVAIL"
     if curl -fsSL --connect-timeout 20 --max-time 60 "$base/f25-changelog.txt" > "$DIR/.cl.tmp"; then
         own "$DIR/.cl.tmp"; mv -f "$DIR/.cl.tmp" "$DIR/changelog"
@@ -377,6 +390,14 @@ ota_install() {
     O_TARGET=$N
     cur=$(getprop ro.f25.update)
     if [ -n "$cur" ] && [ "$N" -le "$cur" ]; then ota_set idle 0 "המערכת מעודכנת (עדכון $cur)."; return 0; fi
+    if [ -n "$DFROM" ] && [ "$DFROM" = "$cur" ]; then
+        ota_delta
+        case $? in
+            0) return 0 ;;
+            2) return 0 ;;
+            *) say "ota: delta not usable, downloading the full update" ;;
+        esac
+    fi
     # room for the download and the 6 GB update slot
     free=$(df -k /data | awk 'NR == 2 { print $4 }')
     need=$(awk -v s="$SIZE" 'BEGIN { printf "%d", s / 1024 + 7 * 1048576 }')
@@ -405,10 +426,8 @@ ota_install() {
         rm -f "$f"; ota_fail "download sha256 mismatch" "הקובץ שהורד פגום ונמחק. נסה שוב." "$E"; return 0
     fi
     ota_set installing 0 "מכין מקום להתקנה…"
-    out=$(phh-ota new-slot 2>&1); say "ota: phh-ota new-slot: $(echo $out)"
-    dev=/dev/phh-ota
-    [ -b "$dev" ] || dev=$(echo "$out" | grep -o '/dev/[^ ]*' | tail -1)
-    if ! [ -b "$dev" ]; then ota_fail "no slot device" "יצירת מקום ההתקנה נכשלה." "$E"; return 0; fi
+    if ! new_slot; then ota_fail "no slot device" "יצירת מקום ההתקנה נכשלה." "$E"; return 0; fi
+    dev=$SLOT
     say "ota: writing to $dev"
     busybox_phh xz -d -c "$f" > "$dev" &
     xp=$!
@@ -428,6 +447,72 @@ ota_install() {
     say "ota: update $N installed into $(cat /metadata/phh/img)"
     ota_set ready_reboot 100 "עדכון $N הותקן ונבדק. הפעל מחדש: הטלפון יעלה עם המערכת החדשה, ישלים את העדכון לבד (כמה דקות) ויבקש הפעלה מחדש נוספת, שאחריה הרוט חוזר."
     notify "עדכון $N מוכן" "הפעל מחדש כדי לעבור למערכת החדשה (אפשר מהגדרות ← הגדרות F25)."
+}
+
+# 0 = installed, 1 = not usable (fall back to the full image), 2 = failed (error shown)
+new_slot() {
+    out=$(phh-ota new-slot 2>&1); say "ota: phh-ota new-slot: $(echo $out)"
+    SLOT=/dev/phh-ota
+    [ -b "$SLOT" ] || SLOT=$(echo "$out" | grep -o '/dev/[^ ]*' | tail -1)
+    [ -b "$SLOT" ]
+}
+
+ota_delta() {
+    if on_slot; then base=/dev/root-otaphh; else base=/dev/block/mapper/system_a; fi
+    [ -b "$base" ] || return 1
+    bb=$(u32_at "$base" 1028)
+    if [ "$bb" != "$DBB" ]; then say "delta: base has $bb blocks, delta needs $DBB"; return 1; fi
+    ota_set verifying 0 "בודק שהמערכת הנוכחית מתאימה לעדכון חלקי…"
+    got=$(dd if="$base" bs=4096 count="$bb" 2> /dev/null | sha256sum | cut -c1-64)
+    if [ "$got" != "$DBSHA" ]; then say "delta: base sha256 differs ($got)"; return 1; fi
+    mkdir -p "$TMPD"
+    r=$TMPD/delta-$N.runs; x=$TMPD/delta-$N.bin.xz; d=$TMPD/delta-$N.bin
+    if ! curl -fsSL --retry 5 --connect-timeout 30 -o "$r" "$DRURL" || [ "$(sha256sum "$r" | cut -c1-64)" != "$DRSHA" ]; then
+        say "delta: runs download failed"; return 1
+    fi
+    if [ "$(stat -c %s "$x" 2> /dev/null)" != "$DSIZE" ]; then
+        say "ota: downloading delta $DFROM -> $N ($DSIZE bytes)"
+        curl -fL --retry 5 --retry-delay 10 --connect-timeout 30 -C - -s -o "$x" "$DURL" &
+        cp=$!
+        while kill -0 $cp 2> /dev/null; do
+            s=$(stat -c %s "$x" 2> /dev/null); [ -n "$s" ] || s=0
+            ota_set downloading "$(pct_of "$s" "$DSIZE")" "מוריד רק את השינויים של עדכון $N: $(mb "$s") מתוך $(mb "$DSIZE") MB"
+            sleep 2
+        done
+        wait $cp || { say "delta: download failed"; return 1; }
+    fi
+    if [ "$(sha256sum "$x" | cut -c1-64)" != "$DXSHA" ]; then rm -f "$x"; say "delta: bad download"; return 1; fi
+    busybox_phh xz -d -c "$x" > "$d" || { rm -f "$d"; return 1; }
+    ota_set installing 0 "מכין מקום להתקנה…"
+    new_slot || { rm -f "$d"; ota_fail "no slot device" "יצירת מקום ההתקנה נכשלה." "העדכון נכשל"; return 2; }
+    say "ota: delta into $SLOT"
+    # the running system first ...
+    n=20; step=$(( (bb + n - 1) / n )); done_b=0
+    while [ $done_b -lt $bb ]; do
+        c=$step; [ $((done_b + c)) -gt $bb ] && c=$((bb - done_b))
+        dd if="$base" of="$SLOT" bs=4096 skip=$done_b seek=$done_b count=$c conv=notrunc 2> /dev/null || { rm -f "$d"; return 1; }
+        done_b=$((done_b + c))
+        ota_set installing $((done_b * 80 / bb)) "מתקין את עדכון $N…"
+    done
+    # ... then the changed blocks
+    off=0
+    while read -r s c; do
+        case "$s$c" in ''|*[!0-9]*) rm -f "$d"; return 1 ;; esac
+        dd if="$d" of="$SLOT" bs=4096 skip=$off seek=$s count=$c conv=notrunc 2> /dev/null || { rm -f "$d"; return 1; }
+        off=$((off + c))
+    done < "$r"
+    rm -f "$d"
+    sync; blockdev --flushbufs "$SLOT" 2> /dev/null; echo 3 > /proc/sys/vm/drop_caches
+    ota_set installing 95 "בודק את ההתקנה…"
+    got=$(dd if="$SLOT" bs=4096 count="$DBLOCKS" 2> /dev/null | sha256sum | cut -c1-64)
+    if [ "$got" != "$DSHA" ]; then say "delta: result sha256 differs ($got)"; return 1; fi
+    out=$(phh-ota switch-slot 2>&1); say "ota: phh-ota switch-slot: $(echo $out)"
+    [ -s /metadata/phh/img ] || { ota_fail "switch-slot failed" "הפעלת העדכון נכשלה." "העדכון נכשל"; return 2; }
+    rm -f "$x" "$r"
+    say "ota: update $N (delta from $DFROM) installed into $(cat /metadata/phh/img)"
+    ota_set ready_reboot 100 "עדכון $N הותקן ונבדק (הורדו רק השינויים). הפעל מחדש: הטלפון יעלה עם המערכת החדשה, ישלים את העדכון לבד (כמה דקות) ויבקש הפעלה מחדש נוספת, שאחריה הרוט חוזר."
+    notify "עדכון $N מוכן" "הפעל מחדש כדי לעבור למערכת החדשה (אפשר מהגדרות ← הגדרות F25)."
+    return 0
 }
 
 do_reboot() {
@@ -563,6 +648,11 @@ case "$1" in
         ota_commit ;;
     key)
         key_action "$2" "$3" ;;
+    install)
+        # manual run from a root shell: f25d.sh install (same as the app's install button)
+        mkdir "$LOCK" 2> /dev/null || { echo "busy"; exit 1; }
+        awake; ota_install; sleepy; rmdir "$LOCK"
+        cat "$OTAST" ;;
     *)
         # inotifyd: EVENT DIR FILE - only react to the settings file itself
         if [ "$3" = f25.conf ]; then apply_all; ota_requests; fi ;;

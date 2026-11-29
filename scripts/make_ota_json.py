@@ -25,6 +25,10 @@ ap.add_argument('--upstream-tag', required=True)
 ap.add_argument('--upstream-asset', required=True)
 ap.add_argument('--notes-date', default='', help='release date shown on the phone (DD.MM.YYYY)')
 ap.add_argument('--txt-out', default='f25-update.txt')
+ap.add_argument('--delta-json', default='', help='make_delta.py output; adds the delta to f25-update.txt')
+ap.add_argument('--delta-from', default='')
+ap.add_argument('--delta-url', default='')
+ap.add_argument('--delta-runs-url', default='')
 a = ap.parse_args()
 doc = {
     'date': str(a.date),
@@ -45,5 +49,12 @@ with open(a.out, 'w', encoding='utf-8') as f:
 print(json.dumps(doc, ensure_ascii=False))
 txt = ['update=%d' % a.f25_update, 'version=%s' % a.version, 'date=%s' % a.notes_date, 'url=%s' % a.url,
        'size=%d' % a.size, 'sha256=%s' % a.sha256, 'img_size=%s' % a.img_size, 'img_sha256=%s' % a.img_sha256]
+if a.delta_json:
+    d = json.load(open(a.delta_json))
+    txt += ['delta_from=%s' % a.delta_from, 'delta_base_blocks=%d' % d['base_blocks'],
+            'delta_base_sha256=%s' % d['base_sha256'], 'delta_blocks=%d' % d['result_blocks'],
+            'delta_sha256=%s' % d['result_sha256'], 'delta_url=%s' % a.delta_url, 'delta_size=%d' % d['bin_xz_size'],
+            'delta_xz_sha256=%s' % d['bin_xz_sha256'], 'delta_runs_url=%s' % a.delta_runs_url,
+            'delta_runs_sha256=%s' % d['runs_sha256']]
 with open(a.txt_out, 'w', encoding='utf-8', newline='\n') as f:
     f.write('\n'.join(txt) + '\n')

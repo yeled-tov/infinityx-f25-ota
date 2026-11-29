@@ -1,29 +1,83 @@
 {
- "app_name": "הגדרות Treble",
- "applied_update_title": "העדכון הוחל בהצלחה",
- "applying_update_title": "מחיל עדכון מערכת",
- "checking_update_title": "בודק אם יש עדכון זמין",
- "continue_question": "להמשיך?",
- "delete_ota_message": "שים לב: אם תמשיך, ייתכן שתאבד את נתוני המשתמש!\nכדי למנוע זאת, בטל את החלון הזה, הפעל מחדש וצרוב את העדכון האחרון במצב fastboot.\nלהמשיך בכל זאת?",
- "desc_activity_top_level": "הגדרות ייעודיות למכשיר",
- "downloading_update_title": "מוריד עדכון מערכת",
- "dynamic_device_message": "המכשיר שלך לא תומך בעדכונים אלחוטיים!",
- "error_dialog_title": "שגיאה",
- "failed_download_message": "הורדת העדכון החדש נכשלה.\nפרטים נוספים ביומנים.",
- "failed_install_message": "התקנת העדכון החדש נכשלה.\nפרטים נוספים ביומנים.",
- "magisk_exists_message": "זוהה Magisk! אם תמשיך בעדכון, ייתכן ש-Magisk יוסר או שההתקנה תיכשל!",
- "menu_delete_ota": "מחיקת קובצי העדכון",
- "preparing_update_title": "מכין עדכון מערכת",
- "prevent_exit_message": "העדכון עדיין מתבצע. יציאה מהאפליקציה עכשיו תעצור אותו.\nלצאת בכל זאת?",
- "remove_telephony_subsystem": "הסרת רכיבי הטלפוניה",
- "success_install_message": "העדכון החדש הותקן בהצלחה.\nיש להפעיל מחדש עכשיו.",
- "title_activity_settings": "הגדרות",
- "title_activity_top_level": "הגדרות TrebleDroid",
- "title_activity_updater": "עדכוני מערכת",
- "update_error_message": "אירעה שגיאה במהלך ההורדה!\nנסה שוב מאוחר יותר.",
- "update_found_button": "הורדה והתקנה",
- "update_found_title": "עדכון מערכת זמין",
- "update_not_found_button": "בדיקת עדכונים",
- "update_not_found_title": "המערכת מעודכנת",
- "warning_dialog_title": "אזהרה"
+"app_name": "הגדרות Treble",
+"applied_update_title": "העדכון הוחל בהצלחה",
+"applying_update_title": "מחיל עדכון מערכת",
+"checking_update_title": "בודק אם יש עדכון זמין",
+"continue_question": "להמשיך?",
+"delete_ota_message": "שים לב: אם תמשיך, ייתכן שתאבד את נתוני המשתמש!\nכדי למנוע זאת, בטל את החלון הזה, הפעל מחדש וצרוב את העדכון האחרון במצב fastboot.\nלהמשיך בכל זאת?",
+"desc_activity_top_level": "הגדרות ייעודיות למכשיר",
+"downloading_update_title": "מוריד עדכון מערכת",
+"dynamic_device_message": "המכשיר שלך לא תומך בעדכונים אלחוטיים!",
+"error_dialog_title": "שגיאה",
+"failed_download_message": "הורדת העדכון החדש נכשלה.\nפרטים נוספים ביומנים.",
+"failed_install_message": "התקנת העדכון החדש נכשלה.\nפרטים נוספים ביומנים.",
+"magisk_exists_message": "זוהה Magisk! אם תמשיך בעדכון, ייתכן ש-Magisk יוסר או שההתקנה תיכשל!",
+"menu_delete_ota": "מחיקת קובצי העדכון",
+"pref_custom_font_family": [
+"ברירת מחדל"
+],
+"pref_custom_icon_pack": [
+"ברירת מחדל"
+],
+"pref_custom_icon_shape": [
+"ברירת מחדל"
+],
+"pref_display_hwui_backend": [
+"לא לשנות",
+"SkiaGL",
+"SkiaVK"
+],
+"pref_display_sf_blur_algorithm": [
+"מושבת",
+"Gaussian",
+"Kawase",
+"kawase2",
+"kawase2_fix_aliasing"
+],
+"pref_display_sf_renderengine_backend": [
+"לא לשנות",
+"SkiaGL",
+"SkiaGL (בתהליכון נפרד)",
+"SkiaVK",
+"SkiaVK (בתהליכון נפרד)"
+],
+"pref_misc_bluetooth": [
+"ללא",
+"Mediatek",
+"Huawei"
+],
+"pref_misc_camera_timestamp": [
+"לא לשנות",
+"Clock monotonic",
+"Clock boottime"
+],
+"pref_misc_display_fps": [
+"לא לכפות",
+"60fps"
+],
+"pref_misc_max_aspect_ratio_pre_o": [
+"1.86 (ברירת מחדל)",
+"2.0",
+"אינסופי"
+],
+"pref_misc_mobile_signal": [
+"ברירת המחדל של אנדרואיד",
+"מכשירי Huawei/OpenKirin",
+"RSSI",
+"RSRP",
+"RSSNR"
+],
+"preparing_update_title": "מכין עדכון מערכת",
+"prevent_exit_message": "העדכון עדיין מתבצע. יציאה מהאפליקציה עכשיו תעצור אותו.\nלצאת בכל זאת?",
+"remove_telephony_subsystem": "הסרת רכיבי הטלפוניה",
+"success_install_message": "העדכון החדש הותקן בהצלחה.\nיש להפעיל מחדש עכשיו.",
+"title_activity_settings": "הגדרות",
+"title_activity_top_level": "הגדרות TrebleDroid",
+"title_activity_updater": "עדכוני מערכת",
+"update_error_message": "אירעה שגיאה במהלך ההורדה!\nנסה שוב מאוחר יותר.",
+"update_found_button": "הורדה והתקנה",
+"update_found_title": "עדכון מערכת זמין",
+"update_not_found_button": "בדיקת עדכונים",
+"update_not_found_title": "המערכת מעודכנת",
+"warning_dialog_title": "אזהרה"
 }

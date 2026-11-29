@@ -152,4 +152,5 @@
     <string name="ringer_normal">צלצול</string>
     <string name="ringer_vibrate">רטט</string>
     <string name="ringer_silent">שקט</string>
+    <string name="upd_available_delta">זמין להתקנה: %1$s (רק השינויים: %2$s MB)</string>
 </resources>

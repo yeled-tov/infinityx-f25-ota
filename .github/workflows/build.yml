@@ -88,15 +88,19 @@ jobs:
           openssl req -x509 -newkey rsa:2048 -nodes -keyout "$K/key.pem" -out "$K/cert.pem" -days 10000 -subj "/CN=F25 build" 2>/dev/null
           openssl pkcs8 -topk8 -inform PEM -outform DER -in "$K/key.pem" -out "$K/key.pk8" -nocrypt
           python3 scripts/build_overlays.py --i18n i18n --out overlays --key "$K/key.pk8" --cert "$K/cert.pem" --sdk "$ANDROID_HOME"
+          python3 scripts/fix_overlays.py --image system.img --out overlays --key "$K/key.pk8" --cert "$K/cert.pem" --sdk "$ANDROID_HOME"
           mkdir -p extra
           bash scripts/build_f25app.sh extra/F25Settings.apk "$K/key.pk8" "$K/cert.pem"
+          bash scripts/build_f25keys.sh extra/f25keys
           rm -rf "$K"
           sh -n f25/system/bin/f25d.sh
           : > inject.list
           for apk in overlays/*.apk; do n=$(basename "$apk" .apk); echo "$apk /system/product/overlay/$n/$n.apk 0644" >> inject.list; done
           echo "extra/F25Settings.apk /system/app/F25Settings/F25Settings.apk 0644" >> inject.list
+          echo "extra/f25keys /system/bin/f25keys 0755" >> inject.list
           echo "f25/system/bin/f25d.sh /system/bin/f25d.sh 0755" >> inject.list
           echo "f25/system/etc/init/f25d.rc /system/etc/init/f25d.rc 0644" >> inject.list
+          echo "f25/system/etc/init/f25keys.rc /system/etc/init/f25keys.rc 0644" >> inject.list
           cat inject.list
           bash scripts/inject_files.sh system.img inject.list
           echo "img_size=$(stat -c %s system.img)" >> "$GITHUB_ENV"
@@ -117,6 +121,25 @@ jobs:
         run: |
           ls -l overlays extra
           echo "dry run finished: image patched and checked, nothing published"
+
+      - name: Delta from the previous update
+        # phones on the previous update download only the changed blocks (they fall back to the full image)
+        if: steps.go.outputs.run == 'true' && !inputs.dry_run
+        id: delta
+        continue-on-error: true
+        run: |
+          read PREV_N PREV_URL PREV_SHA PREV_TAG < <(python3 -c "import json; d=json.load(open('ota.json')); print(d.get('f25_update', 0), d['variants'][0]['url'], d.get('img_sha256', '') or '-', d.get('upstream_tag', '') or '-')")
+          if [ "$PREV_TAG" != "${{ steps.up.outputs.tag }}" ] || [ "$PREV_SHA" = "-" ]; then echo "new Infinity-X base: no delta"; exit 0; fi
+          curl -fL --retry 5 -s -o prev.img.xz "$PREV_URL"
+          xz -T0 -d prev.img.xz
+          [ "$(sha256sum prev.img | cut -d' ' -f1)" = "$PREV_SHA" ] || { echo "previous image does not match ota.json"; rm -f prev.img; exit 0; }
+          P="F25-Delta-$PREV_N-to-${{ steps.up.outputs.number }}"
+          if python3 scripts/make_delta.py prev.img system.img "$P"; then
+            echo "prefix=$P" >> "$GITHUB_OUTPUT"
+            echo "from=$PREV_N" >> "$GITHUB_OUTPUT"
+            cat "$P.json"
+          fi
+          rm -f prev.img
 
       - name: Compress
         if: steps.go.outputs.run == 'true' && !inputs.dry_run
@@ -151,7 +174,10 @@ jobs:
         run: |
           TAG="f25-update-${{ steps.up.outputs.number }}"
           gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
-          gh release create "$TAG" "${{ steps.pack.outputs.name }}" F25-flash-kit.zip \
+          EXTRA=""
+          P="${{ steps.delta.outputs.prefix }}"
+          if [ -n "$P" ] && [ -f "$P.bin.xz" ]; then EXTRA="$P.bin.xz $P.runs"; fi
+          gh release create "$TAG" "${{ steps.pack.outputs.name }}" F25-flash-kit.zip $EXTRA \
             --title "F25 עדכון ${{ steps.up.outputs.number }} · Infinity-X ${{ steps.up.outputs.version }}" --notes-file notes.md
 
       - name: Update ota.json and CHANGELOG.md
@@ -159,13 +185,19 @@ jobs:
         run: |
           N=${{ steps.up.outputs.number }}
           URL="https://github.com/${{ github.repository }}/releases/download/f25-update-$N/${{ steps.pack.outputs.name }}"
+          DELTA_ARGS=""
+          P="${{ steps.delta.outputs.prefix }}"
+          if [ -n "$P" ] && [ -f "$P.json" ]; then
+            D="https://github.com/${{ github.repository }}/releases/download/f25-update-$N"
+            DELTA_ARGS="--delta-json $P.json --delta-from ${{ steps.delta.outputs.from }} --delta-url $D/$P.bin.xz --delta-runs-url $D/$P.runs"
+          fi
           python3 scripts/make_ota_json.py --date "${{ steps.patch.outputs.date }}" \
             --version "F25 עדכון $N · Infinity-X ${{ steps.up.outputs.version }}" \
             --url "$URL" --size "${{ steps.pack.outputs.size }}" --sha256 "${{ steps.pack.outputs.sha256 }}" \
             --img-size "$img_size" --img-sha256 "$img_sha256" --variants "$(cat patch/VARIANTS)" \
             --f25-update "$N" --source-hash "${{ steps.up.outputs.source_hash }}" --changelog-file changelog.txt \
             --upstream-tag "${{ steps.up.outputs.tag }}" --upstream-asset "${{ steps.up.outputs.asset }}" \
-            --notes-date "$(TZ=Asia/Jerusalem date +%d.%m.%Y)"
+            --notes-date "$(TZ=Asia/Jerusalem date +%d.%m.%Y)" $DELTA_ARGS
           cat f25-update.txt
           git config user.name "f25-ota-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
