@@ -20,6 +20,12 @@ F25Fix_Launcher  (com.android.launcher3, two dimens)
     layouts. Update 5 copied the layouts into an overlay, and references inside them broke (crash loop). Only
     plain values, with no references to launcher resources, belong in this overlay.
 
+F25Fix_Framework  (android, config_defaultAppPredictionService)
+    The phone's app prediction service is the F25 settings app's PinnedAppsService instead of Google's Android
+    System Intelligence (set by PixelConfigOverlayCommon_GMS, which comes before our overlays). The launcher's
+    top row in the app drawer then shows the apps the user pinned (F25 settings > Home screen), in their order,
+    instead of machine-learned suggestions that change all the time. See f25/app/src/.../PinnedAppsService.java.
+
 usage: fix_overlays.py --out DIR --key KEY.pk8 --cert CERT.pem [--sdk SDK]
 """
 import argparse
@@ -55,6 +61,12 @@ LAUNCHER_VALUES = '''<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <dimen name="quickspace_alternate_title_size">16sp</dimen>
     <dimen name="quickspace_alternate_subtitle_size">14sp</dimen>
+</resources>
+'''
+
+FRAMEWORK_VALUES = '''<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="config_defaultAppPredictionService" translatable="false">org.f25.settings/org.f25.settings.PinnedAppsService</string>
 </resources>
 '''
 
@@ -102,6 +114,7 @@ def main():
     os.makedirs(a.out, exist_ok=True)
     build(tools, jar, a.key, a.cert, a.out, 'CarrierConfig', 'com.android.carrierconfig', {'xml/vendor.xml': VENDOR_XML})
     build(tools, jar, a.key, a.cert, a.out, 'Launcher', 'com.android.launcher3', {'values/values.xml': LAUNCHER_VALUES})
+    build(tools, jar, a.key, a.cert, a.out, 'Framework', 'android', {'values/values.xml': FRAMEWORK_VALUES})
 
 
 if __name__ == '__main__':

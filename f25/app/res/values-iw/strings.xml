@@ -153,4 +153,17 @@
     <string name="ringer_vibrate">רטט</string>
     <string name="ringer_silent">שקט</string>
     <string name="upd_available_delta">זמין להתקנה: %1$s (רק השינויים: %2$s MB)</string>
+
+    <string name="sec_home">מסך הבית</string>
+    <string name="drawer_title">אפליקציות קבועות במגירה</string>
+    <string name="drawer_link_summary">האפליקציות בשורה העליונה של מגירת האפליקציות, לפי הבחירה והסדר שלך</string>
+    <string name="drawer_hint">האפליקציות שתבחר יופיעו בשורה העליונה של מגירת האפליקציות, בסדר שתקבע, ולא יתחלפו. בלי בחירה השורה מוסתרת. ב-Dock (השורה התחתונה במסך הבית) יופיע רק מה שהנחת בו, בלי הצעות.</string>
+    <string name="drawer_slots">בשורה העליונה יש מקום ל-%1$d אפליקציות. אפליקציות אחרי המקום הזה לא יוצגו.</string>
+    <string name="drawer_empty">עדיין לא נבחרו אפליקציות.</string>
+    <string name="drawer_choose">בחירת אפליקציות</string>
+    <string name="drawer_clear">ניקוי הכול</string>
+    <string name="drawer_up">הזזה למעלה</string>
+    <string name="drawer_down">הזזה למטה</string>
+    <string name="drawer_remove">הסרה</string>
+    <string name="drawer_missing">%1$s (לא מותקנת)</string>
 </resources>

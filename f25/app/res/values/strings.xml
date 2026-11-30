@@ -153,4 +153,17 @@
     <string name="ringer_vibrate">Vibrate</string>
     <string name="ringer_silent">Silent</string>
     <string name="upd_available_delta">Available: %1$s (only the changes: %2$s MB)</string>
+
+    <string name="sec_home">Home screen</string>
+    <string name="drawer_title">Pinned apps in the app drawer</string>
+    <string name="drawer_link_summary">The apps in the top row of the app drawer, chosen and ordered by you</string>
+    <string name="drawer_hint">The apps you choose appear in the top row of the app drawer, in your order, and do not change. With nothing chosen the row is hidden. The dock (bottom row of the home screen) shows only what you put there, no suggested apps.</string>
+    <string name="drawer_slots">The top row has room for %1$d apps. Apps after that are not shown.</string>
+    <string name="drawer_empty">No apps chosen yet.</string>
+    <string name="drawer_choose">Choose apps</string>
+    <string name="drawer_clear">Clear all</string>
+    <string name="drawer_up">Move up</string>
+    <string name="drawer_down">Move down</string>
+    <string name="drawer_remove">Remove</string>
+    <string name="drawer_missing">%1$s (not installed)</string>
 </resources>

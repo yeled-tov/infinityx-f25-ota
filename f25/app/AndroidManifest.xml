@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="org.f25.settings"
-    android:versionCode="4"
-    android:versionName="4.0">
+    android:versionCode="5"
+    android:versionName="5.0">
 
     <!-- ring / vibrate / silent switching from the key settings (silent needs Do Not Disturb access, granted by f25d) -->
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
@@ -75,6 +75,34 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity-alias>
+
+        <!-- pinned apps in the top row of the app drawer -->
+        <activity
+            android:name=".DrawerAppsActivity"
+            android:exported="true"
+            android:label="@string/drawer_title">
+            <intent-filter>
+                <action android:name="org.f25.settings.DRAWER_APPS" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <!-- launcher settings > Suggestions opens this screen instead of Google's suggestion settings, which no
+                 longer apply once PinnedAppsService is the prediction service (priority counts in priv-app) -->
+            <intent-filter android:priority="10">
+                <action android:name="android.settings.ACTION_CONTENT_SUGGESTIONS_SETTINGS" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <!-- the phone's app prediction service (framework config_defaultAppPredictionService, F25Fix_Framework).
+             Only the system can bind it: BIND_APP_PREDICTION_SERVICE is a signature permission of the framework. -->
+        <service
+            android:name=".PinnedAppsService"
+            android:exported="true"
+            android:permission="android.permission.BIND_APP_PREDICTION_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.appprediction.AppPredictionService" />
+            </intent-filter>
+        </service>
 
         <!-- actions of the key settings, sent by f25d (root); ordinary apps cannot hold this permission -->
         <receiver

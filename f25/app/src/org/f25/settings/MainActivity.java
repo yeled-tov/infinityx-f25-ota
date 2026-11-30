@@ -515,6 +515,9 @@ public class MainActivity extends Activity {
         linkRow(R.string.wfc_title, R.string.wfc_summary,
                 "android.settings.WIFI_CALLING_SETTINGS", Settings.ACTION_DATA_ROAMING_SETTINGS);
 
+        card(R.string.sec_home);
+        linkRow(R.string.drawer_title, R.string.drawer_link_summary, "org.f25.settings.DRAWER_APPS");
+
         card(R.string.sec_other);
         switchRow(R.string.cts_title, R.string.cts_summary, "cts");
         switchRow(R.string.pcs_title, R.string.pcs_summary, "pcs_fix");

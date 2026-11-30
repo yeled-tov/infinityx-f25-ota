@@ -15,6 +15,7 @@ Extra:
  4. phh-ota creates its update slot with a fixed 4 GiB size, but Infinity-X GAPPS images are bigger (4.27 GiB for 4.2),
     so an on-phone update fails at the end of the download. The slot is raised to 6 GiB. Note: the slot is created
     by the phh-ota of the system that is *running* when the update is installed.
+ 5. the OS sees a locked bootloader / verified boot (INTEGRITY_BLOCK) without Magisk; the TEE keeps the real state.
 
 usage: patch_gsi.py IMAGE [--ota-url URL] [--date-utc N] [--check]
 """
@@ -53,6 +54,20 @@ UPDATE_BLOCK = MARK + ' our update number\nresetprop_phh ro.f25.update "{n}"\n'
 DUOQIN_BLOCK = (MARK + ' Duoqin apps\nresetprop_phh ro.duoqin.ota.tag duoqin_f25_oversea\n'
                 # Bluetooth name of a phone with no Bluetooth settings yet (else it is the model id, "F22Pro")
                 'resetprop_phh bluetooth.device.default_name "Qin F25"\n')
+
+# Tell the OS (Play Protect / Play Integrity BASIC, and apps that read these) that the bootloader is locked and the
+# boot is verified, so the phone is seen as a stock F25 - WITHOUT root. This is exactly what the PlayIntegrityFix
+# Magisk module used to set; baking it into rw-system.sh means a phone with no Magisk is covered too. It is safe for
+# the TrustKernel keymaster: the fixSPL sed below rewrites the HAL + vendor libs to read ro.keymaster.xxx.vbootstt /
+# ro.keymaster.xxx.vbmetastat (the real values), so the TEE never sees these OS-level props. The device keeps its
+# own real fingerprint (no Pixel/other-device spoof). STRONG/DEVICE still need the root keybox (tricky_store).
+INTEGRITY_BLOCK = (
+    MARK + ' report a locked/verified bootloader to the OS, no root needed (TEE reads the renamed props)\n'
+    'resetprop_phh ro.boot.verifiedbootstate green\n'
+    'resetprop_phh vendor.boot.verifiedbootstate green\n'
+    'resetprop_phh ro.boot.vbmeta.device_state locked\n'
+    'resetprop_phh vendor.boot.vbmeta.device_state locked\n'
+    'resetprop_phh ro.boot.flash.locked 1\n')
 
 KM_BLOCK = (
     '        ' + MARK + ' 17 libc ignores debug.phh.props: rewrite the TrustKernel HAL chain directly\n'
@@ -137,6 +152,7 @@ def build_new_text(text, ota_url, date_utc='', update=''):
     extra = (OTA_BLOCK.format(url=ota_url) if ota_url else '') + (DATE_BLOCK.format(date=date_utc) if date_utc else '')
     extra += UPDATE_BLOCK.format(n=update) if update else ''
     extra += DUOQIN_BLOCK
+    extra += INTEGRITY_BLOCK
     t = insert_after(t, 'setprop sys.usb.ffs.aio_compat true\n', DIGEST_BLOCK + extra, 'digest/ota')
     t = insert_after(t, '        setprop ro.keymaster.brn Android\n', KM_BLOCK, 'keymaster block')
     loop_old = ' $additional; do\n'
