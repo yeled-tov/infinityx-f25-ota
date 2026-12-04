@@ -122,6 +122,11 @@ jobs:
           cat extra/f25-txn.conf
           echo "extra/f25-txn.conf /system/etc/f25-txn.conf 0644" >> inject.list
           echo "f25/system/bin/f25d.sh /system/bin/f25d.sh 0755" >> inject.list
+          # Pixel build fingerprint for the built-in, process-scoped Play Integrity fix (f25d turns it on per device).
+          # Captured from the ROM's own "fetch Pixel" (Google's Flash Tool, which needs app-level auth a CI runner
+          # does not have), so it is committed and refreshed when a newer one is needed, not fetched at build time.
+          python3 -c "import json;json.load(open('f25/system/etc/f25-pif.json'))"   # must be valid JSON
+          echo "f25/system/etc/f25-pif.json /system/etc/f25-pif.json 0644" >> inject.list
           echo "f25/system/etc/init/f25d.rc /system/etc/init/f25d.rc 0644" >> inject.list
           echo "f25/system/etc/init/f25keys.rc /system/etc/init/f25keys.rc 0644" >> inject.list
           cat inject.list

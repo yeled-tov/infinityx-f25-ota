@@ -182,6 +182,27 @@ duoqin_apply() {
     settings put secure DUOQIN_PRODUCT 1 && say "duoqin product flag set (IR remote)"
 }
 
+# ---------- Play Protect certification (BASIC) on every phone, no per-device setup ----------
+# The ROM has a built-in, process-scoped Play Integrity fix (secure settings spoof_pif_*). It presents a certified
+# Pixel build fingerprint ONLY to Google's own apps (GMS / Play Store), so the phone is seen as Play-certified and
+# the "device needs a reset" message in the Play Store goes away, while the device keeps its real model everywhere
+# else - nothing global changes and the TrustKernel keymaster is untouched (unlike a global fingerprint spoof).
+# It ships OFF and empty. We turn it on and load the fingerprint baked into /system/etc/f25-pif.json, so every phone
+# that gets this image is certified out of the box with no per-device registration. We only set it while it is still
+# unconfigured, so a fingerprint the owner chose themselves in Settings is never overwritten. (The stricter hardware
+# check, STRONG, needs a keybox and is left to the owner's own module; it is not set here.)
+PIF=/system/etc/f25-pif.json
+pif_apply() {
+    [ -f "$PIF" ] || return 0
+    cur=$(settings get secure spoof_pif_config 2>/dev/null)
+    case "$cur" in ''|null) ;; *) return 0 ;; esac          # already configured (by us earlier, or by the owner)
+    cfg=$(tr -d '\r\n' < "$PIF")
+    case "$cfg" in *FINGERPRINT*) ;; *) return 0 ;; esac     # ignore an empty/placeholder file
+    settings put secure spoof_pif_config "$cfg" || return 0
+    settings put secure spoof_pif_enabled 1
+    say "play integrity fix enabled (built-in Pixel fingerprint, GMS only)"
+}
+
 # ---------- Circle to Search: show only the Google app a Pixel ----------
 cts_apply() {
     want=$(get cts 1 0 1)
@@ -649,6 +670,7 @@ apply_all() {
     ims_apply
     pcs_apply
     cts_apply
+    pif_apply
     ui_apply
     duoqin_apply
     name_apply
