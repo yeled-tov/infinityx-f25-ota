@@ -166,8 +166,6 @@ ui_apply() {
     if [ "$(last ui)" != "$want" ]; then remember ui "$want"; say "ui boost=$want"; fi
 }
 
-# ---------- Duoqin remote (IR): the app also wants the stock "product" flag of an F25 sold outside China ----------
-# (with ro.duoqin.ota.tag, set by rw-system.sh; without both it only shows "System environment error!")
 # ---------- the phone's name: the F25 reports itself as "F22Pro" (Duoqin's factory model id) ----------
 # Only the names people see change (device name: Settings, Quick Share, the PC, Bluetooth default). The model id
 # itself (ro.product.model) stays: TrustKernel's keybox check (/vendor/bin/tee_check_keybox) reads it.
@@ -175,11 +173,6 @@ ui_apply() {
 name_apply() {
     [ "$(settings get global device_name 2> /dev/null)" = F22Pro ] || return 0
     settings put global device_name "Qin F25" && say "device name F22Pro -> Qin F25"
-}
-
-duoqin_apply() {
-    [ "$(settings get secure DUOQIN_PRODUCT 2> /dev/null)" = 1 ] && return 0
-    settings put secure DUOQIN_PRODUCT 1 && say "duoqin product flag set (IR remote)"
 }
 
 # ---------- Play Protect certification (BASIC) on every phone, no per-device setup ----------
@@ -672,7 +665,6 @@ apply_all() {
     cts_apply
     pif_apply
     ui_apply
-    duoqin_apply
     name_apply
     write_status
 }

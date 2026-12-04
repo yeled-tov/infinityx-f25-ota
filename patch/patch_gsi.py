@@ -50,10 +50,8 @@ OTA_BLOCK = (
 # build date shown to the updater = upstream date + patch revision (lets a re-patched build count as newer)
 DATE_BLOCK = MARK + ' build revision\nresetprop_phh ro.system.build.date.utc "{date}"\n'
 UPDATE_BLOCK = MARK + ' our update number\nresetprop_phh ro.f25.update "{n}"\n'
-# Duoqin's own apps (the IR remote) refuse to run without the stock tag of an F25 sold outside China
-DUOQIN_BLOCK = (MARK + ' Duoqin apps\nresetprop_phh ro.duoqin.ota.tag duoqin_f25_oversea\n'
-                # Bluetooth name of a phone with no Bluetooth settings yet (else it is the model id, "F22Pro")
-                'resetprop_phh bluetooth.device.default_name "Qin F25"\n')
+# Bluetooth name of a phone with no Bluetooth settings yet (else it is the model id, "F22Pro")
+BTNAME_BLOCK = MARK + ' Bluetooth name\nresetprop_phh bluetooth.device.default_name "Qin F25"\n'
 
 # Tell the OS (Play Protect / Play Integrity BASIC, and apps that read these) that the bootloader is locked and the
 # boot is verified, so the phone is seen as a stock F25 - WITHOUT root. This is exactly what the PlayIntegrityFix
@@ -151,7 +149,7 @@ def build_new_text(text, ota_url, date_utc='', update=''):
     t = text
     extra = (OTA_BLOCK.format(url=ota_url) if ota_url else '') + (DATE_BLOCK.format(date=date_utc) if date_utc else '')
     extra += UPDATE_BLOCK.format(n=update) if update else ''
-    extra += DUOQIN_BLOCK
+    extra += BTNAME_BLOCK
     extra += INTEGRITY_BLOCK
     t = insert_after(t, 'setprop sys.usb.ffs.aio_compat true\n', DIGEST_BLOCK + extra, 'digest/ota')
     t = insert_after(t, '        setprop ro.keymaster.brn Android\n', KM_BLOCK, 'keymaster block')

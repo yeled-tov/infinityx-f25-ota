@@ -98,12 +98,6 @@ jobs:
           for apk in overlays/*.apk; do n=$(basename "$apk" .apk); echo "$apk /system/product/overlay/$n/$n.apk 0644" >> inject.list; done
           # priv-app: lets "System update" in Settings open our updater (intent priority), see f25/app/AndroidManifest.xml
           echo "extra/F25Settings.apk /system/priv-app/F25Settings/F25Settings.apk 0644" >> inject.list
-          # Duoqin's IR remote app (stock F25 app, re-signed because the copy we have lost its v2 signature);
-          # a preinstalled app loads its native libraries from lib/<arch> next to the APK
-          mkdir -p extra/remote-lib
-          unzip -q -j -o f25/apps/DuoqinRemote.apk 'lib/armeabi-v7a/*.so' -d extra/remote-lib
-          echo "f25/apps/DuoqinRemote.apk /system/app/DuoqinRemote/DuoqinRemote.apk 0644" >> inject.list
-          for so in extra/remote-lib/*.so; do echo "$so /system/app/DuoqinRemote/lib/arm/$(basename "$so") 0644" >> inject.list; done
           echo "extra/f25keys /system/bin/f25keys 0755" >> inject.list
           # Quickspace clock: the accent digit's gravity fixed in the launcher's own layouts (scripts/patch_launcher.py);
           # if upstream changed the layouts the original launcher stays
