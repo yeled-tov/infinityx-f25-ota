@@ -1,19 +1,19 @@
 {
-  "date": "1795750707",
-  "version": "F25 עדכון 14 · Infinity-X 4.2",
+  "date": "1796435035",
+  "version": "F25 עדכון 15 · Infinity-X 4.3",
   "variants": [
     {
       "name": "infinity_gsi",
-      "size": "1873458540",
-      "url": "https://github.com/yeled-tov/infinityx-f25-ota/releases/download/f25-update-14/F25-Update-14_Infinity-X-4.2-20261127.img.xz"
+      "size": "1720852836",
+      "url": "https://github.com/yeled-tov/infinityx-f25-ota/releases/download/f25-update-15/F25-Update-15_Infinity-X-4.3-20261205.img.xz"
     }
   ],
-  "sha256": "54a03546a437d053a03f056eb9eb4564ab253450441011f945a67217bfcde96c",
-  "img_size": "4406812672",
-  "img_sha256": "7adc738255052cf886fb3683bb770a388e97902bb6c6b242ff7b430b8459e03e",
-  "f25_update": 14,
+  "sha256": "2674f79290bf2983b223d429c480278720cabc31e703a9fede44c74d12c40ac2",
+  "img_size": "3922149376",
+  "img_sha256": "eb2cbb9ae762f141abf03dd6e557ad8a79b89fe6a7043dc33738fd18b7c7da54",
+  "f25_update": 15,
   "source_hash": "33fc895e5d30d5d77e25f55da82f3eaca6f963fb",
-  "changelog": "חדש\n- אישור החנות על כל מכשיר, בלי רות ובלי טיפול פרטני: המערכת מדליקה את תיקון ה‑Play Integrity המובנה וטוענת טביעת\n  אצבע מאומתת של Pixel (אנדרואיד 17). הזיוף הוא רק מול אפליקציות Google — הדגם של המכשיר לא משתנה בשום מקום אחר,\n  ורכיב האבטחה (TrustKernel) לא נוגע. כל מכשיר שנצרב עולה עם הבדיקה הבסיסית (BASIC) עוברת ומסומן כמוסמך. הבדיקה\n  המחמירה (STRONG, לבנקים) עדיין דורשת keybox ורות — לא כלולה כאן.\n\nהסרות\n- השלט המובנה של Duoqin הוסר: השרת של Kookong דחה אותו כי העותק שהיה לנו נחתם מחדש (החתימה המקורית אבדה), וזה חסם\n  צד‑שרת שאי אפשר לעקוף. במקומו משתמשים ב‑Mi Remote של Xiaomi (חנות Play) — אפליקציה מקורית שעובדת עם חומרת ה‑IR\n  של ה‑F25 דרך ה‑API הסטנדרטי, עם מסד נתונים גדול של שלטים.",
-  "upstream_tag": "2026-11-27",
-  "upstream_asset": "Infinity-X-4.2-GSI_treble_arm64-ab-GAPPS-Official-20261127.img.xz"
+  "changelog": "חדש\n- בסיס חדש: Infinity-X 4.3 מ-05.12.2026. כל התיקונים של F25 נשמרו.",
+  "upstream_tag": "2026-12-05",
+  "upstream_asset": "Infinity-X-4.3-GSI_treble_arm64-ab-GAPPS-Official-20261205.img.xz"
 }
