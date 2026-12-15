@@ -1,19 +1,19 @@
 {
-  "date": "1796435035",
-  "version": "F25 עדכון 15 · Infinity-X 4.3",
+  "date": "1796435036",
+  "version": "F25 עדכון 16 · Infinity-X 4.3",
   "variants": [
     {
       "name": "infinity_gsi",
-      "size": "1720852836",
-      "url": "https://github.com/yeled-tov/infinityx-f25-ota/releases/download/f25-update-15/F25-Update-15_Infinity-X-4.3-20261205.img.xz"
+      "size": "1720854928",
+      "url": "https://github.com/yeled-tov/infinityx-f25-ota/releases/download/f25-update-16/F25-Update-16_Infinity-X-4.3-20261205.img.xz"
     }
   ],
-  "sha256": "2674f79290bf2983b223d429c480278720cabc31e703a9fede44c74d12c40ac2",
+  "sha256": "1c59425d551dd2e549e9f056c423c9e308e6d322888e68428de4624292072da2",
   "img_size": "3922149376",
-  "img_sha256": "eb2cbb9ae762f141abf03dd6e557ad8a79b89fe6a7043dc33738fd18b7c7da54",
-  "f25_update": 15,
-  "source_hash": "33fc895e5d30d5d77e25f55da82f3eaca6f963fb",
-  "changelog": "חדש\n- בסיס חדש: Infinity-X 4.3 מ-05.12.2026. כל התיקונים של F25 נשמרו.",
+  "img_sha256": "29aefc79f1ba994ee5ba54b47a1d54eadfb388d5980dce032b56ed07defe2ac6",
+  "f25_update": 16,
+  "source_hash": "3b39c471a62b8eef10cff782fb32f3e029422f78",
+  "changelog": "תיקונים\n- המיקרופון בשיחות תוקן מהשורש: שומעים אותך ברור, גם ברמקול כשהטלפון רחוק. קובצי האודיו של היצרן קראו להגברת\n  המיקרופון (ההגברה האנלוגית שלפני כל עיבוד) בשם ישן של MediaTek (`Audio_PGA1_Setting`), אבל ב‑kernel של הטלפון היא\n  נקראת `PGA1 Volume`. לכן ההגברה לא כוונה אף פעם, והמיקרופון עבד בלי ההגברה שתוכננה לו (12 dB בשיחה רגילה, 30 dB\n  ברמקול). הקול הגיע חלש, וברמקול מסנני הרעשים קטעו אותו. עכשיו המערכת מתקנת את השמות, ומכיוון שההגברה בחומרה מגיעה\n  רק עד 24 dB, את השאר היא משלימה בהגברה דיגיטלית, כך שההגברה הכוללת זהה למה שהיצרן כייל. נבדק בשיחה ברמקול\n  מכ‑30 ס\"מ.",
   "upstream_tag": "2026-12-05",
   "upstream_asset": "Infinity-X-4.3-GSI_treble_arm64-ab-GAPPS-Official-20261205.img.xz"
 }
