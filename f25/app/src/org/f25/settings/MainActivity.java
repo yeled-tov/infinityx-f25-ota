@@ -56,6 +56,7 @@ public class MainActivity extends Activity {
     private static final String CHANGELOG_URL = "https://github.com/yeled-tov/infinityx-f25-ota/blob/main/CHANGELOG.md";
     private static final Pattern INFINITY = Pattern.compile("Infinity-X-([0-9.]+)-gsi-([0-9.]+)");
     private static final int CHANGELOG_LINES = 14;
+    private static final long AUTO_CHECK_MS = 10 * 60 * 1000L;
 
     private final Map<String, Integer> conf = new LinkedHashMap<>();
     private final Map<String, String> status = new LinkedHashMap<>();
@@ -69,7 +70,7 @@ public class MainActivity extends Activity {
     private long savedAt, requestAt;
     private int accent, secondary;
 
-    private TextView updTitle, updSub, updSlot, updState, updAvail, updChangelog, updMore;
+    private TextView updTitle, updSub, updSlot, updState, updAvail, updRecheck, updChangelog, updMore;
     private ProgressBar updProgress;
     private Button updButton;
     private boolean changelogOpen;
@@ -96,7 +97,25 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        autoCheck();
         handler.post(poll);
+    }
+
+    /**
+     * What the update section shows comes from the last check, and once an update was found the button installs
+     * instead of checking. So look again (quietly) whenever the screen opens and that check is older than
+     * AUTO_CHECK_MS: the update shown is always the newest one, also when another one came out since (installing
+     * always takes the newest one, from any older update).
+     */
+    private void autoCheck() {
+        Map<String, String> o = readKv(otaFile);
+        String phase = o.containsKey("phase") ? o.get("phase") : "idle";
+        if (busy(phase) || "ready_reboot".equals(phase) || "commit_done".equals(phase)) return;
+        if ("1".equals(status.get("onslot"))) return;
+        long checked = lnum(readKv(availFile).get("checked"), 0) * 1000L;
+        if (Math.abs(System.currentTimeMillis() - checked) < AUTO_CHECK_MS) return;
+        conf.put("auto_req", (int) (System.currentTimeMillis() / 1000));
+        writeConf();
     }
 
     @Override
@@ -166,7 +185,7 @@ public class MainActivity extends Activity {
         conf.put("cts", num(m.get("cts"), 1));
         conf.put("pcs_fix", num(m.get("pcs_fix"), 1));
         conf.put("ui_boost", num(m.get("ui_boost"), 1));
-        for (String k : new String[]{"check_req", "ota_req", "commit_req", "reboot_req"}) {
+        for (String k : new String[]{"check_req", "auto_req", "ota_req", "commit_req", "reboot_req"}) {
             conf.put(k, num(m.get(k), 0));
         }
     }
@@ -544,6 +563,15 @@ public class MainActivity extends Activity {
         updAvail = text("", 15, true, accent);
         updAvail.setPadding(0, dp(10), 0, dp(4));
         root.addView(updAvail);
+        updRecheck = text(getString(R.string.upd_check_again), 13, true, accent);
+        updRecheck.setPadding(0, 0, 0, dp(6));
+        updRecheck.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                request("check_req");
+            }
+        });
+        root.addView(updRecheck);
         updChangelog = text("", 13, false, 0);
         updChangelog.setLineSpacing(0, 1.15f);
         root.addView(updChangelog);
@@ -647,6 +675,9 @@ public class MainActivity extends Activity {
         } else {
             updAvail.setVisibility(View.GONE);
         }
+        // the button installs when an update is shown, so checking again needs its own link
+        updRecheck.setVisibility(newer && !working && !"ready_reboot".equals(phase) && !"commit_done".equals(phase)
+                && !onSlot ? View.VISIBLE : View.GONE);
 
         String cl = readText(changelogFile, 65536).trim();
         if (cl.isEmpty()) {

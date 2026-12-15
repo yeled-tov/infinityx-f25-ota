@@ -55,6 +55,7 @@
     <string name="upd_available">Available: %1$s (%2$s MB)</string>
     <string name="upd_latest">You have the latest update ✓</string>
     <string name="upd_checked">Last checked: %1$s</string>
+    <string name="upd_check_again">Check again for a newer update</string>
     <string name="upd_show_all">Show all changes ▾</string>
     <string name="upd_show_less">Show less ▴</string>
     <string name="upd_asking">Contacting the update service…</string>

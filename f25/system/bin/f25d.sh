@@ -460,11 +460,14 @@ ota_fetch() {
     return 0
 }
 
+# $1: "" = the app's check button (progress and errors shown), quiet = the twice-daily check (notifies about a new
+# update), auto = the app opened its screen and the last check is old (nothing shown but the result)
 ota_check() {
     ensure_dir || return 0
     O_TARGET=""
-    [ "$1" = quiet ] || ota_set checking 0 "בודק אם יש עדכון…"
-    ota_fetch "$1" || return 0
+    q=$1; [ "$q" = auto ] && q=quiet
+    [ "$q" = quiet ] || ota_set checking 0 "בודק אם יש עדכון…"
+    ota_fetch "$q" || return 0
     cur=$(getprop ro.f25.update)
     if [ -z "$cur" ] || [ "$N" -gt "$cur" ]; then
         O_TARGET=$N
@@ -677,6 +680,7 @@ req_new() {
 ota_requests() {
     req_new reboot_req && do_reboot
     req_new check_req && start_bg ota_check
+    req_new auto_req && start_bg ota_check auto
     req_new ota_req && start_bg ota_install
     req_new commit_req && start_bg ota_commit
 }

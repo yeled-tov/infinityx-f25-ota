@@ -55,6 +55,7 @@
     <string name="upd_available">זמין להתקנה: %1$s (%2$s MB)</string>
     <string name="upd_latest">המערכת מעודכנת לגרסה האחרונה ✓</string>
     <string name="upd_checked">נבדק לאחרונה: %1$s</string>
+    <string name="upd_check_again">בדוק שוב אם יש עדכון חדש יותר</string>
     <string name="upd_show_all">הצג את כל השינויים ▾</string>
     <string name="upd_show_less">הצג פחות ▴</string>
     <string name="upd_asking">פונה לשירות העדכונים…</string>
