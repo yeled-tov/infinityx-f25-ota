@@ -121,6 +121,7 @@ jobs:
           # does not have), so it is committed and refreshed when a newer one is needed, not fetched at build time.
           python3 -c "import json;json.load(open('f25/system/etc/f25-pif.json'))"   # must be valid JSON
           echo "f25/system/etc/f25-pif.json /system/etc/f25-pif.json 0644" >> inject.list
+          echo "f25/system/etc/f25-mic.awk /system/etc/f25-mic.awk 0644" >> inject.list
           echo "f25/system/etc/init/f25d.rc /system/etc/init/f25d.rc 0644" >> inject.list
           echo "f25/system/etc/init/f25keys.rc /system/etc/init/f25keys.rc 0644" >> inject.list
           cat inject.list

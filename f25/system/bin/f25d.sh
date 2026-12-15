@@ -124,6 +124,42 @@ speech_apply() {
     fi
 }
 
+# ---------- microphone gain: the vendor gain tables name mixer controls this kernel does not have ----------
+# Duoqin's Volume_AudioParam.xml still uses the old MTK names Audio_PGA1/2_Setting for the mic preamp, but the codec
+# driver of this kernel (snd-soc-mt6358.ko) calls them "PGA1 Volume" / "PGA2 Volume" (0..4 = 0..24 dB). Every
+# setAdcPga() of the audio HAL failed ("get mixer ctl fail"), so the mic never got its tuned analog gain (12 dB in
+# a normal call, 30 dB on speaker): the other side heard a weak voice, and on speaker a quiet, choppy one.
+# f25-mic.awk renames the controls and caps the preamp at the driver's 24 dB, moving the rest into the digital
+# gain (swagc_gain_map, total = preamp - swagc), so the total gain is the one the tables were tuned for.
+VOLDIR=/vendor/etc/audio_param
+CODEC_KO=/vendor/lib/modules/snd-soc-mt6358.ko
+MICAWK=/system/etc/f25-mic.awk
+mic_apply() {
+    [ -f "$MICAWK" ] && [ -f "$CODEC_KO" ] || return
+    grep -q 'PGA1 Volume' "$CODEC_KO" || return
+    grep -q 'Audio_PGA1_Setting' "$VOLDIR/Volume_AudioParam.xml" 2> /dev/null || return
+    [ -d "$DSTDIR" ] || mkdir -p "$DSTDIR"
+    chown audioserver:audio "$DSTDIR"; chmod 0770 "$DSTDIR"; chcon u:object_r:mtk_audiohal_data_file:s0 "$DSTDIR"
+    changed=0
+    for f in Volume_AudioParam.xml VolumeGainMapUL_AudioParam.xml; do
+        [ -f "$VOLDIR/$f" ] || continue
+        tmp=$DSTDIR/.f25mic.tmp
+        awk -v MAXPGA=24 -f "$MICAWK" "$VOLDIR/$f" > "$tmp"
+        if ! grep -q '</AudioParam>' "$tmp" || cmp -s "$tmp" "$DSTDIR/$f"; then rm -f "$tmp"; continue; fi
+        chown audioserver:audio "$tmp"; chmod 0660 "$tmp"; chcon u:object_r:mtk_audiohal_data_file:s0 "$tmp"
+        mv -f "$tmp" "$DSTDIR/$f"; changed=1
+    done
+    [ $changed = 1 ] && remember mic_reload pending
+    [ "$(last mic_reload)" = pending ] || return
+    # the HAL reads the gain tables only when it starts; never restart it in the middle of a call
+    (
+        while in_call; do sleep 5; done
+        setprop ctl.restart vendor.audio-hal
+        remember mic_reload done
+        say "mic gain tables fixed (PGA1/PGA2 Volume, preamp max 24 dB), audio HAL restarted"
+    ) < /dev/null > /dev/null 2>&1 &
+}
+
 # ---------- VoLTE: stop the Treble app's endless "request IMS network" loop ----------
 ims_apply() {
     [ -f "$TREBLE" ] || return
@@ -660,6 +696,7 @@ apply_all() {
     SPEECH=unchanged; RELOAD=none; INCALL=0
     in_call && INCALL=1
     speech_apply
+    mic_apply
     ims_apply
     pcs_apply
     cts_apply
