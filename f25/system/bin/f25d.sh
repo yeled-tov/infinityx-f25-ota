@@ -131,6 +131,9 @@ speech_apply() {
 # a normal call, 30 dB on speaker): the other side heard a weak voice, and on speaker a quiet, choppy one.
 # f25-mic.awk renames the controls and caps the preamp at the driver's 24 dB, moving the rest into the digital
 # gain (swagc_gain_map, total = preamp - swagc), so the total gain is the one the tables were tuned for.
+# The earpiece amplifier has the same problem (Handset_PGA_GAIN, driver: "Handset Volume"): every write failed and
+# it stayed at the driver's start value (+8 dB). In a cellular call the HAL asks for +8 dB anyway (the call volume
+# is applied digitally by the modem), so the fix matters for the other earpiece uses the HAL tunes (VoIP, playback).
 VOLDIR=/vendor/etc/audio_param
 CODEC_KO=/vendor/lib/modules/snd-soc-mt6358.ko
 MICAWK=/system/etc/f25-mic.awk
@@ -140,11 +143,12 @@ mic_apply() {
     grep -q 'Audio_PGA1_Setting' "$VOLDIR/Volume_AudioParam.xml" 2> /dev/null || return
     [ -d "$DSTDIR" ] || mkdir -p "$DSTDIR"
     chown audioserver:audio "$DSTDIR"; chmod 0770 "$DSTDIR"; chcon u:object_r:mtk_audiohal_data_file:s0 "$DSTDIR"
+    hs=0; grep -q 'Handset Volume' "$CODEC_KO" && hs=1
     changed=0
     for f in Volume_AudioParam.xml VolumeGainMapUL_AudioParam.xml; do
         [ -f "$VOLDIR/$f" ] || continue
         tmp=$DSTDIR/.f25mic.tmp
-        awk -v MAXPGA=24 -f "$MICAWK" "$VOLDIR/$f" > "$tmp"
+        awk -v MAXPGA=24 -v HS=$hs -f "$MICAWK" "$VOLDIR/$f" > "$tmp"
         if ! grep -q '</AudioParam>' "$tmp" || cmp -s "$tmp" "$DSTDIR/$f"; then rm -f "$tmp"; continue; fi
         chown audioserver:audio "$tmp"; chmod 0660 "$tmp"; chcon u:object_r:mtk_audiohal_data_file:s0 "$tmp"
         mv -f "$tmp" "$DSTDIR/$f"; changed=1
@@ -156,7 +160,7 @@ mic_apply() {
         while in_call; do sleep 5; done
         setprop ctl.restart vendor.audio-hal
         remember mic_reload done
-        say "mic gain tables fixed (PGA1/PGA2 Volume, preamp max 24 dB), audio HAL restarted"
+        say "gain tables fixed (mic PGA1/PGA2 Volume, preamp max 24 dB, earpiece Handset Volume), audio HAL restarted"
     ) < /dev/null > /dev/null 2>&1 &
 }
 
