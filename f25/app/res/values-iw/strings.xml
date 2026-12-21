@@ -159,6 +159,10 @@
     <string name="drawer_title">אפליקציות קבועות במגירה</string>
     <string name="drawer_link_summary">האפליקציות בשורה העליונה של מגירת האפליקציות, לפי הבחירה והסדר שלך</string>
     <string name="drawer_hint">האפליקציות שתבחר יופיעו בשורה העליונה של מגירת האפליקציות, בסדר שתקבע, ולא יתחלפו. בלי בחירה השורה מוסתרת. ב-Dock (השורה התחתונה במסך הבית) יופיע רק מה שהנחת בו, בלי הצעות.</string>
+    <string name="hebdate_home_title">תאריך עברי במסך הבית</string>
+    <string name="hebdate_home_summary">מוסיף את התאריך העברי המלא ואת פרשת השבוע לשורת המבט המהיר</string>
+    <string name="hebdate_lock_title">תאריך עברי במסך הנעילה</string>
+    <string name="hebdate_lock_summary">מציג את התאריך העברי ופרשת השבוע מתחת לשעון מסך הנעילה</string>
     <string name="drawer_slots">בשורה העליונה יש מקום ל-%1$d אפליקציות. אפליקציות אחרי המקום הזה לא יוצגו.</string>
     <string name="drawer_empty">עדיין לא נבחרו אפליקציות.</string>
     <string name="drawer_choose">בחירת אפליקציות</string>

@@ -344,6 +344,18 @@ notify() {
 # it was never opened since boot. The in-app banner is the same action, for when the notification is missed.
 ota_notify() { am broadcast --user 0 -f 0x20 -n "$PKG/.OtaReceiver" -a org.f25.settings.OTA_AVAILABLE --es version "$1" > /dev/null 2>&1; }
 
+# Hebrew date for the at-a-glance strip. The F25 app (HebDateReceiver) computes today's date + parasha and writes
+# them to secure settings f25_hebdate / f25_hebparsha; the patched launcher (home) and SystemUI (lock) read those.
+# We only nudge the app to recompute - at boot and twice a day - so the date is right even if it was force-stopped.
+# -f 0x20 = FLAG_INCLUDE_STOPPED_PACKAGES, so the nudge reaches the app even if it has never been opened.
+hebdate_refresh() { am broadcast --user 0 -f 0x20 -n "$PKG/.HebDateReceiver" -a org.f25.settings.HEBDATE_REFRESH > /dev/null 2>&1; }
+
+# the two user toggles (home / lock) from the F25 app; the patched strip shows the Hebrew date only where set
+hebdate_apply() {
+    settings put secure f25_hebdate_home "$(get hebdate_home 1 0 1)"
+    settings put secure f25_hebdate_lock "$(get hebdate_lock 1 0 1)"
+}
+
 pct_of() { awk -v a="$1" -v b="$2" 'BEGIN { p = (b > 0) ? int(a * 100 / b) : 0; if (p > 100) p = 100; print p }'; }
 mb() { awk -v a="$1" 'BEGIN { printf "%d", a / 1048576 }'; }
 wchar() { grep -m1 '^wchar:' /proc/$1/io 2>/dev/null | tr -cd '0-9'; }
@@ -750,6 +762,7 @@ apply_all() {
     pif_apply
     ui_apply
     name_apply
+    hebdate_apply
     write_status
 }
 
@@ -839,8 +852,9 @@ case "$1" in
         cmd notification allow_dnd "$PKG" > /dev/null 2>&1
         cc_refresh
         ota_boot
+        hebdate_refresh
         # look for new updates a few minutes after boot and then twice a day
-        ( sleep 240; while true; do pif_sync; start_bg ota_check quiet; sleep 43200; done ) < /dev/null > /dev/null 2>&1 &
+        ( sleep 240; while true; do pif_sync; hebdate_refresh; start_bg ota_check quiet; sleep 43200; done ) < /dev/null > /dev/null 2>&1 &
         while true; do
             while [ ! -d "$DIR" ]; do sleep 30; done
             inotifyd "$0" "$DIR:wy"

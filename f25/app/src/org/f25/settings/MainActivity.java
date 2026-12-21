@@ -188,6 +188,8 @@ public class MainActivity extends Activity {
         conf.put("cts", num(m.get("cts"), 1));
         conf.put("pcs_fix", num(m.get("pcs_fix"), 1));
         conf.put("ui_boost", num(m.get("ui_boost"), 1));
+        conf.put("hebdate_home", num(m.get("hebdate_home"), 1));
+        conf.put("hebdate_lock", num(m.get("hebdate_lock"), 1));
         for (String k : new String[]{"check_req", "auto_req", "ota_req", "commit_req", "reboot_req"}) {
             conf.put(k, num(m.get(k), 0));
         }
@@ -540,6 +542,8 @@ public class MainActivity extends Activity {
 
         card(R.string.sec_home);
         linkRow(R.string.drawer_title, R.string.drawer_link_summary, "org.f25.settings.DRAWER_APPS");
+        switchRow(R.string.hebdate_home_title, R.string.hebdate_home_summary, "hebdate_home");
+        switchRow(R.string.hebdate_lock_title, R.string.hebdate_lock_summary, "hebdate_lock");
 
         card(R.string.sec_other);
         switchRow(R.string.cts_title, R.string.cts_summary, "cts");

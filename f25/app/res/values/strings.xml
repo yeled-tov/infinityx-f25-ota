@@ -159,6 +159,10 @@
     <string name="drawer_title">Pinned apps in the app drawer</string>
     <string name="drawer_link_summary">The apps in the top row of the app drawer, chosen and ordered by you</string>
     <string name="drawer_hint">The apps you choose appear in the top row of the app drawer, in your order, and do not change. With nothing chosen the row is hidden. The dock (bottom row of the home screen) shows only what you put there, no suggested apps.</string>
+    <string name="hebdate_home_title">Hebrew date on the home screen</string>
+    <string name="hebdate_home_summary">Adds the full Hebrew date and the weekly Torah portion to the at-a-glance line</string>
+    <string name="hebdate_lock_title">Hebrew date on the lock screen</string>
+    <string name="hebdate_lock_summary">Shows the Hebrew date and the weekly portion under the lock-screen clock</string>
     <string name="drawer_slots">The top row has room for %1$d apps. Apps after that are not shown.</string>
     <string name="drawer_empty">No apps chosen yet.</string>
     <string name="drawer_choose">Choose apps</string>
