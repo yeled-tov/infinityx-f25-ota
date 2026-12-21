@@ -167,4 +167,14 @@
     <string name="drawer_down">הזזה למטה</string>
     <string name="drawer_remove">הסרה</string>
     <string name="drawer_missing">%1$s (לא מותקנת)</string>
+
+    <!-- update notification + top banner -->
+    <string name="chan_update">עדכוני מערכת</string>
+    <string name="chan_update_desc">התראה כשיש עדכון F25 חדש</string>
+    <string name="noti_update_title">יש עדכון מערכת חדש</string>
+    <string name="noti_update_body">%1$s מוכן להתקנה. הקש כדי לעדכן.</string>
+    <string name="btn_update_now">עדכן עכשיו</string>
+    <string name="banner_avail_title">עדכון מערכת זמין</string>
+    <string name="banner_ready_title">העדכון מוכן</string>
+    <string name="banner_ready_sub">הפעל מחדש כדי לעבור למערכת החדשה</string>
 </resources>

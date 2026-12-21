@@ -338,6 +338,12 @@ notify() {
     cmd notification post -S bigtext -t "$1" f25_ota "$2" > /dev/null 2>&1
 }
 
+# "A new system update is available" - handed to the F25 app so it posts a real notification (own high-importance
+# channel, heads-up, an "update now" action and tap-to-open the updater) instead of the plain shell post above,
+# which is low key and easy to miss. -f 0x20 = FLAG_INCLUDE_STOPPED_PACKAGES, so it still reaches the app even if
+# it was never opened since boot. The in-app banner is the same action, for when the notification is missed.
+ota_notify() { am broadcast --user 0 -f 0x20 -n "$PKG/.OtaReceiver" -a org.f25.settings.OTA_AVAILABLE --es version "$1" > /dev/null 2>&1; }
+
 pct_of() { awk -v a="$1" -v b="$2" 'BEGIN { p = (b > 0) ? int(a * 100 / b) : 0; if (p > 100) p = 100; print p }'; }
 mb() { awk -v a="$1" 'BEGIN { printf "%d", a / 1048576 }'; }
 wchar() { grep -m1 '^wchar:' /proc/$1/io 2>/dev/null | tr -cd '0-9'; }
@@ -506,7 +512,7 @@ ota_check() {
         O_TARGET=$N
         case "$(ota_phase)" in ready_reboot|commit_done|committing) ;; *) ota_set idle 0 "יש עדכון חדש: $(kv version)." ;; esac
         if [ "$1" = quiet ] && [ "$(last notified)" != "$N" ]; then
-            notify "יש עדכון מערכת חדש" "$(kv version) מוכן להתקנה: הגדרות ← הגדרות F25 ← עדכוני מערכת."
+            ota_notify "$(kv version)"
             remember notified "$N"
         fi
     else

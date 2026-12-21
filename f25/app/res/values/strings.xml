@@ -167,4 +167,14 @@
     <string name="drawer_down">Move down</string>
     <string name="drawer_remove">Remove</string>
     <string name="drawer_missing">%1$s (not installed)</string>
+
+    <!-- update notification + top banner -->
+    <string name="chan_update">System updates</string>
+    <string name="chan_update_desc">Notifies you when a new F25 update is available</string>
+    <string name="noti_update_title">New system update available</string>
+    <string name="noti_update_body">%1$s is ready to install. Tap to update.</string>
+    <string name="btn_update_now">Update now</string>
+    <string name="banner_avail_title">System update available</string>
+    <string name="banner_ready_title">Update ready</string>
+    <string name="banner_ready_sub">Restart to switch to the new system</string>
 </resources>
