@@ -1,12 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="org.f25.settings"
-    android:versionCode="5"
-    android:versionName="5.0">
+    android:versionCode="6"
+    android:versionName="6.0">
 
     <!-- ring / vibrate / silent switching from the key settings (silent needs Do Not Disturb access, granted by f25d) -->
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- publish the Hebrew date into secure settings for the at-a-glance strip; granted to this
+         priv-app by the privapp-permissions allowlist at /system/etc/permissions -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
 
     <!-- the app list for "open an app" -->
     <queries>
@@ -111,6 +114,32 @@
             android:permission="android.permission.WRITE_SECURE_SETTINGS">
             <intent-filter>
                 <action android:name="org.f25.settings.KEY_ACTION" />
+            </intent-filter>
+        </receiver>
+
+        <!-- "a new system update is available" - posted when f25d (root) broadcasts it; ordinary apps cannot -->
+        <receiver
+            android:name=".OtaReceiver"
+            android:exported="true"
+            android:permission="android.permission.WRITE_SECURE_SETTINGS">
+            <intent-filter>
+                <action android:name="org.f25.settings.OTA_AVAILABLE" />
+            </intent-filter>
+        </receiver>
+        <!-- recomputes today's Hebrew date + parasha into secure settings (f25_hebdate / f25_hebparsha)
+             for the patched at-a-glance strip. Fires at midnight (DATE_CHANGED), on locale/timezone change,
+             and when f25d nudges it (HEBDATE_REFRESH, sent with FLAG_INCLUDE_STOPPED_PACKAGES at boot + daily).
+             WRITE_SECURE_SETTINGS on the receiver limits who may send HEBDATE_REFRESH; the system still
+             delivers the date/locale/timezone broadcasts. -->
+        <receiver
+            android:name=".HebDateReceiver"
+            android:exported="true"
+            android:permission="android.permission.WRITE_SECURE_SETTINGS">
+            <intent-filter>
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.LOCALE_CHANGED" />
+                <action android:name="org.f25.settings.HEBDATE_REFRESH" />
             </intent-filter>
         </receiver>
     </application>

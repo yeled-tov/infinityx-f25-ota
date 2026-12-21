@@ -236,6 +236,39 @@ pif_apply() {
     say "play integrity fix enabled (built-in Pixel fingerprint, GMS only)"
 }
 
+# Keep that Pixel fingerprint fresh. Google retires each beta build after a while; when ours expires the phone
+# drops to Labels: [] and the Play Store starts blocking apps (it happened 2026-12). Our server keeps
+# f25-pif.json (fetched next to f25-update.txt) pointing at the current Pixel beta; we refresh the live config
+# from it - but ONLY while it still holds a caiman_beta fingerprint WE set, so a fingerprint the owner picked in
+# Settings is never touched. spoofProvider stays true (software path: the TrustKernel keymaster is dead on this
+# phone, so a hardware attestation must never be attempted - that is exactly what pinned it at Labels: []).
+fp_of() { echo "$1" | tr -d '\\\r\n ' | sed -n 's/.*"FINGERPRINT":"\([^"]*\)".*/\1/p'; }
+pif_sync() {
+    base=$(ota_base); [ -n "$base" ] || return 0
+    new=$(curl -fsSL --connect-timeout 20 --max-time 60 "$base/f25-pif.json") || return 0
+    case "$new" in *caiman_beta*FINGERPRINT*|*FINGERPRINT*caiman_beta*) ;; *) return 0 ;; esac
+    nf=$(fp_of "$new"); [ -n "$nf" ] || return 0
+    cur=$(settings get secure spoof_pif_config 2>/dev/null)
+    case "$cur" in *caiman_beta*) ;; *) return 0 ;; esac     # empty, null, or the owner's own choice -> leave it
+    [ "$(fp_of "$cur")" = "$nf" ] && return 0                # already the newest
+    settings put secure spoof_pif_config "$(echo "$new" | tr -d '\r\n')" || return 0
+    settings put secure spoof_pif_enabled 1
+    # if the owner added an Integrity Box module, keep its own copy in step so it does not re-inject the old one
+    meow=/data/adb/modules/integrity-box/config.meow
+    if [ -f "$meow" ]; then
+        sp=$(echo "$new" | tr -d '\\\r\n ' | sed -n 's/.*"SECURITY_PATCH":"\([^"]*\)".*/\1/p')
+        bid=$(echo "$nf" | cut -d/ -f4)
+        sed -i -e "s#^FINGERPRINT=.*#FINGERPRINT=$nf#" \
+            ${bid:+-e "s#^ID=.*#ID=$bid#"} ${sp:+-e "s#^SECURITY_PATCH=.*#SECURITY_PATCH=$sp#"} "$meow" 2> /dev/null
+    fi
+    ( while in_call; do sleep 5; done
+      rm -rf /data/data/com.google.android.gms/app_dg_cache 2> /dev/null   # DroidGuard caches its VM per fingerprint
+      killall com.google.android.gms.unstable 2> /dev/null
+      am force-stop com.android.vending > /dev/null 2>&1
+      say "play integrity fingerprint refreshed -> $nf"
+    ) < /dev/null > /dev/null 2>&1 &
+}
+
 # ---------- Circle to Search: show only the Google app a Pixel ----------
 cts_apply() {
     want=$(get cts 1 0 1)
@@ -303,6 +336,24 @@ ota_fail() { say "ota: $1"; ota_set error 0 "$2"; notify "$3" "$2"; }
 notify() {
     [ -n "$1" ] || return 0
     cmd notification post -S bigtext -t "$1" f25_ota "$2" > /dev/null 2>&1
+}
+
+# "A new system update is available" - handed to the F25 app so it posts a real notification (own high-importance
+# channel, heads-up, an "update now" action and tap-to-open the updater) instead of the plain shell post above,
+# which is low key and easy to miss. -f 0x20 = FLAG_INCLUDE_STOPPED_PACKAGES, so it still reaches the app even if
+# it was never opened since boot. The in-app banner is the same action, for when the notification is missed.
+ota_notify() { am broadcast --user 0 -f 0x20 -n "$PKG/.OtaReceiver" -a org.f25.settings.OTA_AVAILABLE --es version "$1" > /dev/null 2>&1; }
+
+# Hebrew date for the at-a-glance strip. The F25 app (HebDateReceiver) computes today's date + parasha and writes
+# them to secure settings f25_hebdate / f25_hebparsha; the patched launcher (home) and SystemUI (lock) read those.
+# We only nudge the app to recompute - at boot and twice a day - so the date is right even if it was force-stopped.
+# -f 0x20 = FLAG_INCLUDE_STOPPED_PACKAGES, so the nudge reaches the app even if it has never been opened.
+hebdate_refresh() { am broadcast --user 0 -f 0x20 -n "$PKG/.HebDateReceiver" -a org.f25.settings.HEBDATE_REFRESH > /dev/null 2>&1; }
+
+# the two user toggles (home / lock) from the F25 app; the patched strip shows the Hebrew date only where set
+hebdate_apply() {
+    settings put secure f25_hebdate_home "$(get hebdate_home 1 0 1)"
+    settings put secure f25_hebdate_lock "$(get hebdate_lock 1 0 1)"
 }
 
 pct_of() { awk -v a="$1" -v b="$2" 'BEGIN { p = (b > 0) ? int(a * 100 / b) : 0; if (p > 100) p = 100; print p }'; }
@@ -473,7 +524,7 @@ ota_check() {
         O_TARGET=$N
         case "$(ota_phase)" in ready_reboot|commit_done|committing) ;; *) ota_set idle 0 "יש עדכון חדש: $(kv version)." ;; esac
         if [ "$1" = quiet ] && [ "$(last notified)" != "$N" ]; then
-            notify "יש עדכון מערכת חדש" "$(kv version) מוכן להתקנה: הגדרות ← הגדרות F25 ← עדכוני מערכת."
+            ota_notify "$(kv version)"
             remember notified "$N"
         fi
     else
@@ -711,6 +762,7 @@ apply_all() {
     pif_apply
     ui_apply
     name_apply
+    hebdate_apply
     write_status
 }
 
@@ -800,8 +852,9 @@ case "$1" in
         cmd notification allow_dnd "$PKG" > /dev/null 2>&1
         cc_refresh
         ota_boot
+        hebdate_refresh
         # look for new updates a few minutes after boot and then twice a day
-        ( sleep 240; while true; do start_bg ota_check quiet; sleep 43200; done ) < /dev/null > /dev/null 2>&1 &
+        ( sleep 240; while true; do pif_sync; hebdate_refresh; start_bg ota_check quiet; sleep 43200; done ) < /dev/null > /dev/null 2>&1 &
         while true; do
             while [ ! -d "$DIR" ]; do sleep 30; done
             inotifyd "$0" "$DIR:wy"

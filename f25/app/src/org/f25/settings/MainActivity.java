@@ -74,6 +74,9 @@ public class MainActivity extends Activity {
     private ProgressBar updProgress;
     private Button updButton;
     private boolean changelogOpen;
+    private LinearLayout banner;              // highlighted row at the very top when an update is waiting
+    private TextView bannerTitle, bannerSub;
+    private Button bannerBtn;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -185,6 +188,8 @@ public class MainActivity extends Activity {
         conf.put("cts", num(m.get("cts"), 1));
         conf.put("pcs_fix", num(m.get("pcs_fix"), 1));
         conf.put("ui_boost", num(m.get("ui_boost"), 1));
+        conf.put("hebdate_home", num(m.get("hebdate_home"), 1));
+        conf.put("hebdate_lock", num(m.get("hebdate_lock"), 1));
         for (String k : new String[]{"check_req", "auto_req", "ota_req", "commit_req", "reboot_req"}) {
             conf.put(k, num(m.get(k), 0));
         }
@@ -468,6 +473,7 @@ public class MainActivity extends Activity {
         page.setPadding(dp(16), dp(8), dp(16), dp(32));
         scroll.addView(page);
 
+        buildBanner();
         buildUpdates();
 
         card(R.string.sec_speaker);
@@ -536,12 +542,52 @@ public class MainActivity extends Activity {
 
         card(R.string.sec_home);
         linkRow(R.string.drawer_title, R.string.drawer_link_summary, "org.f25.settings.DRAWER_APPS");
+        switchRow(R.string.hebdate_home_title, R.string.hebdate_home_summary, "hebdate_home");
+        switchRow(R.string.hebdate_lock_title, R.string.hebdate_lock_summary, "hebdate_lock");
 
         card(R.string.sec_other);
         switchRow(R.string.cts_title, R.string.cts_summary, "cts");
         switchRow(R.string.pcs_title, R.string.pcs_summary, "pcs_fix");
         switchRow(R.string.ui_title, R.string.ui_summary, "ui_boost");
         return scroll;
+    }
+
+    /** A bold accent row pinned above every card; shown only when an update is waiting or ready to reboot. */
+    private void buildBanner() {
+        banner = new LinearLayout(this);
+        banner.setOrientation(LinearLayout.HORIZONTAL);
+        banner.setGravity(Gravity.CENTER_VERTICAL);
+        banner.setPadding(dp(16), dp(12), dp(14), dp(12));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(accent);
+        bg.setCornerRadius(dp(16));
+        banner.setBackground(bg);
+
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        bannerTitle = text("", 16, true, 0xFFFFFFFF);
+        bannerSub = text("", 13, false, 0xFFFFFFFF);
+        bannerSub.setAlpha(0.92f);
+        col.addView(bannerTitle);
+        col.addView(bannerSub);
+        banner.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+
+        bannerBtn = new Button(this);
+        bannerBtn.setAllCaps(false);
+        GradientDrawable btnBg = new GradientDrawable();
+        btnBg.setColor(0xFFFFFFFF);
+        btnBg.setCornerRadius(dp(22));
+        bannerBtn.setBackground(btnBg);
+        bannerBtn.setTextColor(accent);
+        bannerBtn.setMinimumWidth(0);
+        bannerBtn.setPadding(dp(18), dp(6), dp(18), dp(6));
+        banner.addView(bannerBtn);
+
+        banner.setVisibility(View.GONE);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.bottomMargin = dp(14);
+        page.addView(banner, lp);
     }
 
     private void buildUpdates() {
@@ -738,6 +784,43 @@ public class MainActivity extends Activity {
                     request("check_req");
                 }
             });
+        }
+
+        refreshBanner(phase, newer, working, onSlot, an);
+    }
+
+    /** The top banner mirrors the one action that matters right now: install the waiting update, or reboot. */
+    private void refreshBanner(String phase, boolean newer, boolean working, boolean onSlot, final int an) {
+        if (banner == null) return;
+        if ("ready_reboot".equals(phase) || "commit_done".equals(phase)) {
+            bannerTitle.setText(R.string.banner_ready_title);
+            bannerSub.setText(R.string.banner_ready_sub);
+            bannerBtn.setText(R.string.btn_reboot);
+            bannerBtn.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View vw) {
+                    confirm(getString(R.string.dlg_reboot_title), getString(R.string.dlg_reboot_msg),
+                            getString(R.string.btn_reboot), "reboot_req");
+                }
+            });
+            banner.setVisibility(View.VISIBLE);
+        } else if (newer && !working && !onSlot) {
+            final long size = lnum(avail.get("delta_size"), 0) > 0
+                    ? lnum(avail.get("delta_size"), 0) : lnum(avail.get("size"), 0);
+            bannerTitle.setText(R.string.banner_avail_title);
+            bannerSub.setText(avail.containsKey("version") ? avail.get("version") : getString(R.string.upd_installed, an));
+            bannerBtn.setText(R.string.btn_update_now);
+            bannerBtn.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View vw) {
+                    confirm(getString(R.string.dlg_install_title, an),
+                            getString(R.string.dlg_install_msg, String.valueOf(Math.max(1, size / 1048576))),
+                            getString(R.string.dlg_install_ok), "ota_req");
+                }
+            });
+            banner.setVisibility(View.VISIBLE);
+        } else {
+            banner.setVisibility(View.GONE);
         }
     }
 

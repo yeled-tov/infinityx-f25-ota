@@ -159,6 +159,10 @@
     <string name="drawer_title">אפליקציות קבועות במגירה</string>
     <string name="drawer_link_summary">האפליקציות בשורה העליונה של מגירת האפליקציות, לפי הבחירה והסדר שלך</string>
     <string name="drawer_hint">האפליקציות שתבחר יופיעו בשורה העליונה של מגירת האפליקציות, בסדר שתקבע, ולא יתחלפו. בלי בחירה השורה מוסתרת. ב-Dock (השורה התחתונה במסך הבית) יופיע רק מה שהנחת בו, בלי הצעות.</string>
+    <string name="hebdate_home_title">תאריך עברי במסך הבית</string>
+    <string name="hebdate_home_summary">מוסיף את התאריך העברי המלא ואת פרשת השבוע לשורת המבט המהיר</string>
+    <string name="hebdate_lock_title">תאריך עברי במסך הנעילה</string>
+    <string name="hebdate_lock_summary">מציג את התאריך העברי ופרשת השבוע מתחת לשעון מסך הנעילה</string>
     <string name="drawer_slots">בשורה העליונה יש מקום ל-%1$d אפליקציות. אפליקציות אחרי המקום הזה לא יוצגו.</string>
     <string name="drawer_empty">עדיין לא נבחרו אפליקציות.</string>
     <string name="drawer_choose">בחירת אפליקציות</string>
@@ -167,4 +171,14 @@
     <string name="drawer_down">הזזה למטה</string>
     <string name="drawer_remove">הסרה</string>
     <string name="drawer_missing">%1$s (לא מותקנת)</string>
+
+    <!-- update notification + top banner -->
+    <string name="chan_update">עדכוני מערכת</string>
+    <string name="chan_update_desc">התראה כשיש עדכון F25 חדש</string>
+    <string name="noti_update_title">יש עדכון מערכת חדש</string>
+    <string name="noti_update_body">%1$s מוכן להתקנה. הקש כדי לעדכן.</string>
+    <string name="btn_update_now">עדכן עכשיו</string>
+    <string name="banner_avail_title">עדכון מערכת זמין</string>
+    <string name="banner_ready_title">העדכון מוכן</string>
+    <string name="banner_ready_sub">הפעל מחדש כדי לעבור למערכת החדשה</string>
 </resources>
