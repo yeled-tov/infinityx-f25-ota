@@ -344,9 +344,9 @@ notify() {
 # it was never opened since boot. The in-app banner is the same action, for when the notification is missed.
 ota_notify() { am broadcast --user 0 -f 0x20 -n "$PKG/.OtaReceiver" -a org.f25.settings.OTA_AVAILABLE --es version "$1" > /dev/null 2>&1; }
 
-# Hebrew date for the at-a-glance strip. The F25 app (HebDateReceiver) computes today's date + parasha and writes
-# them to secure settings f25_hebdate / f25_hebparsha; the patched launcher (home) and SystemUI (lock) read those.
-# We only nudge the app to recompute - at boot and twice a day - so the date is right even if it was force-stopped.
+# Hebrew date for the at-a-glance strip. The F25 app (HebDateReceiver) writes a table of the coming 60 days to secure
+# setting f25_hebtable; the patched launcher (home) and SystemUI (lock) look today up in it, so nothing has to run at
+# midnight. We only nudge the app to extend the table, at boot and twice a day.
 # -f 0x20 = FLAG_INCLUDE_STOPPED_PACKAGES, so the nudge reaches the app even if it has never been opened.
 hebdate_refresh() { am broadcast --user 0 -f 0x20 -n "$PKG/.HebDateReceiver" -a org.f25.settings.HEBDATE_REFRESH > /dev/null 2>&1; }
 

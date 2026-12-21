@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """Show the Hebrew date + parasha inside the at-a-glance DATE LINE of the launcher (home) and SystemUI (lock).
 
-Both draw their date with an ICU DateFormat and then call TextView.setText(CharSequence). We inject, right before
-that setText, a call to a tiny helper org.f25.heb.H.d(context, dateText, which) that appends the Hebrew date /
-parasha the F25 app publishes into secure settings (f25_hebdate / f25_hebparsha), gated by f25_hebdate_home /
-f25_hebdate_lock. H is wrapped in try/catch and returns the date unchanged on any error, so the strip never breaks.
+Every place that builds that line formats the date with an ICU DateFormat.format(Object), so the patch hooks the
+FORMATTED STRING, not one particular view: right after each such call, org.f25.heb.H.s(context, date, which) appends
+the text for today from the table the F25 app publishes (see strip_patch/H.smali). The launcher has three of them,
+one per quickspace style - QuickEventsController (extended / alternate), QuickSpaceView and DateTextView (single
+line) - and they must all be patched together, because QuickSpaceView compares its own date with the event title to
+hide a duplicate. In SystemUI the hook lands before the "text did not change" check, so a new date or a flipped
+switch shows on the next minute tick.
 
 The launcher and SystemUI are signed with a private key we do NOT have, so the patched APK CANNOT be re-signed.
 Instead the original APK Signing Block is carried over verbatim: on this build the system reads a system app's
@@ -14,16 +17,18 @@ so a stale-digest block with the real certificate keeps the app's identity and p
 Two steps, with apktool (d / b) run by the caller in between:
 
   apktool d -r APK -> DIR
-  patch_strip.py inject DIR SMALI_REL WHICH     # edit smali + drop in H.smali; exit 3 = anchor gone (skip, keep stock)
+  patch_strip.py inject DIR TARGET WHICH        # edit smali + drop in H.smali; exit 3 = anchor gone (skip, keep stock)
   apktool b DIR -> BUILT.apk
   patch_strip.py splice ORIG.apk BUILT.apk DEX OUT.apk   # swap the one dex, re-attach the signing block, verify cert
 
-SMALI_REL is the target .smali path under DIR (its smali dir name picks the dex, e.g. smali_classes2 -> classes2.dex).
+TARGET is a .smali file, or a directory whose every .smali with a date format is patched, under DIR (its top smali
+dir name picks the dex, e.g. smali_classes2 -> classes2.dex). WHICH: 0 = home switch, 1 = lock switch.
 """
-import os, struct, sys, zlib, zipfile
+import os, re, struct, sys, zlib, zipfile
 
 HELPER_REL = "org/f25/heb/H.smali"
-SETTEXT = "Landroid/widget/TextView;->setText(Ljava/lang/CharSequence;)V"
+HELPER_CALL = "Lorg/f25/heb/H;->s(Landroid/content/Context;Ljava/lang/String;I)Ljava/lang/String;"
+FORMAT = "Landroid/icu/text/DateFormat;->format(Ljava/lang/Object;)Ljava/lang/String;"
 
 
 # ---------------------------------------------------------------- inject
@@ -39,67 +44,68 @@ def _find_method(lines, i0):
     return start, end
 
 
-def inject(src_dir, smali_rel, which):
-    path = os.path.join(src_dir, smali_rel)
-    with open(path, encoding="utf-8") as f:
-        lines = f.read().split("\n")
-
-    # the date setText: invoke-virtual {VIEW, TEXT}, Landroid/widget/TextView;->setText(Ljava/lang/CharSequence;)V
-    hit = None
-    for i, ln in enumerate(lines):
-        s = ln.strip()
-        if s.startswith("invoke-virtual") and SETTEXT in s and "{" in s:
-            regs = s[s.index("{") + 1:s.index("}")].replace(" ", "").split(",")
-            if len(regs) == 2:
-                hit = (i, regs[0], regs[1])
-                break
-    if hit is None:
-        print("patch_strip: setText(CharSequence) anchor not found in %s - skipping" % smali_rel)
-        return 3
-    i, view, text = hit
-
+def _patch_method(lines, i, which):
+    """Hook the DateFormat.format call at line i. Returns the new line list, or None if the code is not as expected."""
     mstart, mend = _find_method(lines, i)
-    locals_line = None
-    for j in range(mstart, i):
-        if lines[j].lstrip().startswith(".locals"):
-            locals_line = j
-            break
-    if locals_line is None:
-        print("patch_strip: no .locals in target method - skipping")
-        return 3
-    nloc = int(lines[locals_line].split()[1])
-    # two fresh high registers as temps; keep them < 16 so const/4 and 35c invokes are valid
-    t_ctx, t_which = nloc, nloc + 1
-    if t_which > 15:
-        print("patch_strip: not enough low registers (locals=%d) - skipping" % nloc)
-        return 3
-    lines[locals_line] = lines[locals_line].replace(".locals %d" % nloc, ".locals %d" % (nloc + 2))
+    res = next((j for j in range(i + 1, mend) if lines[j].strip()), None)
+    m = re.match(r"\s*move-result-object ([vp]\d+)$", lines[res]) if res is not None else None
+    loc = next((j for j in range(mstart, i) if lines[j].strip().startswith(".locals ")), None)
+    if not m or loc is None:
+        return None
+    text, n = m.group(1), int(lines[loc].split()[1])
+    # the method reuses its parameter registers, so the context is saved at entry in a register of our own
+    sig = lines[mstart]
+    if " static " in sig:
+        if "(Landroid/content/Context;" not in sig:
+            return None
+        save = ["    move-object/from16 v%d, p0" % n]
+    else:
+        save = ["    invoke-virtual {p0}, Landroid/view/View;->getContext()Landroid/content/Context;",
+                "    move-result-object v%d" % n]
+    params = 3                                    # generous: this + a wide argument
+    if n + 2 + params > 16:                       # 35c invokes and const/4 only reach v0..v15
+        return None
+    call = ["    const/4 v%d, 0x%x" % (n + 1, which),
+            "    invoke-static {v%d, %s, v%d}, %s" % (n, text, n + 1, HELPER_CALL),
+            "    move-result-object %s" % text]
+    return (lines[:loc] + ["    .locals %d" % (n + 2)] + save + lines[loc + 1:res + 1] + call + lines[res + 1:])
 
-    indent = lines[i][:len(lines[i]) - len(lines[i].lstrip())]
-    block = [
-        "%s# --- F25: append the Hebrew date / parasha to the date line ---" % indent,
-        "%sinvoke-virtual {%s}, Landroid/widget/TextView;->getContext()Landroid/content/Context;" % (indent, view),
-        "%smove-result-object v%d" % (indent, t_ctx),
-        "%sconst/4 v%d, 0x%x" % (indent, t_which, which),
-        "%sinvoke-static {v%d, %s, v%d}, Lorg/f25/heb/H;->d(Landroid/content/Context;Ljava/lang/CharSequence;I)Ljava/lang/CharSequence;" % (indent, t_ctx, text, t_which),
-        "%smove-result-object %s" % (indent, text),
-        "%s# --- end F25 ---" % indent,
-    ]
-    lines[i:i] = block
-    with open(path, "w", encoding="utf-8", newline="\n") as f:
-        f.write("\n".join(lines))
+
+def inject(src_dir, target, which):
+    root = os.path.join(src_dir, target)
+    files = [root] if root.endswith(".smali") else sorted(
+        os.path.join(d, f) for d, _, fs in os.walk(root) for f in fs if f.endswith(".smali"))
+    done = {}
+    for path in files:
+        if not os.path.isfile(path):
+            continue
+        with open(path, encoding="utf-8") as f:
+            lines = f.read().split("\n")
+        hits = [i for i, ln in enumerate(lines) if FORMAT in ln]
+        if not hits:
+            continue
+        for i in reversed(hits):                  # bottom up, so earlier indices stay valid
+            lines = _patch_method(lines, i, which)
+            if lines is None:
+                print("patch_strip: unexpected code around the date format in %s - skipping" % path)
+                return 3
+        done[path] = lines
+    if not done:
+        print("patch_strip: no date format found under %s - skipping" % target)
+        return 3
+    for path, lines in done.items():              # all or nothing: written only once every site is understood
+        with open(path, "w", encoding="utf-8", newline="\n") as f:
+            f.write("\n".join(lines))
+        print("patch_strip: hooked the date in %s (which=%d)" % (os.path.basename(path), which))
 
     # drop H.smali into the SAME smali dir (same dex -> no cross-dex reference)
-    smali_root = os.path.join(src_dir, smali_rel.replace("\\", "/").split("/")[0])
-    helper_dst = os.path.join(smali_root, HELPER_REL.replace("/", os.sep))
-    os.makedirs(os.path.dirname(helper_dst), exist_ok=True)
+    dst = os.path.join(src_dir, target.split("/")[0], *HELPER_REL.split("/"))
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
     here = os.path.dirname(os.path.abspath(__file__))
     with open(os.path.join(here, "strip_patch", "H.smali"), encoding="utf-8") as f:
         helper = f.read()
-    with open(helper_dst, "w", encoding="utf-8", newline="\n") as f:
+    with open(dst, "w", encoding="utf-8", newline="\n") as f:
         f.write(helper)
-    print("patch_strip: injected into %s (locals %d->%d, which=%d), added %s"
-          % (smali_rel, nloc, nloc + 2, which, HELPER_REL))
     return 0
 
 

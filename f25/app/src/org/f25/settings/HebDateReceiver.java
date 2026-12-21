@@ -6,26 +6,26 @@ import android.content.Intent;
 import android.provider.Settings;
 
 /**
- * Publishes today's Hebrew date and weekly Torah portion into secure settings, so the patched at-a-glance strip
- * (launcher on the home screen, SystemUI on the lock screen) can append them to its own date line.
+ * Publishes the Hebrew date + weekly Torah portion of the coming days into secure setting f25_hebtable, for the
+ * patched at-a-glance strip (launcher on the home screen, SystemUI on the lock screen) to append to its date line.
  *
- *   f25_hebdate   e.g. "YA b-Tevet 5787"   (full Hebrew date)
- *   f25_hebparsha e.g. "Parashat Vayechi"  (coming Shabbat's reading)
+ * A table and not just today's text: Android does not deliver DATE_CHANGED to a background app, so a single value
+ * stayed a day behind after midnight. With the table the strip picks the right day by itself.
  *
- * Writing secure settings needs WRITE_SECURE_SETTINGS, granted to this priv-app by the privapp-permissions
- * allowlist shipped at /system/etc/permissions. Recomputed at midnight (DATE_CHANGED), on locale/timezone change,
- * and whenever f25d nudges us (org.f25.settings.HEBDATE_REFRESH) - f25d sends that at boot and once a day with
+ * Writing secure settings needs WRITE_SECURE_SETTINGS, granted to this priv-app by the privapp-permissions allowlist
+ * shipped at /system/etc/permissions. f25d nudges us (org.f25.settings.HEBDATE_REFRESH) at boot and twice a day with
  * FLAG_INCLUDE_STOPPED_PACKAGES, so it works even if this app has never been opened.
  */
 public class HebDateReceiver extends BroadcastReceiver {
+    private static final int DAYS = 60;
+
     @Override
     public void onReceive(Context c, Intent i) {
-        long now = System.currentTimeMillis();
         try {
-            Settings.Secure.putString(c.getContentResolver(), "f25_hebdate", HebrewDate.dateString(now));
-            Settings.Secure.putString(c.getContentResolver(), "f25_hebparsha", HebrewDate.parshaString(now));
+            Settings.Secure.putString(c.getContentResolver(), "f25_hebtable",
+                    HebrewDate.table(System.currentTimeMillis(), DAYS));
         } catch (Exception e) {
-            // no WRITE_SECURE_SETTINGS (allowlist missing) - nothing to publish
+            android.util.Log.e("F25HebDate", "cannot publish the Hebrew date table", e);
         }
     }
 }

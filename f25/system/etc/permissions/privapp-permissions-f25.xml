@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Grants the F25 Settings priv-app WRITE_SECURE_SETTINGS so HebDateReceiver can publish the Hebrew date /
-  parasha into secure settings (f25_hebdate, f25_hebparsha) for the patched at-a-glance strip. Needed only
+  parasha into secure settings (f25_hebtable) for the patched at-a-glance strip. Needed only
   where ro.control_privapp_permissions=enforce; harmless otherwise.
 -->
 <permissions>

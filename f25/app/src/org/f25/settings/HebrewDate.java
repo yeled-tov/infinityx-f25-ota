@@ -287,6 +287,39 @@ public final class HebrewDate {
         return "\u05e4\u05e8\u05e9\u05ea " + PARSHIOT[p] + "\u05be" + PARSHIOT[p + 1];   // maqaf
     }
 
+    /** short form for the at-a-glance strip, which shares one line with the date and the weather: no year */
+    public static String shortDate(long millis) {
+        int[] h = hebFromMillis(millis);
+        return gematria(h[2]) + " \u05d1" + monthName(h[0], h[1]);
+    }
+
+    /** the coming Shabbat's reading without the "parashat" prefix; the longest names in their usual short form */
+    public static String shortParsha(long millis) {
+        int entry = sedraEntry(fixedFromMillis(millis));
+        if (entry == CHMSUKOT || entry == CHMPESACH) return chagName(entry).substring(4);   // drop "shabbat "
+        if (entry <= -101) return chagName(entry);
+        if (entry >= 0) return PARSHIOT[entry];
+        int p = -entry;
+        String first = p == 28 ? PARSHIOT[p].substring(0, 4) : PARSHIOT[p];                 // acharei [mot]-kedoshim
+        return first + "\u05be" + PARSHIOT[p + 1];
+    }
+
+    /** "2026-12-22=text;2026-12-23=text;" from yesterday on - what the patched strip looks today up in */
+    public static String table(long millis, int days) {
+        StringBuilder s = new StringBuilder();
+        Calendar c = Calendar.getInstance();
+        c.setTimeInMillis(millis);
+        c.set(Calendar.HOUR_OF_DAY, 12);              // noon: adding days never crosses a DST edge
+        c.add(Calendar.DAY_OF_MONTH, -1);
+        for (int i = 0; i <= days; i++, c.add(Calendar.DAY_OF_MONTH, 1)) {
+            long t = c.getTimeInMillis();
+            s.append(String.format(java.util.Locale.ROOT, "%04d-%02d-%02d=", c.get(Calendar.YEAR),
+                    c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH)));
+            s.append(shortDate(t)).append(" \u00b7 ").append(shortParsha(t)).append(';');
+        }
+        return s.toString();
+    }
+
     private static final String[] DOW = {
             "\u05d9\u05d5\u05dd \u05e8\u05d0\u05e9\u05d5\u05df", "\u05d9\u05d5\u05dd \u05e9\u05e0\u05d9",
             "\u05d9\u05d5\u05dd \u05e9\u05dc\u05d9\u05e9\u05d9", "\u05d9\u05d5\u05dd \u05e8\u05d1\u05d9\u05e2\u05d9",
