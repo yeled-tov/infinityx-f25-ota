@@ -84,6 +84,9 @@ jobs:
         if: steps.go.outputs.run == 'true'
         run: |
           sudo apt-get install -y -qq e2fsprogs >/dev/null
+          # apktool (bundles smali 3.x) for the at-a-glance Hebrew-date code patch (scripts/strip_patch.sh)
+          curl -fL --retry 5 -o apktool.jar https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar
+          echo "dbf930b076c6b9be08d57c449cacefc3bdd6b71ebd59b3066fc0e1f5b14f9423  apktool.jar" | sha256sum -c -
           K=$(mktemp -d)
           openssl req -x509 -newkey rsa:2048 -nodes -keyout "$K/key.pem" -out "$K/cert.pem" -days 10000 -subj "/CN=F25 build" 2>/dev/null
           openssl pkcs8 -topk8 -inform PEM -outform DER -in "$K/key.pem" -out "$K/key.pk8" -nocrypt
@@ -101,16 +104,25 @@ jobs:
           # let the F25 app write secure settings (f25_hebdate/parsha) where privapp perms are enforced
           echo "f25/system/etc/permissions/privapp-permissions-f25.xml /system/etc/permissions/privapp-permissions-f25.xml 0644" >> inject.list
           echo "extra/f25keys /system/bin/f25keys 0755" >> inject.list
-          # Quickspace clock: the accent digit's gravity fixed in the launcher's own layouts (scripts/patch_launcher.py);
-          # if upstream changed the layouts the original launcher stays
+          # Launcher: Quickspace clock accent (scripts/patch_launcher.py, in-place) + Hebrew date in the
+          # at-a-glance strip (scripts/strip_patch.sh: inject a call to org.f25.heb.H into DateTextView, keep the
+          # signing block). Each patch skips cleanly if upstream changed; the launcher is replaced if either applied.
           L3=/system/system_ext/priv-app/Launcher3QuickStep/Launcher3QuickStep.apk
-          debugfs -R "dump $L3 l3-orig.apk" system.img > /dev/null 2>&1
-          if python3 scripts/patch_launcher.py l3-orig.apk extra/Launcher3QuickStep.apk; then
+          debugfs -R "dump $L3 l3-orig.apk" system.img > /dev/null 2>&1 || true
+          if python3 scripts/patch_launcher.py l3-orig.apk l3-clock.apk; then L3USE=l3-clock.apk; else echo "::warning::launcher clock patch skipped (layouts changed upstream?)"; L3USE=l3-orig.apk; fi
+          if bash scripts/strip_patch.sh "$PWD/apktool.jar" "$L3USE" extra/Launcher3QuickStep.apk smali_classes2/com/android/launcher3/quickspace/views/DateTextView.smali 0 classes2.dex strip-l; then
             echo "extra/Launcher3QuickStep.apk $L3 0644 replace" >> inject.list
-          else
-            echo "::warning::launcher clock patch skipped (layouts changed upstream?)"
+          elif [ "$L3USE" = l3-clock.apk ]; then
+            echo "extra/Launcher3QuickStep.apk $L3 0644 replace" >> inject.list
           fi
-          rm -f l3-orig.apk
+          rm -f l3-orig.apk l3-clock.apk
+          # Lock screen: the Hebrew date in SystemUI's smartspace date view (same injection, which=1)
+          SUI=/system/system_ext/priv-app/SystemUI/SystemUI.apk
+          debugfs -R "dump $SUI sui-orig.apk" system.img > /dev/null 2>&1 || true
+          if bash scripts/strip_patch.sh "$PWD/apktool.jar" sui-orig.apk extra/SystemUI.apk smali_classes3/com/google/android/systemui/smartspace/IcuDateTextView.smali 1 classes3.dex strip-s; then
+            echo "extra/SystemUI.apk $SUI 0644 replace" >> inject.list
+          fi
+          rm -f sui-orig.apk
           # binder numbers f25d needs (ring/vibrate key), taken from this image's own framework.jar
           debugfs -R "dump /system/framework/framework.jar fw.jar" system.img > /dev/null 2>&1
           python3 scripts/framework_txn.py fw.jar > extra/f25-txn.conf
