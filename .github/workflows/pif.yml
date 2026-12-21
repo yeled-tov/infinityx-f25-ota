@@ -1,0 +1,43 @@
+name: Refresh Play Integrity fingerprint
+
+# Keeps f25-pif.json (repo root) pointing at the current Pixel 9 Pro beta build, so the phone keeps passing
+# Play Integrity BASIC when Google retires the old beta. The phone's f25d pif_sync fetches this file twice a day.
+# The file is at the repo ROOT on purpose: it is NOT under patch/f25/i18n/scripts, so refreshing it never counts
+# as an image source change and never triggers a GSI rebuild (release_info.py source_hash covers only those dirs).
+
+on:
+  schedule:
+    - cron: "41 5 * * *"        # every day, a bit after the main build window
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pif-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch the current Pixel beta fingerprint
+        run: |
+          python3 scripts/fetch_pif.py --out f25-pif.json.new || { echo "fetch failed, keeping the current file"; exit 0; }
+          python3 -c "import json,sys; d=json.load(open('f25-pif.json.new')); assert 'caiman_beta' in d['FINGERPRINT'] and d['spoofProvider']=='true', d"
+          if [ -f f25-pif.json ] && cmp -s f25-pif.json.new f25-pif.json; then
+            echo "fingerprint unchanged ($(python3 -c "import json;print(json.load(open('f25-pif.json'))['FINGERPRINT'])"))"
+            rm -f f25-pif.json.new; exit 0
+          fi
+          mv -f f25-pif.json.new f25-pif.json
+          echo "NEW=$(python3 -c "import json;print(json.load(open('f25-pif.json'))['FINGERPRINT'])")" >> "$GITHUB_ENV"
+          echo "changed=1" >> "$GITHUB_ENV"
+      - name: Commit if changed
+        if: env.changed == '1'
+        run: |
+          git config user.name "f25-ota-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add f25-pif.json
+          git commit -m "PIF: refresh Pixel fingerprint -> ${NEW}"
+          git pull --rebase -q origin main && git push

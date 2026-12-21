@@ -117,8 +117,12 @@ jobs:
           echo "extra/f25-txn.conf /system/etc/f25-txn.conf 0644" >> inject.list
           echo "f25/system/bin/f25d.sh /system/bin/f25d.sh 0755" >> inject.list
           # Pixel build fingerprint for the built-in, process-scoped Play Integrity fix (f25d turns it on per device).
-          # Captured from the ROM's own "fetch Pixel" (Google's Flash Tool, which needs app-level auth a CI runner
-          # does not have), so it is committed and refreshed when a newer one is needed, not fetched at build time.
+          # So a fresh flash is certified out of the box with a CURRENT beta, bake the root f25-pif.json that the
+          # daily "Refresh Play Integrity fingerprint" workflow keeps up to date; on the phone f25d pif_sync then
+          # keeps it fresh twice a day from that same file. The committed f25/system/etc copy is only a fallback.
+          if [ -f f25-pif.json ] && python3 -c "import json;d=json.load(open('f25-pif.json'));assert 'caiman_beta' in d['FINGERPRINT'] and d['spoofProvider']=='true'" 2>/dev/null; then
+            cp f25-pif.json f25/system/etc/f25-pif.json
+          fi
           python3 -c "import json;json.load(open('f25/system/etc/f25-pif.json'))"   # must be valid JSON
           echo "f25/system/etc/f25-pif.json /system/etc/f25-pif.json 0644" >> inject.list
           echo "f25/system/etc/f25-mic.awk /system/etc/f25-mic.awk 0644" >> inject.list
