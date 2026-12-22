@@ -203,10 +203,14 @@ public class EditionActivity extends CardsActivity {
         s.setPadding(dp(4), 0, dp(4), dp(8));
         page.addView(s);
         phone(OPEN, R.string.ed_open_sum);
-        phone(FILTERED, R.string.ed_filter_sum);
+        if (canFilter()) phone(FILTERED, R.string.ed_filter_sum);
         phone(CUSTOM, R.string.ed_custom_sum);
         phone(MEDIA, R.string.ed_media_sum);
         phone(KOSHER, R.string.ed_kosher_sum);
+    }
+
+    private boolean canFilter() {
+        return demo(this) || new File("/system/etc/f25-filter").exists();
     }
 
     private int now() {
@@ -278,8 +282,10 @@ public class EditionActivity extends CardsActivity {
     private void custom() {
         heading(R.string.ed_custom, R.string.ed_custom_hint);
         switches.clear();
-        card(R.string.ed_group_filter);
-        block(FILTER, R.string.ed_item_filter_sum);
+        if (canFilter()) {
+            card(R.string.ed_group_filter);
+            block(FILTER, R.string.ed_item_filter_sum);
+        }
         for (Object[] g : GROUPS) {
             card((Integer) g[0]);
             for (int i = 1; i < g.length; i++) block((String) g[i], 0);
@@ -512,7 +518,8 @@ public class EditionActivity extends CardsActivity {
 
     /** after a factory reset of a phone that was sold with a filter: it is installed again before anything else */
     private boolean again() {
-        return !demo(this) && "filter".equals(state(this).get("phase"));
+        Map<String, String> m = state(this);
+        return "1".equals(m.get("filter_first")) && !"open".equals(m.get("phase"));      // the shop's code opens the choice
     }
 
     private void get() {

@@ -1,0 +1,8 @@
+url=https://api.filterphone.com/download
+list=FilterPhone.json
+file=FilterPhone.apk
+package=com.filterphone.app
+cert=00e1310fd86a3d8f9f2ce9d8679b1cc90118c67a3d385e21a1dc2809f2c86bae
+admin=com.filterphone.app/.DeviceAdmin
+ready=com.filterphone.app/.PolicyComplianceActivity
+open=com.filterphone.app/.MainActivity
