@@ -280,6 +280,17 @@ def rescue():
     check('it comes up again', until(other, 90, 2) and booted())
 
 
+def crashes():
+    x = sh('logcat -d -b crash -v brief')
+    who = {}
+    for m in re.finditer(r'Process: ([\w.:]+), PID.*\n.*?: (.*)', x):
+        who.setdefault(m.group(1), m.group(2).strip())
+    own = re.findall(r'(?:.*\n){1}.*Process: org\.f25.*\n(?:.*\n){0,14}', x)
+    check('no app crashes', not who, who)
+    print('\n'.join(own[:2]))
+    sh('logcat -b crash -c')
+
+
 def main():
     global KIND
     helped = KIND == 'rescue'
@@ -317,6 +328,8 @@ def main():
         check('a restart', until(other, 90, 2) and booted())
         time.sleep(3)
         check('after a restart the same is blocked', restrictions() == r and hidden() == h, (sorted(restrictions() ^ r), set(hidden()) ^ set(h)))
+
+    crashes()
 
     # the codes, typed in the dialer
     dial('13579')

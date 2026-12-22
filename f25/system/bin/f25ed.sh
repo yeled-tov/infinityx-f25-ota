@@ -125,7 +125,9 @@ dev_apply() {
     fi
 }
 
-GOOGLE="com.google.android.gms com.google.android.gsf com.android.vending com.google.android.googlequicksearchbox
+# not com.google.android.gsf: it only holds settings, and apps that look for them (also the search in the settings) crash
+# without it
+GOOGLE="com.google.android.gms com.android.vending com.google.android.googlequicksearchbox
 com.google.android.gms.location.history com.google.android.partnersetup com.google.android.setupwizard
 com.google.android.pixel.setupwizard com.google.android.apps.setupwizard.searchselector com.google.android.apps.restore
 com.google.android.configupdater com.google.android.apps.turbo com.google.android.apps.wellbeing
