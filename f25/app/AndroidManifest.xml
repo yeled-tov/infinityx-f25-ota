@@ -23,6 +23,11 @@
     <uses-permission android:name="android.permission.CONTROL_INCALL_EXPERIENCE" />
     <uses-permission android:name="android.permission.MODIFY_PHONE_STATE" />
 
+    <!-- the player of phones without a store (granted by f25ed.sh, which also puts its icon on) -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
     <!-- the app list for "open an app" -->
     <queries>
         <intent>
@@ -218,6 +223,28 @@
                 <action android:name="android.telecom.InCallService" />
             </intent-filter>
         </service>
+
+        <!-- a player, for editions of the phone where none can be installed; elsewhere it has no icon -->
+        <activity
+            android:name=".PlayerActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/ic_player"
+            android:label="@string/player"
+            android:launchMode="singleTask"
+            android:taskAffinity="org.f25.player"
+            android:theme="@style/Edition"
+            android:windowSoftInputMode="stateHidden|adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.APP_MUSIC" />
+            </intent-filter>
+        </activity>
+        <service
+            android:name=".PlayerService"
+            android:exported="false" />
 
         <!-- which phone this will be: the home screen of a new phone until it is chosen, later behind a code (f25ed.sh) -->
         <activity

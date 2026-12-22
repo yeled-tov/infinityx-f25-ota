@@ -480,4 +480,26 @@
     <string name="ed_failed">זה לא הצליח. אפשר לנסות שוב.</string>
     <string name="ed_dev_on">אפשרויות המפתחים פתוחות</string>
     <string name="ed_dev_off">אפשרויות המפתחים חסומות</string>
+
+    <!-- the player of phones without a store (PlayerActivity) -->
+    <string name="player">נגן</string>
+    <string name="player_all">הכול</string>
+    <string name="player_folders">תיקיות</string>
+    <string name="player_find">חיפוש</string>
+    <string name="player_empty">עדיין אין מה לנגן. מעתיקים מוזיקה לטלפון בכבל USB או מכניסים כרטיס זיכרון.</string>
+    <string name="player_no_folder">בלי תיקייה</string>
+    <string name="player_play">ניגון</string>
+    <string name="player_pause">השהיה</string>
+    <string name="player_next">הבא</string>
+    <string name="player_prev">הקודם</string>
+    <string name="player_shuffle">ערבוב</string>
+    <string name="player_back15">15 שניות אחורה</string>
+    <string name="player_fwd15">15 שניות קדימה</string>
+    <string name="player_speed">מהירות</string>
+    <plurals name="player_songs">
+        <item quantity="one">קובץ אחד</item>
+        <item quantity="two">%d קבצים</item>
+        <item quantity="many">%d קבצים</item>
+        <item quantity="other">%d קבצים</item>
+    </plurals>
 </resources>

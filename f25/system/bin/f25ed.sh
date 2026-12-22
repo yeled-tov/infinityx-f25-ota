@@ -195,6 +195,21 @@ firewall() {
     done
 }
 
+# our own player, for phones where none can be installed (the system has none)
+player() {
+    w=disable; { blocked no_play || blocked no_install; } && [ "$(edition)" != 4 ] && w=enable
+    [ $w = enable ] && pm grant --user 0 $PKG android.permission.READ_EXTERNAL_STORAGE > /dev/null 2>&1
+    pm $w --user 0 $PKG/.PlayerActivity > /dev/null 2>&1
+}
+
+# settings pages of the system's builder that reach deeper than the blocks
+pages() {
+    w=enable; [ "$(edition)" -ge 2 ] && w=disable
+    for c in me.phh.treble.app/.TopLevelSettingsActivity com.android.frameworks.core.batterystatsviewer/.BatteryConsumerPickerActivity; do
+        pm path "${c%%/*}" > /dev/null 2>&1 && pm $w --user 0 "$c" > /dev/null 2>&1
+    done
+}
+
 radios() {
     { blocked no_wifi || blocked no_net; } && { cmd wifi set-wifi-enabled disabled || svc wifi disable; } > /dev/null 2>&1
     { blocked no_data || blocked no_net; } && svc data disable > /dev/null 2>&1
@@ -226,6 +241,8 @@ enforce() {
     firewall
     restrict no_uninstall_apps 0; restrict no_install_apps 0
     apps
+    player
+    pages
     restrictions
     radios
     say "edition $(edition) is in force, $(grep -c . "$OWN/hidden") apps hidden"

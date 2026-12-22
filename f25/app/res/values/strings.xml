@@ -480,4 +480,24 @@
     <string name="ed_failed">It did not work. Try again.</string>
     <string name="ed_dev_on">The developer options are open</string>
     <string name="ed_dev_off">The developer options are blocked</string>
+
+    <!-- the player of phones without a store (PlayerActivity) -->
+    <string name="player">Player</string>
+    <string name="player_all">All</string>
+    <string name="player_folders">Folders</string>
+    <string name="player_find">Search</string>
+    <string name="player_empty">Nothing to play yet. Copy music to the phone with a USB cable or put in a memory card.</string>
+    <string name="player_no_folder">Not in a folder</string>
+    <string name="player_play">Play</string>
+    <string name="player_pause">Pause</string>
+    <string name="player_next">Next</string>
+    <string name="player_prev">Previous</string>
+    <string name="player_shuffle">Shuffle</string>
+    <string name="player_back15">Back 15 seconds</string>
+    <string name="player_fwd15">Forward 15 seconds</string>
+    <string name="player_speed">Speed</string>
+    <plurals name="player_songs">
+        <item quantity="one">%d file</item>
+        <item quantity="other">%d files</item>
+    </plurals>
 </resources>

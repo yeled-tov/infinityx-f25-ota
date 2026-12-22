@@ -192,6 +192,55 @@ def blocks(kind):
     check('the phone does not ask the first questions', sh('settings get global device_provisioned').strip() == '1')
 
 
+def wave_file(path, seconds, hz):
+    import math
+    import struct
+    import wave
+    w = wave.open(path, 'wb')
+    w.setnchannels(1); w.setsampwidth(2); w.setframerate(8000)
+    one = b''.join(struct.pack('<h', int(9000 * math.sin(2 * math.pi * hz * i / 8000))) for i in range(8000))
+    w.writeframes(one * seconds); w.close()
+
+
+def player():
+    """the player of the kosher phone, with two songs and a long lecture"""
+    sh('mkdir -p /sdcard/Music/Songs /sdcard/Music/Lectures')
+    for name, seconds, hz in (('Songs/First song.wav', 40, 440), ('Songs/Second song.wav', 40, 520), ('Lectures/Long lecture.wav', 900, 330)):
+        wave_file('t.wav', seconds, hz)
+        run('push', 't.wav', '/sdcard/Music/' + name)
+    sh('content call --uri content://media --method scan_volume --arg external_primary', 60)
+    state = lambda: (re.search(r'F25 player.*?state=PlaybackState \{state=(\w+)', sh('dumpsys media_session'), re.S) or [0, ''])[1]
+    sh('input keyevent HOME')
+    sh('am start -n org.f25.settings/.PlayerActivity')
+    time.sleep(4)
+    check('the player shows the files', find('First song') and find('Long lecture'), [t for t, c, b in nodes() if t])
+    check('a tap plays', tap('First song', 0) and until(lambda: 'PLAYING' in state() or state() == '3', 10), state())
+    time.sleep(2)
+    shot('p1-player')
+    sh('input keyevent HOME'); time.sleep(2)
+    check('it goes on in the background', 'PLAYING' in state() or state() == '3', state())
+    sh('input keyevent 87'); time.sleep(2)               # "next" of a headset
+    sh('cmd statusbar expand-notifications'); time.sleep(2)
+    shot('p2-notification')
+    sh('cmd statusbar collapse'); time.sleep(1)
+    sh('am start -n org.f25.settings/.PlayerActivity'); time.sleep(3)
+    names = [t for t, c, b in nodes() if t]
+    check('the headset key went to the next song', names.count('Long lecture') + names.count('Second song') > 2, names)
+    tap('Long lecture', 0); time.sleep(3)
+    for _ in range(4):
+        tap('+15', 0)
+    sh('input keyevent 85'); time.sleep(2)               # play/pause
+    check('the headset key pauses', 'PAUSED' in state() or state() == '2', state())
+    tap('First song', 0); time.sleep(3)
+    tap('Long lecture', 0); time.sleep(3)
+    at = [t for t, c, b in nodes() if re.fullmatch(r'\d+:\d\d', t)]
+    check('a lecture goes on from where it stopped', any(t.startswith('1:') for t in at), at)
+    tap('תיקיות', 0); time.sleep(1)
+    check('folders', find('Songs') and find('Lectures'), [t for t, c, b in nodes() if t])
+    shot('p3-folders')
+    sh('input keyevent 85'); sh('input keyevent HOME')
+
+
 def main():
     check('first start', booted(300), sh('logcat -d -s f25ed | tail'))
     ok = until(lambda: 'EditionActivity' in front(), 60)
@@ -206,6 +255,10 @@ def main():
     shot('8-after')
     check('the choice is gone', 'Edition' not in front(), front())
     blocks(KIND)
+    if KIND == 'media':
+        player()
+    elif KIND in ('open', 'kosher'):
+        check('no player here', 'PlayerActivity' not in sh('cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER'))
 
     # the codes, typed in the dialer
     dial('13579')
