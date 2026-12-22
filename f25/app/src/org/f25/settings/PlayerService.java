@@ -22,7 +22,9 @@ import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
 import android.net.Uri;
 import android.os.Binder;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 import android.os.PowerManager;
 import android.provider.MediaStore;
 
@@ -50,6 +52,16 @@ public class PlayerService extends Service {
     private static final long LONG = 10 * 60 * 1000;        // from this length on the place is remembered
     private static final String PLAY = "org.f25.settings.PLAYER_TOGGLE", NEXT = "org.f25.settings.PLAYER_NEXT", PREV = "org.f25.settings.PLAYER_PREV";
 
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    /** also while it plays: a battery that runs out in the middle of a lecture does not lose the place */
+    private final Runnable keep = new Runnable() {
+        @Override
+        public void run() {
+            if (!playing()) return;
+            remember();
+            handler.postDelayed(this, 15000);
+        }
+    };
     private MediaPlayer player;
     private MediaSession session;
     private AudioManager audio;
@@ -126,6 +138,7 @@ public class PlayerService extends Service {
     void seek(int ms) {
         if (player == null || !ready) return;
         player.seekTo(Math.max(0, Math.min(ms, player.getDuration())));
+        remember();
         show();
     }
 
@@ -236,6 +249,8 @@ public class PlayerService extends Service {
         player.start();
         if (speed != 1) player.setPlaybackParams(player.getPlaybackParams().setSpeed(speed));
         wanted = true;
+        handler.removeCallbacks(keep);
+        handler.postDelayed(keep, 15000);
         session.setActive(true);
         show();
     }
@@ -255,6 +270,7 @@ public class PlayerService extends Service {
 
     private void release() {
         ready = false;
+        handler.removeCallbacks(keep);
         if (player != null) player.release();
         player = null;
     }

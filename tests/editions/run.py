@@ -50,8 +50,11 @@ def shot(name):
 
 
 def nodes():
-    sh('uiautomator dump /data/local/tmp/ui.xml')
-    x = sh('cat /data/local/tmp/ui.xml')
+    # it gives up on a page that moves all the time (a player that plays): never take the page from before for this one
+    for _ in range(2):
+        x = sh('rm -f /data/local/tmp/ui.xml; uiautomator dump /data/local/tmp/ui.xml > /dev/null 2>&1; cat /data/local/tmp/ui.xml 2> /dev/null')
+        if '<node' in x:
+            break
     out = []
     for m in re.finditer(r'<node [^>]*>', x):
         n = m.group(0)
@@ -265,24 +268,46 @@ def player():
     sh('cmd statusbar expand-notifications'); time.sleep(2)
     shot('p2-notification')
     sh('cmd statusbar collapse'); time.sleep(1)
+    playing = lambda: 'PLAYING' in state() or state() == '3'
+    texts = lambda: [t for t, c, b in nodes() if t]
+    is_now = lambda name: until(lambda: texts().count(name) > 1, 15)     # in the list, and as what plays
+
+    def place():
+        """where it is, in seconds: the time that stands before the length and the "back 15" """
+        t = texts()
+        i = t.index('\u221215') if '\u221215' in t else 0
+        m = re.fullmatch(r'(\d+):(\d\d)', t[i - 2]) if i > 1 else None
+        return int(m.group(1)) * 60 + int(m.group(2)) if m else -1
+
+    def pause():                                          # by the key of a headset; the page can be read only while it stands
+        sh('input keyevent 85')
+        return until(lambda: not playing(), 8, 0.5)
+
+    check('the headset key pauses', pause(), state())
     sh('am start -n org.f25.settings/.PlayerActivity')
-    began = time.time()
-    now = until(lambda: [t for t, c, b in nodes() if t == 'Long lecture'][1:], 15)      # in the list, and as what plays
-    check('the headset key went to the next song', now, [t for t, c, b in nodes() if t])
-    print('   the page shows it after %.1f s' % (time.time() - began))
-    tap('Long lecture', 0); time.sleep(3)
+    check('the headset key went to the next song', is_now('Long lecture'), texts())
     for _ in range(4):
         tap('+15', 0)
-    sh('input keyevent 85'); time.sleep(2)               # play/pause
-    check('the headset key pauses', 'PAUSED' in state() or state() == '2', state())
-    tap('First song', 0); time.sleep(3)
-    tap('Long lecture', 0); time.sleep(3)
-    at = [t for t, c, b in nodes() if re.fullmatch(r'\d+:\d\d', t)]
-    check('a lecture goes on from where it stopped', any(t.startswith('1:') for t in at), at)
-    tap('תיקיות', 0); time.sleep(1)
-    check('folders', find('Songs') and find('Lectures'), [t for t, c, b in nodes() if t])
+    first = place()
+    check('four times 15 seconds', 60 <= first < 90, first)
+    tap('First song', 0)
+    check('another song plays', until(playing, 8), state())
+    pause()
+    check('and is shown', is_now('First song'), texts())
+    tap('Long lecture', 0); until(playing, 8); time.sleep(1); pause()
+    second = place()
+    check('a lecture goes on from where it stopped', first <= second < first + 20, (first, second))
+    tap('תיקיות', 0)
+    check('folders', until(lambda: {'Songs', 'Lectures'} <= set(texts()), 10), texts())
     shot('p3-folders')
-    sh('input keyevent 85'); sh('input keyevent HOME')
+    tap('All', 0)
+    tap('Long lecture', 0); until(playing, 8); time.sleep(25)
+    sh('am force-stop org.f25.settings'); time.sleep(1)   # as when the battery runs out: nobody says goodbye
+    sh('am start -n org.f25.settings/.PlayerActivity'); time.sleep(3)
+    tap('Long lecture', 0); until(playing, 8); time.sleep(1); pause()
+    third = place()
+    check('also when it was cut off in the middle', second + 10 <= third < second + 50, (second, third))
+    sh('input keyevent HOME')
 
 
 def rescue():

@@ -51,6 +51,7 @@ public class PlayerActivity extends Activity {
     private SeekBar bar;
     private LinearLayout panel;
     private long drawn = -1;
+    private Boolean drawnPlaying;
 
     private final BaseAdapter adapter = new BaseAdapter() {
         @Override
@@ -347,25 +348,34 @@ public class PlayerActivity extends Activity {
         PlayerService.Track t = service == null ? null : service.now();
         panel.setVisibility(t == null ? View.GONE : View.VISIBLE);
         if (t == null) return;
-        title.setText(t.title);
-        artist.setText(t.artist);
+        put(title, t.title);
+        put(artist, t.artist);
         artist.setVisibility(t.artist.isEmpty() ? View.GONE : View.VISIBLE);
         int all = service.length();
         bar.setMax(all > 0 ? all : (int) t.length);
-        length.setText(clock(all > 0 ? all : t.length));
+        put(length, clock(all > 0 ? all : t.length));
         if (!dragging) {
             bar.setProgress(service.position());
-            time.setText(clock(service.position()));
+            put(time, clock(service.position()));
         }
-        play.setImageResource(service.playing() ? R.drawable.ic_pause : R.drawable.ic_play);
-        play.setContentDescription(getString(service.playing() ? R.string.player_pause : R.string.player_play));
+        boolean on = service.playing();
+        if (drawnPlaying == null || drawnPlaying != on) {
+            drawnPlaying = on;
+            play.setImageResource(on ? R.drawable.ic_pause : R.drawable.ic_play);
+            play.setContentDescription(getString(on ? R.string.player_pause : R.string.player_play));
+        }
         shuffle.setImageTintList(ColorStateList.valueOf(service.shuffled() ? accent : secondary));
         float s = service.speed();
-        speed.setText((s == Math.round(s) ? String.valueOf(Math.round(s)) : String.valueOf(s)) + "x");
+        put(speed, (s == Math.round(s) ? String.valueOf(Math.round(s)) : String.valueOf(s)) + "x");
         if (drawn != t.id) {
             drawn = t.id;
             adapter.notifyDataSetChanged();
         }
+    }
+
+    /** only what changed: twice a second the page would otherwise be laid out again, also while nothing plays */
+    private static void put(TextView v, String s) {
+        if (!s.contentEquals(v.getText())) v.setText(s);
     }
 
     private final Runnable tick = new Runnable() {
