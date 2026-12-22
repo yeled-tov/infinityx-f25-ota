@@ -316,7 +316,7 @@ def frame(t):
         m = Image.new('L', (SW, SH), 0)
         ImageDraw.Draw(m).rounded_rectangle((x0, y0, x1, y1), 50, fill=255)
         m = (np.asarray(m).astype(np.float32) / 255)[..., None]
-        scr = mix(scr, (scr * (0.42 + 0.58 * m)).astype(np.uint8), ease((u - 1.3) / 0.3))
+        scr = mix(scr, (scr * (0.42 + 0.58 * m)).astype(np.uint8), ease((u - 1.3) / 0.3) * (1 - ease((u - s['dur'] + 0.4) / 0.35)))
     rgb_, a = body()
     phone = rgb_.copy()
     m = screen_mask()
