@@ -119,7 +119,12 @@ def net(package='com.android.chrome'):
         time.sleep(1)
     uid = re.search(r'(?:appId|userId)=(\d+)', sh('dumpsys package ' + package))
     ask = 'printf "GET /hello HTTP/1.0\\r\\n\\r\\n" | timeout 6 nc 10.0.2.2 8099'
-    return 'hello from outside' in sh("su %s sh -c '%s'" % (uid.group(1) if uid else 'nobody', ask)) if uid else None
+    if not uid:
+        return None
+    got = sh("su %s sh -c '%s' 2>&1" % (uid.group(1), ask))
+    if 'hello from outside' not in got:
+        print('   network of %s: %s | of root: %s' % (uid.group(1), got.strip()[-150:], sh(ask + ' 2>&1').strip()[-150:]))
+    return 'hello from outside' in got
 
 
 def dial(code):
@@ -128,6 +133,13 @@ def dial(code):
     time.sleep(4)
     sh("input text '*#*#%s#*#*'" % code)
     time.sleep(4)
+
+
+def trace():
+    """where a dialled code got lost"""
+    print(sh('logcat -d -v brief | grep -iE "secret|f25ed|EditionRec|BroadcastQueue.*f25|SpecialChar|org.f25" | grep -v "am_\|chatty" | tail -25'))
+    print(sh('ls -la /data/user_de/0/org.f25.settings/files; cat /data/user_de/0/org.f25.settings/files/edition; tail -30 /data/local/tmp/ed_request.log; ps -A | grep -c f25test'))
+    print(sh('dumpsys package org.f25.settings | grep -A3 android_secret_code; dumpsys package org.f25.settings | grep -m2 "stopped="'))
 
 
 def choose(kind, codes):
@@ -310,7 +322,15 @@ def main():
     dial('13579')
     check('a wrong code opens nothing', 'Edition' not in front(), front())
     dial(DEV)
-    check('the second code opens the developer options', until(lambda: 'no_debugging_features' not in restrictions(), 15), sh('logcat -d -s f25ed | tail -5'))
+    ok = until(lambda: 'no_debugging_features' not in restrictions(), 15)
+    check('the second code opens the developer options', ok)
+    if not ok:
+        shot('9-dialled')
+        trace()
+        print('sent by hand:', sh('am broadcast --user 0 -a android.telephony.action.SECRET_CODE -d android_secret_code://' + DEV))
+        time.sleep(4)
+        check('   the same code sent by hand', 'no_debugging_features' not in restrictions())
+        trace()
     dial(DEV)
     check('and closes them', until(lambda: 'no_debugging_features' in restrictions(), 15))
     dial(MENU)
