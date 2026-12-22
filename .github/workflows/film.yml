@@ -1,0 +1,43 @@
+name: The pictures for the video
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [f25-video]
+    paths: ["tests/film/film.py", ".github/workflows/film.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  film:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          K=$(mktemp -d)
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout "$K/key.pem" -out "$K/cert.pem" -days 10000 -subj "/CN=F25 film" 2>/dev/null
+          openssl pkcs8 -topk8 -inform PEM -outform DER -in "$K/key.pem" -out "$K/key.pk8" -nocrypt
+          bash scripts/build_f25app.sh F25Settings.apk "$K/key.pk8" "$K/cert.pem"
+          F25_MANIFEST=f25/demo/AndroidManifest.xml F25_TEST_PACKAGE=org.f25.demo bash scripts/build_f25app.sh F25Demo.apk "$K/key.pk8" "$K/cert.pem"
+      - name: Emulator
+        run: bash tests/emulator.sh start
+      - name: Hebrew, and the app in the system
+        run: |
+          export PATH=$ANDROID_HOME/platform-tools:$PATH
+          bash tests/emulator.sh writable
+          adb shell mkdir -p /system/priv-app/F25Settings
+          adb push F25Settings.apk /system/priv-app/F25Settings/
+          adb push f25/system/etc/permissions/privapp-permissions-f25.xml /system/etc/permissions/
+          adb install -r F25Demo.apk
+          adb shell 'setprop persist.sys.locale iw-IL; setprop persist.sys.timezone Asia/Jerusalem; sync'
+          adb reboot; sleep 8; bash tests/emulator.sh up; sleep 10
+      - name: Film
+        run: |
+          export PATH=$ANDROID_HOME/platform-tools:$PATH
+          python3 tests/film/film.py film
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: film, path: film, retention-days: 14 }

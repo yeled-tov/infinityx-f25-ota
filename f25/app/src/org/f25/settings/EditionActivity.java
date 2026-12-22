@@ -189,7 +189,7 @@ public class EditionActivity extends CardsActivity {
     // ---------------------------------------------------------------- the five phones
 
     private void choose() {
-        if (demo(this)) {
+        if (demo(this) && getIntent().getIntExtra("film", 0) == 0) {
             TextView d = text(getString(R.string.ed_demo), 13, true, 0xFFFFFFFF);
             d.setGravity(Gravity.CENTER);
             d.setPadding(dp(12), dp(7), dp(12), dp(7));
@@ -634,7 +634,7 @@ public class EditionActivity extends CardsActivity {
             send();
             return;
         }
-        handler.postDelayed(look, "downloading".equals(step) ? 350 : 1100);
+        handler.postDelayed(look, Math.max(getIntent().getIntExtra("film", 0), "downloading".equals(step) ? 350 : 1100));
     }
 
     private static int number(String s) {
