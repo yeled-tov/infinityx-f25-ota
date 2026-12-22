@@ -19,6 +19,7 @@ final class ScreenText {
         Rect ink;                        // the letters themselves, as found in the picture
         float size;                      // of the letters, in pixels; 0 = not told
         int back = Color.WHITE, fore = Color.BLACK;
+        int boxLeft, boxRight;           // room taken by a radio button, a checkbox or a switch in the same view
         String out;                      // the translation
 
         Block(String text, Rect view, float size) {
@@ -31,13 +32,13 @@ final class ScreenText {
     private ScreenText() {
     }
 
-    static List<Block> of(List<AssistStructure> all, Bitmap shot) {
+    static List<Block> of(List<AssistStructure> all, Bitmap shot, int box) {
         List<Block> out = new ArrayList<>();
         Rect screen = new Rect(0, 0, shot.getWidth(), shot.getHeight());
         for (AssistStructure s : all) {
             for (int i = 0; i < s.getWindowNodeCount(); i++) {
                 AssistStructure.WindowNode w = s.getWindowNodeAt(i);
-                walk(w.getRootViewNode(), w.getLeft(), w.getTop(), screen, out, 0);
+                walk(w.getRootViewNode(), w.getLeft(), w.getTop(), screen, out, box, 0);
             }
         }
         for (Block b : out) look(b, shot);
@@ -45,58 +46,71 @@ final class ScreenText {
     }
 
     /** true if this view or one inside it has a text of its own */
-    private static boolean walk(AssistStructure.ViewNode n, int x, int y, Rect screen, List<Block> out, int depth) {
+    private static boolean walk(AssistStructure.ViewNode n, int x, int y, Rect screen, List<Block> out, int box, int depth) {
         if (n == null || depth > 200 || n.getVisibility() != View.VISIBLE || n.getAlpha() == 0) return false;
         x += n.getLeft();
         y += n.getTop();
         boolean inside = false;
         for (int i = 0; i < n.getChildCount(); i++) {
-            inside |= walk(n.getChildAt(i), x - n.getScrollX(), y - n.getScrollY(), screen, out, depth + 1);
+            inside |= walk(n.getChildAt(i), x - n.getScrollX(), y - n.getScrollY(), screen, out, box, depth + 1);
         }
         CharSequence t = n.getText();
         if (inside || t == null || t.toString().trim().isEmpty()) return inside;
         Rect r = new Rect(x, y, x + n.getWidth(), y + n.getHeight());
         if (r.width() < 4 || r.height() < 4 || !r.intersect(screen)) return false;
         for (Block b : out) if (b.view.equals(r) && b.text.contentEquals(t)) return true;
-        out.add(new Block(t.toString().trim(), r, n.getTextSize()));
+        Block b = new Block(t.toString().trim(), r, n.getTextSize());
+        String kind = String.valueOf(n.getClassName());
+        if (r.width() > 3 * box && (kind.endsWith("RadioButton") || kind.endsWith("CheckBox") || kind.endsWith("Switch"))) {
+            boolean first = !kind.endsWith("Switch");                    // where a line begins, a switch where it ends
+            boolean rtl = hebrew(b.text) > foreign(b.text);
+            if (first == rtl) b.boxRight = kind.endsWith("Switch") ? box * 2 : box;
+            else b.boxLeft = kind.endsWith("Switch") ? box * 2 : box;
+        }
+        out.add(b);
         return true;
     }
 
     /** the background and letter colours, and where in the view the letters are */
-    private static void look(Block b, Bitmap shot) {
+    static void look(Block b, Bitmap shot) {
         Rect r = b.view;
         int w = r.width(), h = r.height();
         int[] px = new int[w * h];
         shot.getPixels(px, 0, w, r.left, r.top, w, h);
-        Map<Integer, Integer> seen = new HashMap<>();
-        int step = Math.max(1, px.length / 20000);
-        for (int i = 0; i < px.length; i += step) {
-            int key = px[i] & 0xF8F8F8;
-            Integer n = seen.get(key);
-            seen.put(key, n == null ? 1 : n + 1);
+        Map<Integer, int[]> seen = new HashMap<>();                       // similar colours: {count, red, green, blue}
+        for (int y = 0; y < h; y++) {
+            for (int x = b.boxLeft; x < w - b.boxRight; x++) {
+                int c = px[y * w + x], key = c & 0xF8F8F8;
+                int[] n = seen.get(key);
+                if (n == null) seen.put(key, n = new int[4]);
+                n[0]++;
+                n[1] += Color.red(c);
+                n[2] += Color.green(c);
+                n[3] += Color.blue(c);
+            }
         }
         int back = 0, most = 0;
-        for (Map.Entry<Integer, Integer> e : seen.entrySet()) {
-            if (e.getValue() > most) {
-                most = e.getValue();
-                back = e.getKey();
+        for (int[] n : seen.values()) {
+            if (n[0] > most) {
+                most = n[0];
+                back = Color.rgb(n[1] / n[0], n[2] / n[0], n[3] / n[0]);
             }
         }
         int fore = back, best = 0;
-        for (Map.Entry<Integer, Integer> e : seen.entrySet()) {           // far from the background, and not just one spot
-            int score = distance(e.getKey(), back) * Math.min(20, e.getValue());
+        for (int[] n : seen.values()) {                                   // far from the background, and not just one spot
+            int c = Color.rgb(n[1] / n[0], n[2] / n[0], n[3] / n[0]), score = distance(c, back) * Math.min(20, n[0]);
             if (score > best) {
                 best = score;
-                fore = e.getKey();
+                fore = c;
             }
         }
-        if (distance(fore, back) < 60) fore = luminance(back) > 128 ? 0 : 0xFFFFFF;
-        b.back = 0xFF000000 | back | (back >> 5 & 0x070707);
-        b.fore = 0xFF000000 | fore | (fore >> 5 & 0x070707);
+        b.back = back;
+        b.fore = distance(fore, back) >= 60 ? fore : luminance(back) > 128 ? Color.BLACK : Color.WHITE;
         int left = w, top = h, right = -1, bottom = -1;
         for (int y = 0; y < h; y++) {
-            for (int x = 0; x < w; x++) {
-                if (distance(px[y * w + x], back) < 90) continue;
+            for (int x = b.boxLeft; x < w - b.boxRight; x++) {            // nearer to the letters than to what is behind them
+                int c = px[y * w + x];
+                if (distance(c, back) < 60 || distance(c, fore) > distance(c, back)) continue;
                 left = Math.min(left, x);
                 right = Math.max(right, x);
                 top = Math.min(top, y);

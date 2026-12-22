@@ -64,7 +64,7 @@ public class ScreenSearchActivity extends Activity {
     static final int AUTO = 0, SEARCH = 1, TRANSLATE = 2;                  // the setting hold_action
 
     private final Handler main = new Handler(Looper.getMainLooper());
-    private Bitmap shot;
+    Bitmap shot;
     private Screen screen;
     private TextView message;
     private LinearLayout buttons;
@@ -134,7 +134,7 @@ public class ScreenSearchActivity extends Activity {
 
     // ---------------------------------------------------------------- reading the screen
 
-    private void read() {
+    void read() {
         HandlerThread t = new HandlerThread("screen");
         t.start();
         final Handler work = new Handler(t.getLooper());
@@ -148,7 +148,7 @@ public class ScreenSearchActivity extends Activity {
                 ran = true;
                 List<ScreenText.Block> found = new ArrayList<>();
                 try {
-                    found = ScreenText.of(all, shot);
+                    found = ScreenText.of(all, shot, dp(31));
                 } catch (RuntimeException e) {
                     Log.w(TAG, "reading the screen", e);
                 }
@@ -214,7 +214,7 @@ public class ScreenSearchActivity extends Activity {
 
     // ---------------------------------------------------------------- translating
 
-    private void start(List<ScreenText.Block> found) {
+    void start(List<ScreenText.Block> found) {
         blocks = found;
         translator.cancel();
         asked = done = failed = 0;
@@ -300,7 +300,7 @@ public class ScreenSearchActivity extends Activity {
     }
 
     private void details(final ScreenText.Block b) {
-        new AlertDialog.Builder(this).setMessage(b.text + "\n\n" + b.out)
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setMessage(b.text + "\n\n" + b.out)
                 .setPositiveButton(R.string.tr_copy, new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface d, int w) {
@@ -376,6 +376,8 @@ public class ScreenSearchActivity extends Activity {
     }
 
     private void closeButton() {
+        int n = buttons.getChildCount();
+        if (n > 0 && "close".equals(buttons.getChildAt(n - 1).getTag())) return;
         button(R.string.tr_close, new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -453,20 +455,20 @@ public class ScreenSearchActivity extends Activity {
             boolean oneLine = ink.height() < size * 1.9f;
             p.setTextSize(size);
             float need = p.measureText(b.out);
-            int width = oneLine ? Math.max(ink.width(), Math.min((int) need + 2, b.view.width())) : ink.width();
+            int width = oneLine ? Math.max(ink.width(), Math.min((int) need + 2, b.view.width() - b.boxLeft - b.boxRight)) : ink.width();
             float least = dp(8);
-            StaticLayout l = lay(b.out, p, width);
+            // keep it where the original was: at its middle when that is centred in its view, else at its beginning
+            int before = ink.left - b.view.left - b.boxLeft, after = b.view.right - b.boxRight - ink.right;
+            boolean centred = before > dp(8) && Math.abs(before - after) < dp(6);
+            StaticLayout l = lay(b.out, p, width, centred);
             int room = Math.max(ink.height() + dp(4), oneLine ? (int) (size * 1.4f) : 0);
             while (l.getHeight() > room && p.getTextSize() > least) {
                 p.setTextSize(p.getTextSize() - 1);
-                l = lay(b.out, p, width);
+                l = lay(b.out, p, width, centred);
             }
-            // keep it where the original was: at its middle when that is centred in its view, else at its beginning
             int spare = width - ink.width();
-            boolean centred = Math.abs((ink.left - b.view.left) - (b.view.right - ink.right)) < dp(6);
-            boolean fromRight = b.view.right - ink.right < ink.left - b.view.left;
-            int left = ink.left - (centred ? spare / 2 : fromRight ? spare : 0);
-            left = Math.max(b.view.left, Math.min(left, b.view.right - width));
+            int left = ink.left - (centred ? spare / 2 : after < before ? spare : 0);
+            left = Math.max(b.view.left + b.boxLeft, Math.min(left, b.view.right - b.boxRight - width));
             int top = ink.top + (ink.height() - l.getHeight()) / 2;
             RectF box = new RectF(Math.min(left, ink.left), Math.min(top, ink.top), Math.max(left + width, ink.right),
                     Math.max(top + l.getHeight(), ink.bottom));
@@ -479,10 +481,10 @@ public class ScreenSearchActivity extends Activity {
             c.restore();
         }
 
-        private StaticLayout lay(String s, TextPaint p, int width) {
+        private StaticLayout lay(String s, TextPaint p, int width, boolean centred) {
             return StaticLayout.Builder.obtain(s, 0, s.length(), p, Math.max(width, 1))
                     .setTextDirection(TextDirectionHeuristics.FIRSTSTRONG_LTR).setIncludePad(false)
-                    .setAlignment(Layout.Alignment.ALIGN_NORMAL).build();
+                    .setAlignment(centred ? Layout.Alignment.ALIGN_CENTER : Layout.Alignment.ALIGN_NORMAL).build();
         }
 
         @Override
