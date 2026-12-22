@@ -206,16 +206,28 @@ def owner():
     return 'com.filterphone.app/' in sh('dpm list-owners')
 
 
+def join_network():
+    """one step on the way: the button of the page, or the network in its list"""
+    b = find('בחירת רשת וויי־פיי') or find('AndroidWifi', False)
+    if b:
+        sh('input tap %d %d' % ((b[0] + b[2]) // 2, (b[1] + b[3]) // 2))
+    return False
+
+
 def get_filter():
     """from "yes" to the filter being installed: first without internet, then with a file that somebody else signed"""
     if REAL:
+        # this emulator is cut off from the internet, so it leaves the network by itself: a person chooses it from the list
+        check('a network chosen from the list is used', until(lambda: join_network() or 'step=offline' not in sh('cat /data/user_de/0/org.f25.settings/files/filter'), 120, 2),
+              str([t for t, c, b in nodes() if t]) + sh('cmd wifi status | head -5; cmd wifi list-scan-results | head -4'))
+        shot('f2-joined')
         return
     check('without internet it says so', until(lambda: find('אין אינטרנט', False), 20), [t for t, c, b in nodes() if t])
     shot('f1-offline')
     check('the list of networks', tap('בחירת רשת וויי־פיי'))
     check('the network of the emulator is in it', until(lambda: find('AndroidWifi', False), 60), sh('cmd wifi list-scan-results | head; cmd wifi status'))
     shot('f2-networks')
-    tap('AndroidWifi', 0, False)
+    until(lambda: join_network() or find('הקובץ הוא לא', False), 60)
     check('it downloads, and refuses what another one signed', until(lambda: find('הקובץ הוא לא פילטרפון המקורי', False), 90),
           [t for t, c, b in nodes() if t] + [sh('cat /data/user_de/0/org.f25.settings/files/filter; logcat -d -s f25ed | tail -5; curl -fsSL http://10.0.2.2:8098/FilterPhone.json 2>&1 | head -c 300')])
     shot('f3-not-genuine')
@@ -244,7 +256,7 @@ def after_reset():
     before, other = wait_restart()
     run('reboot', timeout=20); time.sleep(5)
     check('a restart after the reset', until(other, 90, 2) and booted())
-    check('the filter is gone', not owner() and 'Success' in sh('pm uninstall com.filterphone.app 2>&1'), sh('dpm list-owners; pm path com.filterphone.app'))
+    check('the filter is gone', not owner() and 'Success' in sh('pm block-uninstall --user 0 com.filterphone.app false 2>&1; pm uninstall com.filterphone.app 2>&1'), sh('dpm list-owners; pm uninstall com.filterphone.app 2>&1'))
     check('the filter is asked for', until(lambda: find('הטלפון הזה נמכר עם סינון', False), 60),
           front() + str([t for t, c, b in nodes() if t]))
     shot('f4-after-reset')
@@ -255,12 +267,7 @@ def after_reset():
 
     def goes_on():
         """without internet the phone may have left its network: then one is chosen from the list, as a person does"""
-        if other():
-            return True
-        b = find('בחירת רשת וויי־פיי') or find('AndroidWifi', False)
-        if b:
-            sh('input tap %d %d' % ((b[0] + b[2]) // 2, (b[1] + b[3]) // 2))
-        return False
+        return other() or join_network()
     check('it installs it and restarts', until(goes_on, 180, 3) and booted(), str([t for t, c, b in nodes() if t]) + sh('logcat -d -s f25ed | tail -4; cmd wifi status | head -5'))
     time.sleep(6)
     check('the filter manages the phone again', owner(), sh('dpm list-owners'))
@@ -427,7 +434,9 @@ def main():
         serve()
         run('push', 'filter/f25-filter.good', '/data/local/tmp/f25-filter.good')
         if not REAL:
-            sh('svc data disable; cmd wifi set-wifi-enabled disabled')
+            # a new phone knows no network; this one would join its own as soon as Wi-Fi is on
+            sh('cmd wifi list-networks | while read -r id rest; do case "$id" in [0-9]*) cmd wifi forget-network $id < /dev/null ;; esac; done;'
+               'svc data disable; cmd wifi set-wifi-enabled disabled')
     time.sleep(3)
     shot('1-first')
     sh('input keyevent HOME'); time.sleep(2); sh('input keyevent BACK'); time.sleep(2)
