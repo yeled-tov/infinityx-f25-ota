@@ -151,9 +151,9 @@ final class GoogleWeather {
                 SmartspaceAction a = t.getHeaderAction();
                 if (t.getFeatureType() != FEATURE_WEATHER || a == null || !degrees(a.getTitle())) continue;
                 CharSequence today = a.getContentDescription();
-                try {                                         // "today, 22°C / 9°C · mostly clear"
+                try {                                         // "today, 22°C / 9°C · mostly clear", or once more only the temperature
                     CharSequence s = t.getTemplateData().getSubtitleItem().getText().getText();
-                    if (degrees(s)) today = tidy(s);
+                    if (degrees(s) && !tidy(s).equals(tidy(a.getTitle()))) today = tidy(s);
                 } catch (Throwable ignored) {
                 }
                 store(c, a.getTitle(), today, a.getIcon() == null ? null : a.getIcon().loadDrawable(c));
