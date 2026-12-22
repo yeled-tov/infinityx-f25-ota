@@ -385,6 +385,7 @@ public class EditionActivity extends CardsActivity {
         e.setFilters(new InputFilter[]{new InputFilter.LengthFilter(12)});
         e.setTextDirection(View.TEXT_DIRECTION_LTR);
         e.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        e.setGravity(Gravity.CENTER);
         e.setText(was);
         e.addTextChangedListener(new TextWatcher() {
             @Override
@@ -727,7 +728,7 @@ public class EditionActivity extends CardsActivity {
     private static final String KOSHER_APPS = " com.android.dialer com.google.android.dialer com.android.contacts com.google.android.contacts"
             + " com.android.deskclock com.google.android.deskclock com.android.calculator2 com.google.android.calculator com.android.settings"
             + " com.android.stk ";
-    private static final String MEDIA_APPS = " org.lineageos.aperture com.google.android.apps.googlecamera.fishfood org.lineageos.glimpse"
+    private static final String MEDIA_APPS = " org.lineageos.aperture com.google.android.apps.googlecamera.fishfood com.android.camera2 org.lineageos.glimpse"
             + " com.google.android.apps.photos com.android.gallery3d org.lineageos.recorder com.android.documentsui com.google.android.documentsui"
             + " com.android.messaging com.google.android.apps.messaging ";
 
@@ -767,7 +768,8 @@ public class EditionActivity extends CardsActivity {
         }
         List<View> cells = new ArrayList<>();
         if (filtered()) cells.add(cell(badge(R.drawable.ic_ed_filter, colour(FILTERED), 42), "FilterPhone"));
-        if (edition == MEDIA) cells.add(cell(badge(R.drawable.ic_note, colour(MEDIA), 42), getString(R.string.player)));
+        boolean player = edition == MEDIA || edition == CUSTOM && (picked.get("no_play") || picked.get("no_install"));      // as player() in f25ed.sh
+        if (player) cells.add(cell(badge(R.drawable.ic_note, colour(MEDIA), 42), getString(R.string.player)));
         for (Map.Entry<String, ResolveInfo> e : apps.entrySet()) {
             if (cells.size() >= 16) break;
             ImageView v = new ImageView(this);

@@ -75,7 +75,8 @@ def down(n=6):
 
 
 KINDS = [('open', 'טלפון רגיל'), ('filter', 'מסונן עם פילטרפון'), ('custom', 'מותאם אישית'), ('media', 'כשר עם נגן ומצלמה'), ('kosher', 'כשר לגמרי')]
-before = sh('dumpsys user | grep -A40 "Restrictions:"; pm list packages -d; settings list global | grep -E "development|adb"; cmd wifi status | head -1')
+STATE = 'dumpsys user | sed -n "/Restrictions:/,/Can have/p"; pm list packages -d | sort; settings list global | grep -E "^(development|adb|wifi_on|mobile_data)"'
+before = sh(STATE)
 sh('am start -W -n %s/org.f25.settings.EditionActivity' % APP)
 check('it opens', until(lambda: shows('איזה טלפון זה יהיה?'), 20), sh('logcat -d -s AndroidRuntime:E | tail -30'))
 shot('0-choice')
@@ -116,10 +117,10 @@ for kind, title in KINDS:
     down()
     shot(kind + '-result-end')
     check(kind + ': again', tap('להתחיל מחדש'))
-after = sh('dumpsys user | grep -A40 "Restrictions:"; pm list packages -d; settings list global | grep -E "development|adb"; cmd wifi status | head -1')
-check('nothing on the phone changed', before == after, (before, after))
+after = sh(STATE)
+check('nothing on the phone changed', before == after, [x for x in (before + after).split('\n') if (x in before) != (x in after)])
 perms = sh('dumpsys package %s | grep -A30 "requested permissions:"' % APP)
-asked = re.findall(r'^\s+([\w.]+\.permission\.\w+)', perms, re.M)
+asked = set(re.findall(r'^\s+([\w.]+\.permission\.\w+)', perms, re.M)) - {'android.permission.POST_NOTIFICATIONS'}    # Android adds this one itself
 check('it has no permission', not asked, asked)
 crash = sh('logcat -d -s AndroidRuntime:E | grep -A12 "%s" | head -40' % APP)
 check('no crash', not crash.strip(), crash)
