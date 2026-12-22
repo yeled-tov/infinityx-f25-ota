@@ -21,7 +21,7 @@ final class Para {
         float cover;                         // how much of the place the letters fill
         boolean busy;                        // what is behind the letters is a picture, not a colour
         float size, base;                    // text size, and where the letters stand (v); set by Reader
-        boolean bold;
+        boolean bold, weighed;               // weighed: it was seen whether they are bold
 
         Line(String text, Rect r) {
             this(text, r.left, r.top, r.width(), r.height(), 1, 0);
@@ -58,7 +58,7 @@ final class Para {
     long since;                              // when the translation came
     int fore, align;
     float size, pitch;                       // of the letters; from line to line, 0 = one line
-    boolean bold;
+    boolean bold, weighed;
 
     Para(String text) {
         this.text = text;

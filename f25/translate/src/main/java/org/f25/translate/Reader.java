@@ -145,7 +145,21 @@ final class Reader {
         for (Para.Line l : lines) measure(l, picture);
         join(lines, out);
         Collections.sort(out, (a, b) -> a.box.top - b.box.top);
+        for (Para p : out) if (!p.weighed) like(p, out);
         return out;
+    }
+
+    /** a line on a picture has the weight of the one next to it, if they look the same otherwise */
+    private static void like(Para p, List<Para> all) {
+        float best = p.size * 1.6f;
+        for (Para q : all) {
+            if (!q.weighed || Math.abs(q.size - p.size) > p.size * 0.18f || Cleaner.distance(q.fore, p.fore) > 90) continue;
+            if (q.box.right < p.box.left || q.box.left > p.box.right) continue;
+            float gap = Math.max(q.box.top - p.box.bottom, p.box.top - q.box.bottom);
+            if (gap >= best) continue;
+            best = gap;
+            p.bold = q.bold;
+        }
     }
 
     static volatile boolean wantHebrew;                             // the user asked to translate Hebrew into another language
@@ -181,7 +195,7 @@ final class Reader {
         Para.Line a = p.lines.get(p.lines.size() - 1);
         if (!l.straight() || !a.straight() || Cleaner.distance(a.fore, l.fore) > 90) return false;
         float size = Math.max(a.size, l.size);
-        if (Math.abs(a.size - l.size) > size * 0.18f || a.bold != l.bold && size > 0 && a.text.length() > 6 && l.text.length() > 6) return false;
+        if (Math.abs(a.size - l.size) > size * 0.18f || a.bold != l.bold && a.weighed && l.weighed && a.text.length() > 6 && l.text.length() > 6) return false;
         float step = l.y + l.base - a.y - a.base;
         if (step < size * 0.8f || step > size * 1.9f) return false;
         if (p.lines.size() > 1 && Math.abs(step - (a.y + a.base - p.lines.get(0).y - p.lines.get(0).base) / (p.lines.size() - 1)) > size * 0.3f) return false;
@@ -214,14 +228,18 @@ final class Reader {
 
     /** the look of the paragraph out of its lines */
     private static void whole(Para p) {
-        int n = p.lines.size(), bold = 0;
+        int n = p.lines.size(), bold = 0, weighed = 0, guess = 0;
         float[] size = new float[n];
         for (int i = 0; i < n; i++) {
             size[i] = p.lines.get(i).size;
-            if (p.lines.get(i).bold) bold++;
+            Para.Line l = p.lines.get(i);
+            if (l.weighed) weighed++;
+            if (l.bold) guess++;
+            if (l.weighed && l.bold) bold++;
         }
         p.size = Cleaner.median(size);
-        p.bold = bold * 2 > n;
+        p.weighed = weighed > 0;
+        p.bold = weighed > 0 ? bold * 2 > weighed : guess * 2 > n;
         Para.Line longest = p.lines.get(0);
         for (Para.Line l : p.lines) if (l.w > longest.w) longest = l;
         p.fore = longest.fore;
@@ -260,8 +278,9 @@ final class Reader {
             else if (by > l.size * 1.2f) l.size *= 1.1f;
         }
         l.base = l.top - r.top * l.size / 100;
-        if (l.busy || l.text.length() < 2 || l.cover == 0 || l.size < 6) return;
+        if (l.text.length() < 2 || l.cover == 0 || l.size < 6) return;
         l.bold = Math.abs(cover(s, l, BOLD) - l.cover) < Math.abs(cover(s, l, PLAIN) - l.cover);
+        l.weighed = !l.busy;                                         // on a picture this is only a guess
     }
 
     /** how much of the line's place these letters would fill */

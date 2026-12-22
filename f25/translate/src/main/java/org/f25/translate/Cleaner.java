@@ -82,7 +82,8 @@ final class Cleaner {
     }
 
     private void scan(Para.Line l, boolean erase) {
-        int mu = Math.max(2, Math.round(l.h * 0.2f)), mv = Math.max(2, Math.round(l.h * 0.22f));
+        // on a picture nothing looks for a lost last letter (ends), so more is taken out there
+        int mu = Math.max(2, Math.round(l.h * (erase && l.busy ? 0.38f : 0.2f))), mv = Math.max(2, Math.round(l.h * 0.22f));
         int cols = Math.round(l.w) + 2 * mu, rows = Math.round(l.h) + 2 * mv;
         int[] c = new int[cols * rows];
         for (int j = 0; j < rows; j++) for (int i = 0; i < cols; i++) c[j * cols + i] = at(l, i - mu, j - mv);
