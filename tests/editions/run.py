@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Tries one edition from start to end on an emulator: the first start, the choice on the screen, the restart, what is
-really blocked, the codes in the dialer, and the way back to an open phone. usage: run.py open|custom|media|kosher OUT_DIR"""
+really blocked, the codes in the dialer, and the way back to an open phone. usage: run.py open|custom|media|kosher|rescue OUT_DIR
+"rescue" hides something Android cannot start without, and the phone has to help itself."""
 import os
 import re
 import subprocess
@@ -253,7 +254,25 @@ def player():
     sh('input keyevent 85'); sh('input keyevent HOME')
 
 
+def rescue():
+    p = 'com.google.android.packageinstaller'
+    sh('pm hide --user 0 %s; echo "%s strict" >> /data/system/f25/hidden' % (p, p))
+    before, other = wait_restart()
+    run('reboot', timeout=20); time.sleep(5)
+    check('it restarts', until(other, 90, 2))
+    check('it comes up although the installer was hidden', booted(300))
+    print(sh('logcat -d -s f25ed | tail -5; ls /data/system/f25; getprop sys.system_server.start_count'))
+    check('nothing is hidden now, and the blocks are in force', not hidden() and {'no_config_wifi', 'no_safe_boot'} <= restrictions(), (hidden(), restrictions()))
+    before, other = wait_restart()
+    run('reboot', timeout=20); time.sleep(5)
+    check('it comes up again', until(other, 90, 2) and booted())
+
+
 def main():
+    global KIND
+    helped = KIND == 'rescue'
+    if helped:
+        KIND = 'custom'
     check('first start', booted(300), sh('logcat -d -s f25ed | tail'))
     ok = until(lambda: 'EditionActivity' in front(), 60)
     check('the choice is on the screen', ok, front())
@@ -270,6 +289,9 @@ def main():
         shot('8-drawer')
         sh('input keyevent HOME')
     check('the choice is gone', 'Edition' not in front(), front())
+    if helped:
+        rescue()
+        return
     blocks(KIND)
     if KIND == 'media':
         player()

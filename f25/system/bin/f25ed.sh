@@ -173,7 +173,9 @@ holds() { if [ "$1" = strict ]; then strict; else blocked "$1"; fi; }
 # hidden and is therefore not found any more stays hidden while its reason holds.
 apps() {
     H=$OWN/hidden; [ -f "$H" ] || : > "$H"
+    if [ "$1" != new ] && [ -f "$OWN/rescued" ]; then : > "$H"; say "no app is hidden, see guard"; return; fi
     if [ "$1" = new ]; then
+        rm -f "$OWN/rescued"
         while read -r p w; do pm unhide --user 0 "$p" < /dev/null > /dev/null 2>&1; done < "$H"
         : > "$H"
     fi
@@ -272,8 +274,27 @@ used_before() {
 }
 packages_up() { n=0; until pm path android > /dev/null 2>&1; do sleep 0.3; n=$((n + 1)); [ $n -gt 600 ] && return 1; done; }
 
+# If Android does not come up on a blocked phone, one of the hidden apps may be something it cannot start without (its
+# system process then starts again and again). Then all hidden apps are shown again: without this file Android sees every
+# app as it is by itself. All other blocks stay, and no app is hidden until an edition is chosen again.
+guard() {
+    [ "$(edition)" -ge 2 ] && [ ! -f "$OWN/rescued" ] || return
+    n=0
+    while [ "$(getprop sys.boot_completed)" != 1 ] && [ $n -lt 300 ]; do
+        c=$(getprop sys.system_server.start_count)
+        if [ "${c:-0}" -ge 4 ]; then
+            touch "$OWN/rescued"
+            rm -f /data/system/users/0/package-restrictions.xml /data/system/users/0/package-restrictions.xml.reservecopy \
+                /data/system/users/0/package-restrictions-backup.xml
+            sync; say "Android did not start: all hidden apps are shown again"
+            return
+        fi
+        sleep 2; n=$((n + 1))
+    done
+}
+
 early() {
-    [ -s "$ST" ] && return
+    [ -s "$ST" ] && { guard; return; }
     mkdir -p "$OWN"
     if [ -f "$OWN/fresh" ]; then :                       # switched off before an edition was chosen
     elif used_before; then
