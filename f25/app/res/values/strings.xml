@@ -325,34 +325,8 @@
     <string name="hold_title">What a long press opens</string>
     <string name="hold_hint">The translation is written over the texts on the screen. Hold the screen to see the original, tap a text to copy it.</string>
     <string name="engine_title">Translation without internet</string>
-    <string name="engine_none">Not installed yet</string>
-    <string name="engine_sum">The translation is done by Offline Translator, a free open source app. It is installed once, and then Hebrew (about 30 MB) is downloaded in it.</string>
-    <string name="engine_install">Install the translator</string>
-    <string name="engine_ask">Offline Translator 0.8.8 (45 MB) will be downloaded from its page on GitHub, checked and installed. The web browser inside it will be switched off.</string>
-    <string name="engine_yes">Download and install</string>
-    <string name="engine_downloading">Downloading: %1$s%%</string>
-    <string name="engine_installing">Installing…</string>
-    <string name="engine_error_download">The download failed. Check the internet connection and try again.</string>
-    <string name="engine_error">The installation failed</string>
-    <string name="engine_ready">Installed</string>
-    <string name="engine_ready_sum">Now download Hebrew under Languages: open its row and choose Translation (29 MB). The same goes for every other language you need.</string>
-    <string name="tr_reading">Reading the screen…</string>
-    <string name="tr_progress">Translating… %1$d of %2$d</string>
-    <string name="tr_done">Hold the screen to see the original</string>
-    <string name="tr_no_picture">There is no picture of the screen</string>
-    <string name="tr_no_text">This app does not hand over its texts. They can be read from the picture.</string>
-    <string name="tr_all_hebrew">There is no foreign text here</string>
-    <string name="tr_no_hebrew">There is no Hebrew text here</string>
-    <string name="tr_missing">The language %1$s is not installed</string>
-    <string name="tr_failed">The translation did not work. Is Hebrew installed in the translator?</string>
-    <string name="tr_not_installed">Translating without internet needs a one-time installation</string>
-    <string name="tr_setup">To the installation</string>
+    <string name="engine_sum">Google\'s own language packs, the ones of Google Translate. Hebrew and English come by themselves, other languages are added here.</string>
     <string name="tr_languages">Languages</string>
-    <string name="tr_to_english">To English</string>
-    <string name="tr_to_hebrew">To Hebrew</string>
-    <string name="tr_picture">From the picture</string>
-    <string name="tr_close">Close</string>
-    <string name="tr_copy">Copy</string>
     <string-array name="mode_acts">
         <item>Quiet</item>
         <item>Total silence</item>

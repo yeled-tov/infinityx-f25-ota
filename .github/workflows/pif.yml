@@ -13,6 +13,9 @@ on:
 permissions:
   contents: write
 
+env:
+  OUT_REPO: ${{ vars.F25_RELEASES_REPO || github.repository }}      # see build.yml
+
 concurrency:
   group: pif-refresh
   cancel-in-progress: false
@@ -41,3 +44,10 @@ jobs:
           git add f25-pif.json
           git commit -m "PIF: refresh Pixel fingerprint -> ${NEW}"
           git pull --rebase -q origin main && git push
+      - name: Into the newest update, where the phones look for it
+        env:
+          GH_TOKEN: ${{ secrets.F25_RELEASES_TOKEN || github.token }}
+        run: |
+          TAG=$(gh release view -R "$OUT_REPO" --json tagName -q .tagName) || { echo "no update there yet"; exit 0; }
+          gh release download "$TAG" -R "$OUT_REPO" -p f25-pif.json -O there.json 2> /dev/null || true
+          cmp -s there.json f25-pif.json || gh release upload "$TAG" f25-pif.json -R "$OUT_REPO" --clobber

@@ -745,8 +745,10 @@ public class MainActivity extends Activity {
         web.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
+                String page = readKv(availFile).get("page");         // where this phone's updates come from
+                if (page == null || !page.startsWith("https://github.com/")) page = CHANGELOG_URL;
                 try {
-                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(CHANGELOG_URL)));
+                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(page)));
                 } catch (ActivityNotFoundException ignored) {
                 }
             }
