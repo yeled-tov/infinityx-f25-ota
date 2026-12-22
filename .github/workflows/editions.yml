@@ -38,23 +38,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: app }
       - name: Emulator
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules > /dev/null
-          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
-          PATH=$ANDROID_HOME/cmdline-tools/latest/bin:$PATH
-          I="system-images;android-36;google_apis;x86_64"
-          yes | sdkmanager "$I" emulator platform-tools > /dev/null
-          echo no | avdmanager create avd -n f25 -k "$I" --force > /dev/null
-          D=$(ls -d ~/.android/avd/f25.avd ~/.config/.android/avd/f25.avd 2> /dev/null | head -1)
-          printf 'hw.lcd.width=640\nhw.lcd.height=960\nhw.lcd.density=240\nhw.keyboard=yes\nhw.ramSize=4096\nhw.gpu.enabled=yes\nhw.gpu.mode=swiftshader_indirect\ndisk.dataPartition.size=4G\n' >> "$D/config.ini"
-          nohup "$ANDROID_HOME/emulator/emulator" -avd f25 -writable-system -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emulator.log 2>&1 &
+        run: bash tests/emulator.sh start
       - name: Put the pieces into the system
         run: |
           export PATH=$ANDROID_HOME/platform-tools:$PATH
-          up() { timeout 240 bash -c 'until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 2; done'; }
-          up; adb root; sleep 3; adb wait-for-device
-          adb remount || true
-          adb reboot; sleep 8; up; adb root; sleep 3; adb wait-for-device; adb remount
+          bash tests/emulator.sh writable
           adb shell mkdir -p /system/priv-app/F25Settings
           adb push F25Settings.apk /system/priv-app/F25Settings/
           adb push f25/system/etc/permissions/privapp-permissions-f25.xml /system/etc/permissions/
