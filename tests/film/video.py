@@ -49,6 +49,11 @@ def pic(name):
         p = os.path.join(d, name + '.png')
         if os.path.exists(p):
             im = Image.open(p).convert('RGB')
+            if im.width == 1280:                         # the emulator's network signs, "3G" and "no internet", are not the phone's
+                a = np.asarray(im).copy()
+                k = np.linspace(0, 1, 146)[None, :, None]
+                a[6:70, 158:304] = (a[6:70, 157:158] * (1 - k) + a[6:70, 304:305] * k).astype(np.uint8)
+                im = Image.fromarray(a)
             return np.asarray(im.resize((SW, im.height * SW // im.width), Image.LANCZOS))
     raise FileNotFoundError(name)
 
@@ -248,7 +253,7 @@ def parts():
     add(9.4, 'מסונן עם פילטרפון', 'הסינון יורד ומותקן לבד, כמנהל המכשיר', TEAL, NEAR,
         show((0, 'choose'), (0.8, 'filter-sure'), *[(2.6 + 3.7 * i / n, s) for i, s in enumerate(steps[:-1])], (6.6, 'filter-result')),
         taps=[(0.5,) + middle(cards[1]), (2.2,) + yes])
-    add(8.6, 'מותאם אישית', '24 חסימות. מדליקים רק מה שרוצים.', BLUE, NEAR, long_page(custom, moves), taps=touches)
+    add(8.6, 'מותאם אישית', '25 חסימות. מדליקים רק מה שרוצים.', BLUE, NEAR, long_page(custom, moves), taps=touches)
     add(4.0, 'כשר עם נגן ומצלמה', 'שיחות, הודעות, תמונות ומוזיקה. בלי אינטרנט.', ORANGE, NEAR, show((0, 'choose'), (0.75, 'media-result')),
         taps=[(0.45,) + middle(cards[3])])
     add(5.4, 'נגן מובנה', 'שירים ושיעורים, תיקיות ומהירות.\nבשיעור ארוך הוא זוכר איפה עצרתם.', ORANGE, NEAR,
