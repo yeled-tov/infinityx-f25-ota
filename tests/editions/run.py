@@ -214,7 +214,7 @@ def get_filter():
     shot('f2-networks')
     tap('AndroidWifi', 0, False)
     check('it downloads, and refuses what another one signed', until(lambda: find('הקובץ הוא לא פילטרפון המקורי', False), 90),
-          [t for t, c, b in nodes() if t] + [sh('cat /data/user_de/0/org.f25.settings/files/filter; logcat -d -s f25ed | tail -5; command -v curl')])
+          [t for t, c, b in nodes() if t] + [sh('cat /data/user_de/0/org.f25.settings/files/filter; logcat -d -s f25ed | tail -5; curl -fsSL http://10.0.2.2:8098/FilterPhone.json 2>&1 | head -c 300')])
     shot('f3-not-genuine')
     check('and installs nothing', not sh('pm path com.filterphone.app').strip() and not owner())
     run('remount')

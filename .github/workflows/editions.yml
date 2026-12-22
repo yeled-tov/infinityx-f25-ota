@@ -56,9 +56,10 @@ jobs:
           adb push f25/system/etc/permissions/privapp-permissions-f25.xml /system/etc/permissions/
           adb push f25/system/bin/f25ed.sh /system/bin/
           adb push filter/f25-filter /system/etc/
+          [ -n "$(adb shell command -v curl)" ] || adb push tests/editions/curl.sh /system/bin/curl
           adb push tests/editions/daemon.sh /system/bin/f25test.sh
           adb push tests/editions/test.rc /system/etc/init/f25test.rc
-          adb shell chmod 755 /system/bin/f25ed.sh /system/bin/f25test.sh
+          adb shell chmod 755 /system/bin/f25ed.sh /system/bin/f25test.sh /system/bin/curl
           # as a phone that starts for the first time
           adb shell 'mkdir -p /data/system/f25 /mnt/vendor/nvcfg 2>/dev/null; touch /data/system/f25/fresh; settings put global device_provisioned 0; settings put secure user_setup_complete 0; sync'
           adb reboot; sleep 8
