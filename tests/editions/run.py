@@ -128,11 +128,20 @@ def net(package='com.android.chrome'):
 
 
 def dial(code):
-    """as a person does it: the digits typed in the dialer"""
-    sh('am force-stop com.google.android.dialer; am start -a android.intent.action.DIAL')
-    time.sleep(4)
-    sh("input text '*#*#%s#*#*'" % code)
-    time.sleep(4)
+    """as a person does it: with the keys on the dialer's screen (typed text does not reach its field)"""
+    sh('am force-stop com.google.android.dialer; input keyevent HOME; am start -a android.intent.action.DIAL')
+    keys = {}
+    for _ in range(10):
+        time.sleep(1)
+        keys = {t: b for t, c, b in nodes() if t in tuple('0123456789*#')}
+        if len(keys) == 12:
+            break
+    check('the keys of the dialer', len(keys) == 12, sorted(keys))
+    for c in '*#*#%s#*#*' % code:
+        if c in keys:
+            b = keys[c]
+            sh('input tap %d %d' % ((b[0] + b[2]) // 2, (b[1] + b[3]) // 2))
+    time.sleep(3)
 
 
 def trace():
@@ -321,6 +330,7 @@ def main():
     blocks(KIND)
     if KIND == 'media':
         player()
+        crashes()
     elif KIND in ('open', 'kosher'):
         check('no player here', 'PlayerActivity' not in sh('cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER'))
 

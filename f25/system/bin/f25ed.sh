@@ -125,13 +125,14 @@ dev_apply() {
     fi
 }
 
-# not com.google.android.gsf: it only holds settings, and apps that look for them (also the search in the settings) crash
-# without it
+# not com.google.android.gsf: it only holds settings, and apps that look for them crash without it. The search in the
+# settings crashes without the services, so it goes with them
 GOOGLE="com.google.android.gms com.android.vending com.google.android.googlequicksearchbox
 com.google.android.gms.location.history com.google.android.partnersetup com.google.android.setupwizard
 com.google.android.pixel.setupwizard com.google.android.apps.setupwizard.searchselector com.google.android.apps.restore
 com.google.android.configupdater com.google.android.apps.turbo com.google.android.apps.wellbeing
-com.google.android.apps.work.clouddpc com.google.android.projection.gearhead com.google.android.as com.google.android.as.oss"
+com.google.android.apps.work.clouddpc com.google.android.projection.gearhead com.google.android.as com.google.android.as.oss
+com.google.android.settings.intelligence"
 CAMERAS="org.lineageos.aperture com.google.android.apps.googlecamera.fishfood"
 GALLERIES="org.lineageos.glimpse com.google.android.apps.photos com.android.gallery3d com.google.android.markup"
 # what a kosher phone may show; everything else with an icon is hidden, whatever a later version of the system brings
