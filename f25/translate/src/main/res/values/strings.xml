@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Screen translation</string>
+    <string name="close">Close</string>
+    <string name="original">Show the original</string>
+    <string name="copy">Copy</string>
+    <string name="open_translate">Google Translate</string>
+    <string name="download">Download</string>
+    <string name="delete">Delete</string>
+    <string name="detecting">Detecting…</string>
+    <string name="auto">Detect the language</string>
+    <string name="from">Translate from</string>
+    <string name="to">Translate into</string>
+    <string name="not_here">%1$s (to download)</string>
+    <string name="no_picture">There is no picture of the screen</string>
+    <string name="no_text">No text was found on this screen</string>
+    <string name="no_reader">The text reader of Google Play services is not on the phone yet. It comes on its own when there is internet.</string>
+    <string name="nothing">There is nothing here to translate into %1$s</string>
+    <string name="failed">The translation did not work</string>
+    <string name="need_pack">Google\'s language pack is needed once: %1$s (about %2$d MB)</string>
+    <string name="need_pack_offline">Google\'s language pack is missing: %1$s. It is downloaded once, with internet.</string>
+    <string name="downloading">Downloading %1$s from Google…</string>
+    <string name="download_failed">The download did not work. Is there internet?</string>
+    <string name="packs">Translation languages</string>
+    <string name="packs_about">Google Translate\'s language packs, for translating the screen without internet. Each takes about 30 MB. The translation is done by Google\'s engine on the phone itself.</string>
+    <string name="here">On the phone</string>
+    <string name="get">Download</string>
+    <string name="coming">Downloading…</string>
+    <string name="built_in">Built in</string>
+    <string name="delete_ask">Delete the pack %1$s?</string>
+</resources>

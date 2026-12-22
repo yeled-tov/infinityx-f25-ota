@@ -1,0 +1,42 @@
+// "F25 translate": what a long press on the navigation handle opens without internet. Built by scripts/build_translate.sh.
+// Google's ML Kit does the work: its translator uses the models of Google Translate's offline mode, its text reader is
+// part of the phone's Google Play services. Both run on the phone.
+plugins {
+    id 'com.android.application' version '8.7.3'
+}
+
+android {
+    namespace 'org.f25.translate'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId providers.gradleProperty('testPackage').getOrElse('org.f25.translate')
+        minSdk 30
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+        ndk { abiFilters 'arm64-v8a' }
+        resourceConfigurations += ['en', 'iw']
+    }
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard.pro'
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    // the libraries lie in the APK as they are: apps of the system image are not unpacked
+    packaging { jniLibs { useLegacyPackaging false } }
+    lint { checkReleaseBuilds false }
+}
+
+dependencies {
+    implementation 'com.google.mlkit:translate:17.0.3'
+    implementation 'com.google.mlkit:language-id:17.0.6'
+    implementation 'com.google.android.gms:play-services-mlkit-text-recognition:19.0.2'
+    compileOnly files(providers.gradleProperty('systemStubs').get())      // android.app.contextualsearch, see f25/app/stubs
+}
