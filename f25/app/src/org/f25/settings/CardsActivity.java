@@ -88,6 +88,7 @@ abstract class CardsActivity extends Activity {
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
         if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
         t.setTextColor(color);
+        t.setTextDirection(View.TEXT_DIRECTION_LOCALE);      // also when a Hebrew line begins with an English word
         return t;
     }
 

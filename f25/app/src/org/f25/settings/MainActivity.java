@@ -317,6 +317,7 @@ public class MainActivity extends Activity {
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
         if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
         t.setTextColor(color != 0 ? color : attrColor(android.R.attr.textColorPrimary));
+        t.setTextDirection(View.TEXT_DIRECTION_LOCALE);      // also when a Hebrew line begins with an English word
         return t;
     }
 
