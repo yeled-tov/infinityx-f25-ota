@@ -18,6 +18,7 @@ jobs:
       - name: Build
         run: |
           sh -n f25/system/bin/f25d.sh
+          bash scripts/test_hebday.sh
           mkdir -p out
           bash scripts/build_f25keys.sh out/f25keys
           K=$(mktemp -d)

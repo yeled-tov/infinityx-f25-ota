@@ -21,12 +21,17 @@ public class HebDateReceiver extends BroadcastReceiver {
 
     @Override
     public void onReceive(Context c, Intent i) {
+        publish(c);
+        ClockWidget.nudge(c);     // same moments matter to the widget: boot, a changed clock, time zone or language
+    }
+
+    static boolean publish(Context c) {
         try {
-            Settings.Secure.putString(c.getContentResolver(), "f25_hebtable",
-                    HebrewDate.table(System.currentTimeMillis(), DAYS));
+            return Settings.Secure.putString(c.getContentResolver(), "f25_hebtable",
+                    HebrewDate.table(System.currentTimeMillis(), DAYS, HebrewDay.place(c)));
         } catch (Exception e) {
             android.util.Log.e("F25HebDate", "cannot publish the Hebrew date table", e);
+            return false;
         }
-        ClockWidget.nudge(c);     // same moments matter to the widget: boot, a changed clock, time zone or language
     }
 }

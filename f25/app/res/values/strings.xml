@@ -201,4 +201,38 @@
     <string name="sec_hebdate">Hebrew date</string>
     <string name="sec_drawer">App drawer</string>
     <string name="homeset_no_service">The change was not saved</string>
+    <string name="hebday_title">The Hebrew date changes</string>
+    <string name="hebday_midnight">At midnight</string>
+    <string name="hebday_sunset">At sunset</string>
+    <string name="hebday_summary">In the widget, on the home screen and on the lock screen. With sunset, the weekly Torah portion also changes at the end of Shabbat, at sunset.</string>
+    <string name="hebday_city">City: %1$s</string>
+    <string name="hebday_city_pick">City for the sunset time</string>
+    <string name="hebday_today">Sunset today: %1$s</string>
+    <!-- same order as HebrewDay.CITIES -->
+    <string-array name="hebday_cities">
+        <item>Jerusalem</item>
+        <item>Ofakim</item>
+        <item>Eilat</item>
+        <item>Elad</item>
+        <item>Ashdod</item>
+        <item>Ashkelon</item>
+        <item>Beer Sheva</item>
+        <item>Beit Shemesh</item>
+        <item>Beitar Illit</item>
+        <item>Bnei Brak</item>
+        <item>Haifa</item>
+        <item>Tiberias</item>
+        <item>Modiin Illit</item>
+        <item>Netivot</item>
+        <item>Netanya</item>
+        <item>Petah Tikva</item>
+        <item>Safed</item>
+        <item>Rehovot</item>
+        <item>Tel Aviv</item>
+        <item>Uman</item>
+        <item>Antwerp</item>
+        <item>London</item>
+        <item>New York</item>
+        <item>Paris</item>
+    </string-array>
 </resources>

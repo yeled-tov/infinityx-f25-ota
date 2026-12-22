@@ -201,4 +201,38 @@
     <string name="sec_hebdate">תאריך עברי</string>
     <string name="sec_drawer">מגירת האפליקציות</string>
     <string name="homeset_no_service">השינוי לא נשמר</string>
+    <string name="hebday_title">החלפת התאריך העברי</string>
+    <string name="hebday_midnight">בחצות</string>
+    <string name="hebday_sunset">בשקיעה</string>
+    <string name="hebday_summary">בווידג\'ט, במסך הבית ובמסך הנעילה. בבחירה בשקיעה, פרשת השבוע מתחלפת במוצאי שבת עם השקיעה.</string>
+    <string name="hebday_city">עיר: %1$s</string>
+    <string name="hebday_city_pick">שעת השקיעה לפי העיר</string>
+    <string name="hebday_today">השקיעה היום ב-%1$s</string>
+    <!-- same order as HebrewDay.CITIES -->
+    <string-array name="hebday_cities">
+        <item>ירושלים</item>
+        <item>אופקים</item>
+        <item>אילת</item>
+        <item>אלעד</item>
+        <item>אשדוד</item>
+        <item>אשקלון</item>
+        <item>באר שבע</item>
+        <item>בית שמש</item>
+        <item>ביתר עילית</item>
+        <item>בני ברק</item>
+        <item>חיפה</item>
+        <item>טבריה</item>
+        <item>מודיעין עילית</item>
+        <item>נתיבות</item>
+        <item>נתניה</item>
+        <item>פתח תקווה</item>
+        <item>צפת</item>
+        <item>רחובות</item>
+        <item>תל אביב</item>
+        <item>אומן</item>
+        <item>אנטוורפן</item>
+        <item>לונדון</item>
+        <item>ניו יורק</item>
+        <item>פריז</item>
+    </string-array>
 </resources>

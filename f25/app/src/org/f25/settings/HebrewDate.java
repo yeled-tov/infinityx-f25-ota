@@ -12,8 +12,9 @@ import java.util.Map;
  * Both were cross-checked in Python against the Hebcal Israel schedule - the calendar on known dates and the
  * sedra on 490 parasha-Shabbatot across ~10 Hebrew years (8 year types), with zero mismatches - before porting.
  *
- * The day rolls at civil midnight (no sunset calculation), which is what a compact always-on date widget wants;
- * the parsha shown is the one read on the coming Shabbat (or that Shabbat's holiday reading).
+ * The texts are those of a civil date. dayOf() says which one belongs to a moment: the same date, or from sunset on the
+ * next one, if the user wants the Hebrew day to begin at sunset (HebrewDay). The parsha shown is the one read on the
+ * coming Shabbat (or that Shabbat's holiday reading), so after the Shabbat's sunset it is the next week's.
  */
 public final class HebrewDate {
     private HebrewDate() {}
@@ -270,6 +271,41 @@ public final class HebrewDate {
         }
     }
 
+    // ---------------- when the day changes ----------------
+
+    private static long sunsetOn(Calendar day, Sunset place) {
+        return place.on(day.get(Calendar.YEAR), day.get(Calendar.MONTH) + 1, day.get(Calendar.DAY_OF_MONTH));
+    }
+
+    private static Calendar noon(long millis, int addDays) {
+        Calendar c = Calendar.getInstance();
+        c.setTimeInMillis(millis);
+        c.set(Calendar.HOUR_OF_DAY, 12);              // noon: adding days never crosses a DST edge
+        c.add(Calendar.DAY_OF_MONTH, addDays);
+        return c;
+    }
+
+    /** a moment on the civil date whose Hebrew date it is at now; place = null: the day changes at midnight */
+    static long dayOf(long now, Sunset place) {
+        if (place == null) return now;
+        long sunset = sunsetOn(noon(now, 0), place);
+        return sunset > 0 && now >= sunset ? noon(now, 1).getTimeInMillis() : now;
+    }
+
+    /** when the Hebrew date changes next */
+    static long nextChange(long now, Sunset place) {
+        for (int i = 0; place != null && i < 2; i++) {
+            long sunset = sunsetOn(noon(now, i), place);
+            if (sunset > now) return sunset;
+        }
+        Calendar c = noon(now, 1);
+        c.set(Calendar.HOUR_OF_DAY, 0);
+        c.set(Calendar.MINUTE, 0);
+        c.set(Calendar.SECOND, 0);
+        c.set(Calendar.MILLISECOND, 0);
+        return c.getTimeInMillis();
+    }
+
     // ---------------- public API ----------------
 
  /** today's Hebrew date, e.g. " '' " */
@@ -336,11 +372,12 @@ public final class HebrewDate {
     /**
      * date and reading as they go into the strip. The home screen writes them after the full Gregorian date
      * ("weekday, 22 in-December"), one line that is cut off when it is too long: then the reading is abbreviated.
+     * hebrew = a moment on the civil date the Hebrew part belongs to, the next one after sunset.
      */
-    static String fitted(long millis) {
+    static String fitted(long millis, long hebrew) {
         Calendar c = Calendar.getInstance();
         c.setTimeInMillis(millis);
-        String date = shortDate(millis) + " \u00b7 ", reading = shortParsha(millis);
+        String date = shortDate(hebrew) + " \u00b7 ", reading = shortParsha(hebrew);
         String before = (c.get(Calendar.DAY_OF_WEEK) == Calendar.SATURDAY ? "\u05d9\u05d5\u05dd " : "")   // "yom shabbat" there
                 + weekday(millis) + ", " + c.get(Calendar.DAY_OF_MONTH) + " \u05d1" + GREG_MONTHS[c.get(Calendar.MONTH)] + " \u00b7 ";
         if (width(before + date + reading) > FITS) {
@@ -349,18 +386,25 @@ public final class HebrewDate {
         return date + reading;
     }
 
-    /** "2026-12-22=text;2026-12-23=text;" from yesterday on - what the patched strip looks today up in */
-    public static String table(long millis, int days) {
+    /**
+     * "2026-12-22=text;2026-12-23=text;" from yesterday on - what the patched strip looks today up in. When the date
+     * changes at sunset: "2026-12-22=text|16:41|text from then on;", the time in the phone's own time zone.
+     */
+    static String table(long millis, int days, Sunset place) {
         StringBuilder s = new StringBuilder();
-        Calendar c = Calendar.getInstance();
-        c.setTimeInMillis(millis);
-        c.set(Calendar.HOUR_OF_DAY, 12);              // noon: adding days never crosses a DST edge
-        c.add(Calendar.DAY_OF_MONTH, -1);
+        Calendar c = noon(millis, -1), at = Calendar.getInstance();
         for (int i = 0; i <= days; i++, c.add(Calendar.DAY_OF_MONTH, 1)) {
             long t = c.getTimeInMillis();
             s.append(String.format(java.util.Locale.ROOT, "%04d-%02d-%02d=", c.get(Calendar.YEAR),
                     c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH)));
-            s.append(fitted(t)).append(';');
+            s.append(fitted(t, t));
+            long sunset = place == null ? -1 : sunsetOn(c, place);
+            at.setTimeInMillis(sunset);
+            if (sunset > 0 && at.get(Calendar.DAY_OF_YEAR) == c.get(Calendar.DAY_OF_YEAR)) {
+                s.append(String.format(java.util.Locale.ROOT, "|%02d:%02d|", at.get(Calendar.HOUR_OF_DAY),
+                        at.get(Calendar.MINUTE))).append(fitted(t, noon(t, 1).getTimeInMillis()));
+            }
+            s.append(';');
         }
         return s.toString();
     }

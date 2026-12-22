@@ -4,8 +4,9 @@
 
 # Injected into the launcher and SystemUI (same dex as the patched code): appends today's Hebrew date + parasha to a
 # freshly formatted date string. The F25 app publishes a table of the coming days in secure setting f25_hebtable,
-# "2026-12-22=<text>;2026-12-23=<text>;" - looking today up here means the text can never lag behind the date next to
-# it (no midnight job to miss), and a table that ran out shows nothing instead of a wrong date. Java equivalent:
+# "2026-12-22=<text>;2026-12-23=<text>;", or "2026-12-22=<text>|16:41|<text from sunset on>;" when the user wants the
+# Hebrew date to change at sunset - looking today up here means the text can never lag behind the date next to
+# it (no midnight or sunset job to miss), and a table that ran out shows nothing instead of a wrong date. Java equivalent:
 #
 #   public static String s(Context ctx, String base, int which) {
 #       try {
@@ -16,7 +17,13 @@
 #           int i = t.indexOf(key);
 #           if (i < 0) return base;
 #           i += key.length();
-#           return base.concat(" \u00b7 ").concat(t.substring(i, t.indexOf(";", i)));
+#           t = t.substring(i, t.indexOf(";", i));
+#           i = t.indexOf("|");
+#           if (i >= 0) {                                    // LocalTime prints "16:41:07.123", so text order = time order
+#               if (LocalTime.now().toString().compareTo(t.substring(i + 1, i + 6)) >= 0) t = t.substring(i + 7);
+#               else t = t.substring(0, i);
+#           }
+#           return base.concat(" \u00b7 ").concat(t);
 #       } catch (Throwable e) { return base; }   // never break the strip
 #   }
 
@@ -61,6 +68,31 @@
     move-result v3
     invoke-virtual {v0, v2, v3}, Ljava/lang/String;->substring(II)Ljava/lang/String;
     move-result-object v0
+
+    const-string v1, "|"
+    invoke-virtual {v0, v1}, Ljava/lang/String;->indexOf(Ljava/lang/String;)I
+    move-result v3
+    if-ltz v3, :chosen
+    add-int/lit8 v1, v3, 0x1
+    add-int/lit8 v2, v3, 0x6
+    invoke-virtual {v0, v1, v2}, Ljava/lang/String;->substring(II)Ljava/lang/String;
+    move-result-object v1
+    invoke-static {}, Ljava/time/LocalTime;->now()Ljava/time/LocalTime;
+    move-result-object v2
+    invoke-virtual {v2}, Ljava/time/LocalTime;->toString()Ljava/lang/String;
+    move-result-object v2
+    invoke-virtual {v2, v1}, Ljava/lang/String;->compareTo(Ljava/lang/String;)I
+    move-result v1
+    if-ltz v1, :before
+    add-int/lit8 v3, v3, 0x7
+    invoke-virtual {v0, v3}, Ljava/lang/String;->substring(I)Ljava/lang/String;
+    move-result-object v0
+    goto :chosen
+    :before
+    const/4 v1, 0x0
+    invoke-virtual {v0, v1, v3}, Ljava/lang/String;->substring(II)Ljava/lang/String;
+    move-result-object v0
+    :chosen
 
     const-string v1, " \u00b7 "
     invoke-virtual {p1, v1}, Ljava/lang/String;->concat(Ljava/lang/String;)Ljava/lang/String;

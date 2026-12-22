@@ -56,6 +56,10 @@ jobs:
         if: steps.go.outputs.run == 'true'
         run: bash scripts/test_inject.sh
 
+      - name: Self-test (sunset times, and when the Hebrew date changes)
+        if: steps.go.outputs.run == 'true'
+        run: bash scripts/test_hebday.sh
+
       - name: Free disk space
         if: steps.go.outputs.run == 'true'
         run: |

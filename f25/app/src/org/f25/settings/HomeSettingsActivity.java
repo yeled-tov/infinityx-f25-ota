@@ -1,8 +1,10 @@
 package org.f25.settings;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.appwidget.AppWidgetManager;
 import android.content.Context;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.res.TypedArray;
 import android.graphics.Typeface;
@@ -10,6 +12,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.format.DateFormat;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -19,6 +22,8 @@ import android.widget.Button;
 import android.widget.CompoundButton;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.Switch;
@@ -26,6 +31,8 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.File;
+import java.util.Calendar;
+import java.util.Date;
 import java.util.Map;
 
 /**
@@ -39,7 +46,8 @@ public class HomeSettingsActivity extends Activity {
     private int accent, primary, secondary;
     private LinearLayout page, root;
     private FrameLayout preview;
-    private TextView percent, placed;
+    private TextView percent, placed, cityName, cityTime;
+    private LinearLayout cityRow;
     private Button add;
     private final Handler handler = new Handler(Looper.getMainLooper());
 
@@ -74,6 +82,7 @@ public class HomeSettingsActivity extends Activity {
     @Override
     protected void onPause() {
         handler.removeCallbacks(watchPlaced);
+        ClockWidget.preview(this);                          // the widget list shows it as it was set here
         super.onPause();
     }
 
@@ -147,6 +156,82 @@ public class HomeSettingsActivity extends Activity {
         TextView t = text(getString(summary), 13, false, secondary);
         t.setPadding(0, 0, 0, dp(6));
         root.addView(t);
+    }
+
+    /** midnight or sunset; with sunset also the city, and when it is there today */
+    private void dayChangeRows() {
+        root.addView(text(getString(R.string.hebday_title), 16, false, primary));
+        RadioGroup when = new RadioGroup(this);
+        when.setOrientation(LinearLayout.HORIZONTAL);
+        final RadioButton midnight = radio(R.string.hebday_midnight), sunset = radio(R.string.hebday_sunset);
+        LinearLayout.LayoutParams half = new RadioGroup.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        when.addView(midnight, half);
+        when.addView(sunset, half);
+        when.check(HebrewDay.atSunset(this) ? sunset.getId() : midnight.getId());
+        root.addView(when);
+
+        cityRow = new LinearLayout(this);
+        cityRow.setOrientation(LinearLayout.VERTICAL);
+        cityRow.setPadding(0, dp(4), 0, dp(4));
+        TypedValue tv = new TypedValue();
+        getTheme().resolveAttribute(android.R.attr.selectableItemBackground, tv, true);
+        cityRow.setBackgroundResource(tv.resourceId);
+        cityName = text("", 16, false, primary);
+        cityRow.addView(cityName);
+        cityTime = text("", 13, false, secondary);
+        cityRow.addView(cityTime);
+        cityRow.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                new AlertDialog.Builder(HomeSettingsActivity.this)
+                        .setTitle(R.string.hebday_city_pick)
+                        .setSingleChoiceItems(HebrewDay.cityNames(HomeSettingsActivity.this),
+                                HebrewDay.city(HomeSettingsActivity.this), new DialogInterface.OnClickListener() {
+                                    @Override
+                                    public void onClick(DialogInterface d, int which) {
+                                        setDayChange(true, which);
+                                        d.dismiss();
+                                    }
+                                })
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .show();
+            }
+        });
+        root.addView(cityRow);
+        TextView note = text(getString(R.string.hebday_summary), 13, false, secondary);
+        note.setPadding(0, 0, 0, dp(6));
+        root.addView(note);
+        showCity();
+        when.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(RadioGroup g, int id) {
+                setDayChange(id == sunset.getId(), HebrewDay.city(HomeSettingsActivity.this));
+            }
+        });
+    }
+
+    private RadioButton radio(int label) {
+        RadioButton b = new RadioButton(this);
+        b.setId(View.generateViewId());
+        b.setText(label);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        return b;
+    }
+
+    private void setDayChange(boolean sunset, int city) {
+        if (!HebrewDay.set(this, sunset, city)) {
+            Toast.makeText(this, R.string.homeset_no_service, Toast.LENGTH_LONG).show();
+        }
+        showCity();
+        showPreview(ClockWidget.transparency(this));
+    }
+
+    private void showCity() {
+        cityRow.setVisibility(HebrewDay.atSunset(this) ? View.VISIBLE : View.GONE);
+        cityName.setText(getString(R.string.hebday_city, HebrewDay.cityNames(this)[HebrewDay.city(this)]) + "  \u203a");
+        Calendar c = Calendar.getInstance();
+        long at = HebrewDay.sunset(this).on(c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH));
+        cityTime.setText(getString(R.string.hebday_today, DateFormat.getTimeFormat(this).format(new Date(at))));
     }
 
     /** read and applied by f25d, see MainActivity */
@@ -234,6 +319,7 @@ public class HomeSettingsActivity extends Activity {
         root.addView(text(getString(R.string.widget_hint), 13, false, secondary));
 
         card(R.string.sec_hebdate);
+        dayChangeRows();
         switchRow(R.string.hebdate_home_title, R.string.hebdate_home_summary, "hebdate_home");
         switchRow(R.string.hebdate_lock_title, R.string.hebdate_lock_summary, "hebdate_lock");
 

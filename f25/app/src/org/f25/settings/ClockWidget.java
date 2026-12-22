@@ -18,7 +18,6 @@ import android.util.TypedValue;
 import android.view.View;
 import android.widget.RemoteViews;
 
-import java.util.Calendar;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -27,7 +26,7 @@ import java.util.Map;
  * (WidgetTapActivity). It does not use the launcher's at-a-glance, so it works with that switched off.
  *
  * The clock and the Gregorian date run by themselves in the launcher (TextClock). The Hebrew date changes at midnight
- * and the weather every quarter of an hour, both with alarms that do not wake the phone: one that came due while it
+ * or at sunset (HebrewDay) and the weather every quarter of an hour, both with alarms that do not wake the phone: one that came due while it
  * slept fires the moment it wakes, before anyone can look at the widget. f25d's nudge at boot (HebDateReceiver) sets
  * them again, since alarms do not survive a restart.
  */
@@ -129,16 +128,16 @@ public class ClockWidget extends AppWidgetProvider {
 
     private static void schedule(Context c) {
         AlarmManager am = c.getSystemService(AlarmManager.class);
-        Calendar midnight = Calendar.getInstance();
-        midnight.add(Calendar.DAY_OF_MONTH, 1);
-        midnight.set(Calendar.HOUR_OF_DAY, 0);
-        midnight.set(Calendar.MINUTE, 0);
-        midnight.set(Calendar.SECOND, 1);
-        midnight.set(Calendar.MILLISECOND, 0);
-        am.setExact(AlarmManager.RTC, midnight.getTimeInMillis(), tick(c, 1));
+        long change = HebrewDate.nextChange(System.currentTimeMillis(), HebrewDay.place(c));
+        am.setExact(AlarmManager.RTC, change + 1000, tick(c, 1));
         am.setInexactRepeating(AlarmManager.ELAPSED_REALTIME,
                 SystemClock.elapsedRealtime() + AlarmManager.INTERVAL_FIFTEEN_MINUTES,
                 AlarmManager.INTERVAL_FIFTEEN_MINUTES, tick(c, 2));
+    }
+
+    static void dayRuleChanged(Context c) {
+        update(c);
+        if (placed(c).length > 0) schedule(c);
     }
 
     // ---------------------------------------------------------------- the picture
@@ -169,7 +168,7 @@ public class ClockWidget extends AppWidgetProvider {
     /** the same row with less in it, for a widget made narrower than the screen: smaller clock, no Hebrew year, no condition */
     static RemoteViews narrow(Context c, int transparency) {
         RemoteViews v = row(c, transparency);
-        long now = System.currentTimeMillis();
+        long now = HebrewDate.dayOf(System.currentTimeMillis(), HebrewDay.place(c));
         v.setTextViewTextSize(R.id.w_clock, TypedValue.COMPLEX_UNIT_DIP, 30);
         v.setTextViewText(R.id.w_heb, HebrewDate.shortDate(now) + " \u00b7 " + HebrewDate.shortParsha(now));
         v.setTextViewText(R.id.w_today, GoogleWeather.today(c).split(" \u00b7 ")[0]);
@@ -182,7 +181,7 @@ public class ClockWidget extends AppWidgetProvider {
 
     private static RemoteViews fill(Context c, int layout, int transparency) {
         RemoteViews v = new RemoteViews(c.getPackageName(), layout);
-        long now = System.currentTimeMillis();
+        long now = HebrewDate.dayOf(System.currentTimeMillis(), HebrewDay.place(c));
         v.setInt(R.id.w_bg, "setImageAlpha", 255 * (100 - transparency) / 100);
         v.setTextViewText(R.id.w_heb, HebrewDate.dateString(now) + " \u00b7 " + HebrewDate.shortParsha(now));
         if (GoogleWeather.known(c)) {
