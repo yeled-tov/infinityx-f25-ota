@@ -208,7 +208,7 @@ def owner():
 
 def join_network():
     """one step on the way: the button of the page, or the network in its list"""
-    b = find('בחירת רשת וויי־פיי') or find('AndroidWifi', False)
+    b = find('AndroidWifi', False) or find('בחירת רשת וויי־פיי')         # the list has the button's words as its title
     if b:
         sh('input tap %d %d' % ((b[0] + b[2]) // 2, (b[1] + b[3]) // 2))
     return False
@@ -251,12 +251,13 @@ def after_reset():
     server.kill(); server.wait()                         # or it is installed before anybody can look
     sh('pm enable --user 0 org.f25.settings/.EditionHome; settings put global device_provisioned 0; settings put secure user_setup_complete 0'); time.sleep(12)
     sh('stop'); time.sleep(3)                            # so that Android does not write again what is taken away
-    sh('rm -f /data/system/device_owner_2.xml /data/system/device_policies.xml; touch /data/system/f25/filter_first /data/system/f25/reset;'
+    sh('rm -f /data/system/device_owner_2.xml /data/system/device_policies.xml /data/system/device_policy_state.xml;'
+       'rm -rf /data/app/*/com.filterphone.app-* /data/data/com.filterphone.app /data/user_de/0/com.filterphone.app; touch /data/system/f25/filter_first /data/system/f25/reset;'
        'sync')
     before, other = wait_restart()
     run('reboot', timeout=20); time.sleep(5)
     check('a restart after the reset', until(other, 90, 2) and booted())
-    check('the filter is gone', not owner() and 'Success' in sh('pm block-uninstall --user 0 com.filterphone.app false 2>&1; pm uninstall com.filterphone.app 2>&1'), sh('dpm list-owners; pm uninstall com.filterphone.app 2>&1'))
+    check('the filter is gone', not owner() and not sh('pm path com.filterphone.app').strip(), sh('dpm list-owners; pm path com.filterphone.app'))
     check('the filter is asked for', until(lambda: find('הטלפון הזה נמכר עם סינון', False), 60),
           front() + str([t for t, c, b in nodes() if t]))
     shot('f4-after-reset')
