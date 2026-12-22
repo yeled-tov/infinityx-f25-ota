@@ -6,7 +6,7 @@
     android:viewportHeight="24"
     android:tint="?android:attr/colorAccent">
     <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.5" android:strokeLineJoin="round" android:strokeLineCap="round"
-        android:pathData="M4,10.500L12,4l8,6.500V18.500c0,0.830 -0.670,1.500 -1.500,1.500h-13C4.670,20 4,19.330 4,18.500z"/>
+        android:pathData="M3,10.200L12,3l9,7.200V19.200c0,0.990 -0.810,1.800 -1.800,1.800H4.800C3.810,21 3,20.190 3,19.200z"/>
     <path android:strokeColor="#80FFFFFF" android:strokeWidth="1.5" android:strokeLineJoin="round" android:strokeLineCap="round"
-        android:pathData="M12,10v3.500l2.300,1.500"/>
+        android:pathData="M12,10.500v4l2.700,1.700"/>
 </vector>

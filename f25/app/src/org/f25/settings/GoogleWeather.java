@@ -153,7 +153,7 @@ final class GoogleWeather {
                 CharSequence today = a.getContentDescription();
                 try {                                         // "today, 22°C / 9°C · mostly clear"
                     CharSequence s = t.getTemplateData().getSubtitleItem().getText().getText();
-                    if (degrees(s)) today = s.toString().replace("\u00b0C", "\u00b0").replace("\u00b0F", "\u00b0");
+                    if (degrees(s)) today = tidy(s);
                 } catch (Throwable ignored) {
                 }
                 store(c, a.getTitle(), today, a.getIcon() == null ? null : a.getIcon().loadDrawable(c));
@@ -163,6 +163,12 @@ final class GoogleWeather {
             Log.w(TAG, "targets", t);
         }
         return false;
+    }
+
+    /** "22°C / 9°C" to "22° / 9°", each number kept in one piece inside right-to-left text */
+    static String tidy(CharSequence s) {
+        return s.toString().replaceAll("[\\u200e\\u200f]*([-\u2212]?)[\\u200e\\u200f]*(\\d+)[\\u200e\\u200f]*\u00b0[CF]?",
+                "\u2066$1$2\u00b0\u2069");
     }
 
     private static boolean degrees(CharSequence s) {
@@ -260,9 +266,26 @@ final class GoogleWeather {
         store(c, text(b), p == null ? null : p.getContentDescription(), p == null ? null : p.getDrawable());
     }
 
-    /** Opens Google's weather screen; false if Google's widget has no weather button now. */
-    static boolean open(Activity a) {
-        View w = hosted(a), b = w == null ? null : button(w);
-        return b != null && b.performClick();
+    /**
+     * Opens Google's weather screen. Google fills a new widget only a moment after it was created, so when there is no
+     * button yet we look again for a few seconds. done runs once; its argument tells whether the screen was opened.
+     */
+    static void open(final Activity a, final Opened done) {
+        final Handler main = new Handler(Looper.getMainLooper());
+        new Runnable() {
+            private int tries;
+
+            @Override
+            public void run() {
+                View w = hosted(a), b = w == null ? null : button(w);
+                if (b != null) done.opened(b.performClick());
+                else if (w == null || ++tries > 16) done.opened(false);
+                else main.postDelayed(this, 250);
+            }
+        }.run();
+    }
+
+    interface Opened {
+        void opened(boolean ok);
     }
 }

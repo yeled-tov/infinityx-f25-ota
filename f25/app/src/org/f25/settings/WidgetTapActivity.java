@@ -23,15 +23,22 @@ public class WidgetTapActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         String what = getIntent().getAction();
-        boolean opened;
-        if (WEATHER.equals(what)) opened = GoogleWeather.open(this);
-        else if (CLOCK.equals(what)) opened = clock();
-        else if (HEBREW.equals(what)) opened = app(HEBREW_CALENDAR) || calendar();
-        else opened = calendar();
-        if (!opened) {
-            Toast.makeText(getApplicationContext(),
-                    WEATHER.equals(what) ? R.string.widget_weather_none : R.string.widget_app_none, Toast.LENGTH_LONG).show();
+        if (WEATHER.equals(what)) {
+            GoogleWeather.open(this, new GoogleWeather.Opened() {
+                @Override
+                public void opened(boolean ok) {
+                    done(ok, R.string.widget_weather_none);
+                }
+            });
+        } else if (CLOCK.equals(what)) {
+            done(clock(), R.string.widget_app_none);
+        } else {
+            done(HEBREW.equals(what) && app(HEBREW_CALENDAR) || calendar(), R.string.widget_app_none);
         }
+    }
+
+    private void done(boolean ok, int problem) {
+        if (!ok) Toast.makeText(getApplicationContext(), problem, Toast.LENGTH_LONG).show();
         finish();
     }
 

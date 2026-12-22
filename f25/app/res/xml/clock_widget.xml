@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- the clock and the Gregorian date run by themselves (TextClock); ClockWidget sets its own alarms for the rest,
-     updatePeriodMillis is only a safety net -->
+     updatePeriodMillis is only a safety net. The settings page opens from the widget's own menu (touch and hold), not as
+     a question every time the widget is added -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:minWidth="300dp"
     android:minHeight="50dp"
@@ -10,6 +11,8 @@
     android:minResizeHeight="50dp"
     android:resizeMode="horizontal|vertical"
     android:updatePeriodMillis="21600000"
+    android:configure="org.f25.settings.HomeSettingsActivity"
+    android:widgetFeatures="reconfigurable|configuration_optional"
     android:initialLayout="@layout/widget_row"
     android:previewLayout="@layout/widget_row"
     android:description="@string/widget_description"

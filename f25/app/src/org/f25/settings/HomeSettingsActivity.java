@@ -2,6 +2,7 @@ package org.f25.settings;
 
 import android.app.Activity;
 import android.appwidget.AppWidgetManager;
+import android.content.Context;
 import android.content.Intent;
 import android.content.res.TypedArray;
 import android.graphics.Typeface;
@@ -30,12 +31,12 @@ import java.util.Map;
 /**
  * "Custom settings": everything we added to the home screen on one page - the clock widget and its transparency, the
  * Hebrew date in the at-a-glance lines, the pinned apps of the app drawer. Opened from the launcher's own settings
- * ("Home settings") and from the F25 settings.
+ * ("Home settings"), from the clock widget's own menu, and from the F25 settings.
  */
 public class HomeSettingsActivity extends Activity {
     private static final int STEP = 5;         // the slider moves in steps of 5%
 
-    private int accent, secondary;
+    private int accent, primary, secondary;
     private LinearLayout page, root;
     private FrameLayout preview;
     private TextView percent, placed;
@@ -46,7 +47,12 @@ public class HomeSettingsActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         accent = attrColor(android.R.attr.colorAccent);
+        primary = attrColor(android.R.attr.textColorPrimary);
         secondary = attrColor(android.R.attr.textColorSecondary);
+        int id = getIntent().getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID);
+        if (id != AppWidgetManager.INVALID_APPWIDGET_ID) {   // opened by the launcher as the widget's settings
+            setResult(RESULT_OK, new Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id));
+        }
     }
 
     @Override
@@ -178,7 +184,7 @@ public class HomeSettingsActivity extends Activity {
         LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.setPadding(0, dp(14), 0, dp(2));
-        head.addView(text(getString(R.string.widget_transparency), 16, false, 0),
+        head.addView(text(getString(R.string.widget_transparency), 16, false, primary),
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         percent = text("", 14, true, accent);
         head.addView(percent);
@@ -213,9 +219,13 @@ public class HomeSettingsActivity extends Activity {
         add.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                AppWidgetManager m = AppWidgetManager.getInstance(HomeSettingsActivity.this);
+                Context c = HomeSettingsActivity.this;
+                AppWidgetManager m = AppWidgetManager.getInstance(c);
+                Bundle look = new Bundle();                 // the launcher's question shows the real thing
+                look.putParcelable(AppWidgetManager.EXTRA_APPWIDGET_PREVIEW,
+                        ClockWidget.row(c, ClockWidget.transparency(c)));
                 if (!m.isRequestPinAppWidgetSupported()
-                        || !m.requestPinAppWidget(ClockWidget.component(HomeSettingsActivity.this), null, null)) {
+                        || !m.requestPinAppWidget(ClockWidget.component(c), look, null)) {
                     Toast.makeText(HomeSettingsActivity.this, R.string.widget_add_failed, Toast.LENGTH_LONG).show();
                 }
             }
@@ -234,7 +244,7 @@ public class HomeSettingsActivity extends Activity {
         TypedValue tv = new TypedValue();
         getTheme().resolveAttribute(android.R.attr.selectableItemBackground, tv, true);
         row.setBackgroundResource(tv.resourceId);
-        row.addView(text(getString(R.string.drawer_title) + "  \u203a", 16, false, 0));
+        row.addView(text(getString(R.string.drawer_title) + "  \u203a", 16, false, primary));
         row.addView(text(getString(R.string.drawer_link_summary), 13, false, secondary));
         row.setOnClickListener(new View.OnClickListener() {
             @Override

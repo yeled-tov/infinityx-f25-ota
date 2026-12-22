@@ -184,7 +184,7 @@
 
     <!-- custom home screen settings + the clock widget -->
     <string name="homeset_title">הגדרות מותאמות אישית</string>
-    <string name="homeset_summary">ווידג\'ט שעון ומזג אוויר, תאריך עברי, אפליקציות קבועות במגירה</string>
+    <string name="homeset_summary">ווידג\'ט שעון, תאריך עברי, אפליקציות במגירה</string>
     <string name="widget_title">שעון, תאריכים ומזג אוויר</string>
     <string name="widget_description">שעון, תאריך לועזי, תאריך עברי ומזג האוויר של Google</string>
     <string name="widget_date_format">EEEE, d בMMMM</string>
@@ -194,7 +194,7 @@
     <string name="widget_transparency">שקיפות הרקע</string>
     <string name="widget_percent">%1$d%%</string>
     <string name="widget_add">הוספה למסך הבית</string>
-    <string name="widget_placed">הווידג\'ט נמצא במסך הבית. לחיצה ארוכה עליו שם מאפשרת להזיז, לשנות גודל או להסיר.</string>
+    <string name="widget_placed">הווידג\'ט נמצא במסך הבית. אם הוא לא בעמוד הראשון, הוא בעמוד הבא. לחיצה ארוכה עליו מאפשרת לגרור למקום אחר, לשנות גודל, להסיר או לפתוח את ההגדרות האלה.</string>
     <string name="widget_add_failed">אי אפשר להוסיף מכאן במסך הבית הזה. אפשר בלחיצה ארוכה על מקום ריק ואז ווידג\'טים.</string>
     <string name="widget_weather_none">מזג האוויר של Google לא זמין כרגע</string>
     <string name="widget_app_none">לא נמצאה אפליקציה מתאימה</string>

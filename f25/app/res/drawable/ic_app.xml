@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the app's own icon (widget list, app info). ic_f25 is the bare symbol for menus: on a white launcher plate it was
+     white on white -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background><color android:color="#FF2F5D8C" /></background>
+    <foreground android:drawable="@drawable/ic_app_front" />
+    <monochrome android:drawable="@drawable/ic_app_front" />
+</adaptive-icon>

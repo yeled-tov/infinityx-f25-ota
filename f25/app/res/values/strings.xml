@@ -184,7 +184,7 @@
 
     <!-- custom home screen settings + the clock widget -->
     <string name="homeset_title">Custom settings</string>
-    <string name="homeset_summary">Clock and weather widget, Hebrew date, pinned apps in the drawer</string>
+    <string name="homeset_summary">Clock widget, Hebrew date, apps in the drawer</string>
     <string name="widget_title">Clock, dates and weather</string>
     <string name="widget_description">Clock, Gregorian and Hebrew date, and Google\'s weather</string>
     <string name="widget_date_format">EEEE, MMMM d</string>
@@ -194,7 +194,7 @@
     <string name="widget_transparency">Background transparency</string>
     <string name="widget_percent">%1$d%%</string>
     <string name="widget_add">Add to the home screen</string>
-    <string name="widget_placed">The widget is on the home screen. Touch and hold it there to move, resize or remove it.</string>
+    <string name="widget_placed">The widget is on the home screen, or on its next page. Touch and hold it to drag it elsewhere, resize or remove it, or open these settings.</string>
     <string name="widget_add_failed">This home screen cannot add it from here. Touch and hold an empty spot, then Widgets.</string>
     <string name="widget_weather_none">Google\'s weather is not available right now</string>
     <string name="widget_app_none">No app was found for this</string>

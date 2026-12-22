@@ -4,14 +4,17 @@ import android.app.AlarmManager;
 import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
+import android.appwidget.AppWidgetProviderInfo;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.util.SizeF;
+import android.util.TypedValue;
 import android.view.View;
 import android.widget.RemoteViews;
 
@@ -30,6 +33,7 @@ import java.util.Map;
  */
 public class ClockWidget extends AppWidgetProvider {
     static final String TICK = "org.f25.settings.WIDGET_TICK";
+    private static final String PREVIEW = "preview";
     static final int DEFAULT_TRANSPARENCY = 30;
 
     // ---------------------------------------------------------------- settings
@@ -60,7 +64,7 @@ public class ClockWidget extends AppWidgetProvider {
 
     @Override
     public void onUpdate(Context c, AppWidgetManager m, int[] ids) {
-        refresh(c);
+        refresh(c, false);
     }
 
     @Override
@@ -70,7 +74,7 @@ public class ClockWidget extends AppWidgetProvider {
 
     @Override
     public void onReceive(Context c, Intent i) {
-        if (TICK.equals(i.getAction())) refresh(c);
+        if (TICK.equals(i.getAction())) refresh(c, i.getBooleanExtra(PREVIEW, false));
         else super.onReceive(c, i);
     }
 
@@ -83,22 +87,39 @@ public class ClockWidget extends AppWidgetProvider {
     }
 
     /** Shows what is known right away, sets the alarms and asks for the weather. */
-    private void refresh(final Context c) {
+    private void refresh(final Context c, final boolean preview) {
         update(c);
-        schedule(c);
+        if (placed(c).length > 0) {
+            schedule(c);
+            GoogleWeather.prepare(c);
+        }
         final PendingResult result = goAsync();
         GoogleWeather.refresh(c.getApplicationContext(), new Runnable() {
             @Override
             public void run() {
                 update(c);
+                if (preview) preview(c);
+                if (placed(c).length == 0) GoogleWeather.release(c);   // the answer may have come from Google's widget
                 if (result != null) result.finish();
             }
         });
     }
 
-    /** For the other receivers of the app: does nothing when no widget is placed. */
+    /** For the other receivers of the app: at boot and twice a day. */
     static void nudge(Context c) {
-        if (placed(c).length > 0) c.sendBroadcast(new Intent(TICK).setComponent(component(c)));
+        c.sendBroadcast(new Intent(TICK).setComponent(component(c)).putExtra(PREVIEW, true));
+    }
+
+    /** Today's picture for the launcher's widget list. The system takes only a few of these an hour. */
+    static void preview(Context c) {
+        if (Build.VERSION.SDK_INT < 35) return;
+        try {
+            boolean taken = AppWidgetManager.getInstance(c).setWidgetPreview(component(c),
+                    AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN, row(c, transparency(c)));
+            if (!taken) android.util.Log.i("F25Widget", "preview: too many this hour");
+        } catch (Exception e) {
+            android.util.Log.w("F25Widget", "preview", e);
+        }
     }
 
     private static PendingIntent tick(Context c, int request) {
@@ -107,7 +128,6 @@ public class ClockWidget extends AppWidgetProvider {
     }
 
     private static void schedule(Context c) {
-        if (placed(c).length == 0) return;
         AlarmManager am = c.getSystemService(AlarmManager.class);
         Calendar midnight = Calendar.getInstance();
         midnight.add(Calendar.DAY_OF_MONTH, 1);
@@ -128,17 +148,36 @@ public class ClockWidget extends AppWidgetProvider {
         if (ids.length > 0) AppWidgetManager.getInstance(c).updateAppWidget(ids, views(c, transparency(c)));
     }
 
-    /** the launcher picks the layout that fits the size the user gave the widget */
+    /**
+     * The launcher picks, of the sizes that fit in the widget, the one NEAREST to it, not the largest. So every width has
+     * to come with every height: without 340 x 140 a full-width widget of two rows was nearest to the one-row layout.
+     */
     private static RemoteViews views(Context c, int transparency) {
         Map<SizeF, RemoteViews> m = new HashMap<>();
-        m.put(new SizeF(200, 40), row(c, transparency));
-        m.put(new SizeF(200, 140), fill(c, R.layout.widget_tall, transparency));
+        m.put(new SizeF(200, 40), narrow(c, transparency));
+        m.put(new SizeF(340, 40), row(c, transparency));
+        m.put(new SizeF(200, 140), tall(c, transparency));
+        m.put(new SizeF(340, 140), tall(c, transparency));
         return new RemoteViews(m);
     }
 
     /** the one-row layout; also the preview on the settings screen */
     static RemoteViews row(Context c, int transparency) {
         return fill(c, R.layout.widget_row, transparency);
+    }
+
+    /** the same row with less in it, for a widget made narrower than the screen: smaller clock, no Hebrew year, no condition */
+    static RemoteViews narrow(Context c, int transparency) {
+        RemoteViews v = row(c, transparency);
+        long now = System.currentTimeMillis();
+        v.setTextViewTextSize(R.id.w_clock, TypedValue.COMPLEX_UNIT_DIP, 30);
+        v.setTextViewText(R.id.w_heb, HebrewDate.shortDate(now) + " \u00b7 " + HebrewDate.shortParsha(now));
+        v.setTextViewText(R.id.w_today, GoogleWeather.today(c).split(" \u00b7 ")[0]);
+        return v;
+    }
+
+    static RemoteViews tall(Context c, int transparency) {
+        return fill(c, R.layout.widget_tall, transparency);
     }
 
     private static RemoteViews fill(Context c, int layout, int transparency) {
