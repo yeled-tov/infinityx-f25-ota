@@ -12,6 +12,8 @@ KIND, OUT = sys.argv[1], sys.argv[2]
 os.makedirs(OUT, exist_ok=True)
 MENU, DEV = '45678', '98765'
 TITLES = {'open': 'טלפון רגיל', 'custom': 'מותאם אישית', 'media': 'כשר עם נגן ומצלמה', 'kosher': 'כשר לגמרי'}
+# only the first start speaks Hebrew on this emulator; the menu that the code opens is in its own language
+ENGLISH = {'טלפון רגיל': 'Regular phone', 'כן, להגדיר': 'Yes, set it', 'המשך': 'Next'}
 bad = []
 
 
@@ -69,7 +71,7 @@ def find(text, exact=True):
 
 def tap(text, scrolls=6, exact=True):
     for _ in range(scrolls + 1):
-        b = find(text, exact)
+        b = find(text, exact) or text in ENGLISH and find(ENGLISH[text], exact)
         if b:
             sh('input tap %d %d' % ((b[0] + b[2]) // 2, (b[1] + b[3]) // 2))
             time.sleep(1)
