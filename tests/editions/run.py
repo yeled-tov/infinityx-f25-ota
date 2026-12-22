@@ -227,7 +227,7 @@ def get_filter():
     check('the list of networks', tap('בחירת רשת וויי־פיי'))
     check('the network of the emulator is in it', until(lambda: find('AndroidWifi', False), 60), sh('cmd wifi list-scan-results | head; cmd wifi status'))
     shot('f2-networks')
-    tap('AndroidWifi', 0, False)
+    until(lambda: join_network() or find('הקובץ הוא לא', False), 60)
     check('it downloads, and refuses what another one signed', until(lambda: find('הקובץ הוא לא פילטרפון המקורי', False), 90),
           [t for t, c, b in nodes() if t] + [sh('cat /data/user_de/0/org.f25.settings/files/filter; logcat -d -s f25ed | tail -5; curl -fsSL http://10.0.2.2:8098/FilterPhone.json 2>&1 | head -c 300')])
     shot('f3-not-genuine')
@@ -256,7 +256,7 @@ def after_reset():
     before, other = wait_restart()
     run('reboot', timeout=20); time.sleep(5)
     check('a restart after the reset', until(other, 90, 2) and booted())
-    check('the filter is gone', not owner() and 'Success' in sh('pm uninstall com.filterphone.app 2>&1'), sh('dpm list-owners; pm path com.filterphone.app'))
+    check('the filter is gone', not owner() and 'Success' in sh('pm block-uninstall --user 0 com.filterphone.app false 2>&1; pm uninstall com.filterphone.app 2>&1'), sh('dpm list-owners; pm uninstall com.filterphone.app 2>&1'))
     check('the filter is asked for', until(lambda: find('הטלפון הזה נמכר עם סינון', False), 60),
           front() + str([t for t, c, b in nodes() if t]))
     shot('f4-after-reset')
@@ -434,7 +434,9 @@ def main():
         serve()
         run('push', 'filter/f25-filter.good', '/data/local/tmp/f25-filter.good')
         if not REAL:
-            sh('svc data disable; cmd wifi set-wifi-enabled disabled')
+            # a new phone knows no network; this one would join its own as soon as Wi-Fi is on
+            sh('cmd wifi list-networks | while read -r id rest; do case "$id" in [0-9]*) cmd wifi forget-network $id < /dev/null ;; esac; done;'
+               'svc data disable; cmd wifi set-wifi-enabled disabled')
     time.sleep(3)
     shot('1-first')
     sh('input keyevent HOME'); time.sleep(2); sh('input keyevent BACK'); time.sleep(2)
