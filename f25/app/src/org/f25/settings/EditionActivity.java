@@ -548,10 +548,10 @@ public class EditionActivity extends CardsActivity {
         }
         if ("error".equals(step)) {
             note(getString("bad".equals(why) ? R.string.ed_bad_file : R.string.ed_failed));
-            button(R.string.ed_try_again, v -> fetch());
+            wide(R.string.ed_try_again, v -> fetch());
         } else if ("offline".equals(step) && !demo(this)) {
             note(getString(R.string.ed_no_net_now));
-            button(R.string.ed_wifi, v -> {
+            wide(R.string.ed_wifi, v -> {
                 Conf.file(this, "wifi").delete();
                 ask("act", "wifi_scan");
                 go(PAGE_WIFI);
@@ -833,6 +833,17 @@ public class EditionActivity extends CardsActivity {
         bar.setPadding(0, dp(10), 0, 0);
         page.addView(bar);
         return bar;
+    }
+
+    /** a button inside a card */
+    private void wide(int label, View.OnClickListener tap) {
+        LinearLayout line = new LinearLayout(this);
+        line.setPadding(0, dp(10), 0, 0);
+        root.addView(line);
+        big(line, label, true, tap);
+        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) line.getChildAt(0).getLayoutParams();
+        lp.width = ViewGroup.LayoutParams.MATCH_PARENT;
+        lp.setMarginStart(0);
     }
 
     private void big(LinearLayout bar, int label, boolean main, View.OnClickListener tap) {

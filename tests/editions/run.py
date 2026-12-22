@@ -9,6 +9,7 @@ import sys
 import time
 
 KIND, OUT = sys.argv[1], sys.argv[2]
+REAL = os.environ.get('F25_REAL') == '1'                 # the real filter instead of the stand-in (filter-real.yml)
 os.makedirs(OUT, exist_ok=True)
 MENU, DEV = '45678', '98765'
 TITLES = {'open': 'טלפון רגיל', 'filter': 'מסונן עם פילטרפון', 'custom': 'מותאם אישית', 'media': 'כשר עם נגן ומצלמה', 'kosher': 'כשר לגמרי'}
@@ -207,6 +208,8 @@ def owner():
 
 def get_filter():
     """from "yes" to the filter being installed: first without internet, then with a file that somebody else signed"""
+    if REAL:
+        return
     check('without internet it says so', until(lambda: find('אין אינטרנט', False), 20), [t for t, c, b in nodes() if t])
     shot('f1-offline')
     check('the list of networks', tap('בחירת רשת וויי־פיי'))
@@ -214,7 +217,7 @@ def get_filter():
     shot('f2-networks')
     tap('AndroidWifi', 0, False)
     check('it downloads, and refuses what another one signed', until(lambda: find('הקובץ הוא לא פילטרפון המקורי', False), 90),
-          [t for t, c, b in nodes() if t] + [sh('cat /data/user_de/0/org.f25.settings/files/filter; logcat -d -s f25ed | tail -5; command -v curl')])
+          [t for t, c, b in nodes() if t] + [sh('cat /data/user_de/0/org.f25.settings/files/filter; logcat -d -s f25ed | tail -5; curl -fsSL http://10.0.2.2:8098/FilterPhone.json 2>&1 | head -c 300')])
     shot('f3-not-genuine')
     check('and installs nothing', not sh('pm path com.filterphone.app').strip() and not owner())
     run('remount')
@@ -401,7 +404,8 @@ def main():
     if KIND == 'filter':
         subprocess.Popen([sys.executable, '-m', 'http.server', '8098', '--directory', 'filter'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         run('push', 'filter/f25-filter.good', '/data/local/tmp/f25-filter.good')
-        sh('svc data disable; cmd wifi set-wifi-enabled disabled')
+        if not REAL:
+            sh('svc data disable; cmd wifi set-wifi-enabled disabled')
     time.sleep(3)
     shot('1-first')
     sh('input keyevent HOME'); time.sleep(2); sh('input keyevent BACK'); time.sleep(2)
