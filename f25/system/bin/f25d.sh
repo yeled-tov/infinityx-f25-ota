@@ -11,6 +11,7 @@
 #   f25d.sh key ACTION ARG run an action of the key settings (called by f25keys)
 #   f25d.sh charge-loop N  hold the battery at N percent (started and stopped by charge_apply)
 #   f25d.sh wifi-loop      tell the app when the Wi-Fi network changes (started and stopped by wifi_apply)
+#   f25d.sh hold-loop N    choose what a long press on the navigation handle opens (started and stopped by hold_apply)
 #   f25d.sh EVENT DIR FILE (called by inotifyd)
 
 PKG=org.f25.settings
@@ -770,7 +771,7 @@ apply_all() {
     ui_apply
     name_apply
     hebdate_apply
-    [ "$LOOPS" = 1 ] && { charge_apply; wifi_apply; }     # not from "apply": init ends everything that one leaves behind
+    [ "$LOOPS" = 1 ] && { charge_apply; wifi_apply; hold_apply; }     # not from "apply": init ends everything that one leaves behind
     write_status
 }
 
@@ -943,15 +944,55 @@ translator_install() {
     r=$(pm install --user 0 -r -S "$(stat -c %s "$f")" < "$f" 2>&1); rm -f "$f"
     case "$r" in *Success*) ;; *) say "translator: $r"; tr_set error_install 0; return 0 ;; esac
     translator_tame
+    translator_hebrew
     say "translator $TR_VER installed"
     tr_set done 100
 }
 # It writes every text it translates into the system log; nobody but adb and root can read that, but it does not belong
 # there. The property silences only its tag and is gone after a restart, so "watch" sets it again.
 translator_hush() { setprop log.tag.AidlTranslationService S; }
+# Into Hebrew, for what it translates in its own window ("From the picture"); by itself it would choose English. Only on
+# a new installation, so a choice made in the translator stays.
+translator_hebrew() {
+    d=/data/user/0/$TR_PKG; f=$d/shared_prefs/app_settings.xml
+    [ -d "$d" ] && [ ! -e "$f" ] || return 0
+    mkdir -p "${f%/*}"
+    printf '%s\n' "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>" '<map>' \
+        '    <string name="default_target_language">he</string>' '</map>' > "$f"
+    chown -R "$(stat -c %u:%g "$d")" "${f%/*}"; chmod 0771 "${f%/*}"; chmod 0660 "$f"
+    chcon -R "$(ls -Zd "$d" | cut -d' ' -f1)" "${f%/*}"
+}
 translator_tame() {
     translator_hush
     for a in browser.BrowserActivity MainActivityBrowser; do pm disable "$TR_PKG/.$a" > /dev/null 2>&1; done
+}
+
+# ---------- a long press on the navigation handle: Circle to Search, or the translation on the phone ----------
+# Android's own choice stays Google. Only while there is no internet (hold_action 0), or always (2), the app's
+# ScreenSearchActivity takes its place. This cannot be left to the app: the picture of the screen may not be passed on
+# from one app to another, and Google's screen opens only for the system. Android takes such a choice for 120 seconds
+# at most and drops it by itself, so if this loop ever dies, the long press is Google's again.
+# A VPN calls itself connected also when nothing is under it, so only the networks below it count.
+net_online() {
+    dumpsys connectivity networks 2> /dev/null | sed -n 's/^ *NetworkAgentInfo{.*Capabilities: \([A-Z_&]*\).*/\&\1\&/p' \
+        | grep '&NOT_VPN&' | grep '&INTERNET&' | grep -q '&VALIDATED&'
+}
+hold_set() { cmd contextual_search set temporary-package "$@" > /dev/null 2>&1; }
+hold_apply() {
+    ran=0; [ -f /dev/f25d.hold ] && ran=1
+    case "$(get hold_action 0 0 2)" in 1) loop hold 0; [ $ran = 1 ] && hold_set ;; 2) loop hold 2 ;; *) loop hold 1 ;; esac
+}
+hold_loop() {
+    hold_set; ours=0; soon=0
+    ip -o monitor route 2> /dev/null | while :; do
+        if [ "$1" = 2 ] || { [ -d "/data/data/$TR_PKG" ] && ! net_online; }; then hold_set "$PKG" 120000; ours=1
+        elif [ $ours = 1 ]; then hold_set; ours=0; fi
+        wait=90; [ $soon -gt 0 ] && { wait=5; soon=$((soon - 1)); }
+        read -r -t $wait line; r=$?
+        if [ $r = 0 ]; then                            # a network came or went; Android needs some seconds to try it
+            while read -r -t 1 line; do :; done; soon=4
+        elif [ $r != 142 ]; then sleep 90; fi          # 142 = the time is up; anything else: "ip" is gone
+    done
 }
 
 # ---------- actions of the key settings (run by f25keys: f25d.sh key ACTION [ARG]) ----------
@@ -1060,6 +1101,8 @@ case "$1" in
         charge_loop "$2" ;;
     wifi-loop)
         wifi_loop ;;
+    hold-loop)
+        hold_loop "$2" ;;
     install)
         # manual run from a root shell: f25d.sh install (same as the app's install button)
         mkdir "$LOCK" 2> /dev/null || { echo "busy"; exit 1; }

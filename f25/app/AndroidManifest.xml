@@ -22,8 +22,6 @@
     <!-- turning the phone over to silence it (RingService); both granted by the same allowlist -->
     <uses-permission android:name="android.permission.CONTROL_INCALL_EXPERIENCE" />
     <uses-permission android:name="android.permission.MODIFY_PHONE_STATE" />
-    <!-- is there internet: Circle to Search, or a translation on the phone (ScreenSearchActivity) -->
-    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <!-- the app list for "open an app" -->
     <queries>

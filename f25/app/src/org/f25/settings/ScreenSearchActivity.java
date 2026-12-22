@@ -1,7 +1,6 @@
 package org.f25.settings;
 
 import android.app.Activity;
-import android.app.ActivityOptions;
 import android.app.AlertDialog;
 import android.app.assist.AssistStructure;
 import android.app.contextualsearch.CallbackToken;
@@ -9,10 +8,8 @@ import android.app.contextualsearch.ContextualSearchState;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
-import android.content.ComponentName;
 import android.content.DialogInterface;
 import android.content.Intent;
-import android.content.pm.ResolveInfo;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -20,8 +17,6 @@ import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.drawable.GradientDrawable;
-import android.net.ConnectivityManager;
-import android.net.NetworkCapabilities;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.HandlerThread;
@@ -52,16 +47,13 @@ import java.util.List;
 import java.util.concurrent.Executor;
 
 /**
- * What a long press on the navigation handle opens. Android gives it a picture of the screen and, on request, the texts
- * in it. With internet it passes everything on to Google's Circle to Search, as if we were not here. Without internet
- * it translates the screen in place, with the Offline Translator app as the engine; nothing leaves the phone.
+ * What a long press on the navigation handle opens when there is no internet (or always, if the user chose that); f25d.sh
+ * hold_loop makes that choice. Android gives it a picture of the screen and, on request, the texts in it. It translates
+ * the screen in place, with the Offline Translator app as the engine; nothing leaves the phone.
  */
 public class ScreenSearchActivity extends Activity {
     private static final String TAG = "F25Screen";
     private static final String EXTRA = "android.app.contextualsearch.extra.";
-    private static final String ACTION = "android.app.contextualsearch.action.LAUNCH_CONTEXTUAL_SEARCH";
-    static final String GOOGLE = "com.google.android.googlequicksearchbox";
-    static final int AUTO = 0, SEARCH = 1, TRANSLATE = 2;                  // the setting hold_action
 
     private final Handler main = new Handler(Looper.getMainLooper());
     Bitmap shot;
@@ -77,12 +69,6 @@ public class ScreenSearchActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        int what = Conf.get(this, "hold_action", AUTO);
-        if ((what == SEARCH || what == AUTO && online()) && toGoogle()) {
-            finish();
-            overridePendingTransition(0, 0);
-            return;
-        }
         Bitmap given = getIntent().getParcelableExtra(EXTRA + "SCREENSHOT");
         if (given != null) shot = given.copy(Bitmap.Config.ARGB_8888, false);     // out of the graphics memory
         getWindow().setDecorFitsSystemWindows(false);
@@ -108,28 +94,6 @@ public class ScreenSearchActivity extends Activity {
             read();
         }
         closeButton();
-    }
-
-    private boolean online() {
-        ConnectivityManager cm = getSystemService(ConnectivityManager.class);
-        NetworkCapabilities n = cm.getNetworkCapabilities(cm.getActiveNetwork());
-        return n != null && n.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
-    }
-
-    private boolean toGoogle() {
-        ResolveInfo r = getPackageManager().resolveActivity(new Intent(ACTION).setPackage(GOOGLE), 0);
-        if (r == null || r.activityInfo == null) return false;
-        Intent i = new Intent(getIntent());                      // with all that Android put in it
-        i.setPackage(null);
-        i.setComponent(new ComponentName(r.activityInfo.packageName, r.activityInfo.name));
-        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION);
-        try {
-            startActivity(i, ActivityOptions.makeCustomAnimation(this, 0, 0).toBundle());
-            return true;
-        } catch (ActivityNotFoundException | SecurityException e) {
-            Log.w(TAG, "Circle to Search", e);
-            return false;
-        }
     }
 
     // ---------------------------------------------------------------- reading the screen
@@ -294,7 +258,8 @@ public class ScreenSearchActivity extends Activity {
         Intent i = new Intent(Intent.ACTION_SEND).setType("image/png")
                 .setClassName(Translator.PACKAGE, Translator.PACKAGE + ".MainActivity")
                 .putExtra(Intent.EXTRA_STREAM, ShotProvider.uri(this))
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK
+                        | Intent.FLAG_ACTIVITY_CLEAR_TASK);      // left open on another page, it would stay there
         i.setClipData(ClipData.newRawUri("", ShotProvider.uri(this)));
         open(i);
     }

@@ -66,7 +66,8 @@ final class Translator {
     /** its list of languages to download */
     static Intent languages() {
         return new Intent(Intent.ACTION_MAIN).setClassName(PACKAGE, PACKAGE + ".MainActivity")
-                .putExtra("dev.davidv.translator.OPEN_LANGUAGE_MANAGER", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                .putExtra("dev.davidv.translator.OPEN_LANGUAGE_MANAGER", true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
     }
 
     private final ServiceConnection connection = new ServiceConnection() {
