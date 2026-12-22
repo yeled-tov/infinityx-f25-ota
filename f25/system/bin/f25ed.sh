@@ -59,47 +59,48 @@ save() {
 put() { { grep -v -e "^$1=" -e '^end=' "$ST"; echo "$1=$2"; echo "end=1"; } > "$OWN/w"; save "$OWN/w"; rm -f "$OWN/w"; }
 
 # ---------- codes ----------
-hash() { printf '%s:%s' "$1" "$2" | sha256sum | cut -c1-64; }
+# (function names: Android's shell has aliases of its own, among them r, hash, type, stop; scripts/check_sh.sh looks)
+digest() { printf '%s:%s' "$1" "$2" | sha256sum | cut -c1-64; }
 digits() { case "$1" in ''|*[!0-9]*) false ;; *) [ ${#1} -ge 4 ] && [ ${#1} -le 12 ] ;; esac; }
 # is CODE the one called NAME (menu, dev)?
 code_is() {
     digits "$1" || return 1
     s=$(val salt)
-    [ -n "$s" ] && [ -n "$(val "$2")" ] && [ "$(hash "$s" "$1")" = "$(val "$2")" ] && return 0
+    [ -n "$s" ] && [ -n "$(val "$2")" ] && [ "$(digest "$s" "$1")" = "$(val "$2")" ] && return 0
     s=$(val salt "$CODES")
-    [ -n "$s" ] && [ -n "$(val "$2" "$CODES")" ] && [ "$(hash "$s" "$1")" = "$(val "$2" "$CODES")" ]
+    [ -n "$s" ] && [ -n "$(val "$2" "$CODES")" ] && [ "$(digest "$s" "$1")" = "$(val "$2" "$CODES")" ]
 }
 has_code() { [ -n "$(val "$1")" ] || [ -n "$(val "$1" "$CODES")" ]; }
 
 # ---------- blocking ----------
 restrict() { pm set-user-restriction --user 0 "$1" "$2" > /dev/null 2>&1 || say "restriction $1 is not known here"; }
-# r RESTRICTION ITEM...: on if any of the items is blocked
-r() {
+# rule RESTRICTION ITEM...: on if any of the items is blocked
+rule() {
     n=$1; shift; v=0
     for i in "$@"; do blocked "$i" && v=1; done
     restrict "$n" $v
 }
 
 restrictions() {
-    r no_config_wifi no_wifi no_net
-    r no_change_wifi_state no_wifi no_net
-    r no_add_wifi_config no_wifi no_net
-    r no_wifi_direct no_wifi no_net
-    r no_config_mobile_networks no_data no_net
-    r no_config_tethering no_hotspot no_net
-    r no_wifi_tethering no_hotspot no_net
-    r no_bluetooth no_bluetooth
-    r no_config_vpn no_vpn no_net
-    r no_install_unknown_sources no_apk no_install
-    r no_install_unknown_sources_globally no_apk no_install
-    r no_install_apps no_install
-    r no_uninstall_apps no_uninstall
-    r no_sms no_sms
-    r no_usb_file_transfer no_usb
-    r no_physical_media no_usb
-    r no_modify_accounts no_accounts
-    r no_factory_reset no_reset
-    r no_camera no_camera
+    rule no_config_wifi no_wifi no_net
+    rule no_change_wifi_state no_wifi no_net
+    rule no_add_wifi_config no_wifi no_net
+    rule no_wifi_direct no_wifi no_net
+    rule no_config_mobile_networks no_data no_net
+    rule no_config_tethering no_hotspot no_net
+    rule no_wifi_tethering no_hotspot no_net
+    rule no_bluetooth no_bluetooth
+    rule no_config_vpn no_vpn no_net
+    rule no_install_unknown_sources no_apk no_install
+    rule no_install_unknown_sources_globally no_apk no_install
+    rule no_install_apps no_install
+    rule no_uninstall_apps no_uninstall
+    rule no_sms no_sms
+    rule no_usb_file_transfer no_usb
+    rule no_physical_media no_usb
+    rule no_modify_accounts no_accounts
+    rule no_factory_reset no_reset
+    rule no_camera no_camera
     # in every blocked phone: no second user and no safe mode to go around the blocks
     v=0; [ "$(edition)" -ge 2 ] && v=1
     restrict no_add_user $v; restrict no_user_switch $v; restrict no_safe_boot $v
@@ -141,41 +142,54 @@ browsers() {
         -d https://www.example.com 2> /dev/null | grep / | sed 's#/.*##;s/ //g' | sort -u
 }
 
+with() { cmd package query-activities --brief --user 0 "$@" 2> /dev/null | grep / | sed 's#/.*##;s/ //g' | sort -u; }
+category() { with -a android.intent.action.MAIN -c "android.intent.category.$1"; }
+
+# "app reason", one in a line
+because() { w=$1; shift; for p in $*; do echo "$p $w"; done; }
 to_hide() {
-    blocked no_gms && echo $GOOGLE
-    blocked no_play && echo com.android.vending
-    { blocked no_browser || blocked no_net; } && { echo com.android.chrome; browsers; }
-    blocked no_camera && echo $CAMERAS
-    blocked no_gallery && echo $GALLERIES
-    blocked no_recorder && echo org.lineageos.recorder
-    blocked no_files && echo com.android.documentsui
-    blocked no_sms && echo com.android.messaging com.google.android.apps.messaging
-    { blocked no_apk && blocked no_install; } && echo com.android.packageinstaller com.google.android.packageinstaller
+    blocked no_gms && because no_gms $GOOGLE
+    blocked no_play && because no_play com.android.vending
+    blocked no_browser && because no_browser com.android.chrome $(browsers)
+    blocked no_net && because no_net com.android.chrome $(browsers)
+    blocked no_camera && because no_camera $CAMERAS $(with -a android.media.action.IMAGE_CAPTURE)
+    blocked no_gallery && because no_gallery $GALLERIES $(category APP_GALLERY)
+    blocked no_recorder && because no_recorder org.lineageos.recorder $(with -a android.provider.MediaStore.RECORD_SOUND)
+    blocked no_files && because no_files com.android.documentsui com.google.android.documentsui
+    blocked no_sms && because no_sms com.android.messaging com.google.android.apps.messaging $(category APP_MESSAGING)
     strict || return
     ok="$KOSHER"
-    blocked no_camera || ok="$ok $CAMERAS"
+    blocked no_camera || ok="$ok $CAMERAS com.android.camera2"
     blocked no_gallery || ok="$ok $GALLERIES"
     blocked no_recorder || ok="$ok org.lineageos.recorder"
-    blocked no_files || ok="$ok com.android.documentsui"
+    blocked no_files || ok="$ok com.android.documentsui com.google.android.documentsui"
     blocked no_sms || ok="$ok com.android.messaging com.google.android.apps.messaging"
-    for p in $(icons); do case " $(echo $ok) " in *" $p "*) ;; *) echo "$p" ;; esac; done
+    ok=" $(echo $ok) "
+    for p in $(icons); do case "$ok" in *" $p "*) ;; *) echo "$p strict" ;; esac; done
 }
+holds() { if [ "$1" = strict ]; then strict; else blocked "$1"; fi; }
 
+# apps [new]: hides and shows. "new" = another edition was chosen, so everything is looked at afresh; otherwise what was
+# hidden and is therefore not found any more stays hidden while its reason holds.
 apps() {
-    old=$(cat "$OWN/hidden" 2> /dev/null)
-    # an app that is hidden now has no icon to be found by: what was hidden for having one stays so in a kosher phone
-    new=$( { to_hide; strict && echo "$old"; } | tr ' ' '\n' | grep . | sort -u)
-    for p in $old; do
-        echo "$new" | grep -qx "$p" || pm unhide --user 0 "$p" > /dev/null 2>&1
-    done
-    real=""
-    for p in $new; do
-        case "$p" in android|com.android.systemui|com.android.phone|com.android.settings|com.android.launcher3|$PKG) continue ;; esac
-        pm path "$p" > /dev/null 2>&1 || echo "$old" | grep -qx "$p" || continue
-        pm hide --user 0 "$p" > /dev/null 2>&1; real="$real$p
-"
-    done
-    printf '%s' "$real" > "$OWN/hidden"
+    H=$OWN/hidden; [ -f "$H" ] || : > "$H"
+    if [ "$1" = new ]; then
+        while read -r p w; do pm unhide --user 0 "$p" < /dev/null > /dev/null 2>&1; done < "$H"
+        : > "$H"
+    fi
+    { to_hide; while read -r p w; do holds "$w" && echo "$p $w"; done < "$H"; } | sort -u > "$H.new"
+    while read -r p w; do grep -q "^$p " "$H.new" || pm unhide --user 0 "$p" < /dev/null > /dev/null 2>&1; done < "$H"
+    : > "$H.now"
+    while read -r p w; do
+        # without these the phone does not start, or cannot be used
+        case "$p" in android|com.android.systemui|com.android.phone|com.android.settings|com.android.launcher3|*.packageinstaller|*.permissioncontroller|$PKG) continue ;; esac
+        if ! grep -q "^$p " "$H.now"; then
+            grep -q "^$p " "$H" || pm path "$p" < /dev/null > /dev/null 2>&1 || continue          # not on this phone
+            pm hide --user 0 "$p" < /dev/null > /dev/null 2>&1
+        fi
+        echo "$p $w" >> "$H.now"
+    done < "$H.new"
+    mv -f "$H.now" "$H"; rm -f "$H.new"
 }
 
 # apps (uid 10000 and up) get no network at all, or none over Wi-Fi / the mobile network. Calls over the network (VoLTE)
@@ -240,12 +254,12 @@ enforce() {
     # opening first: the package manager refuses some changes while a restriction is on
     firewall
     restrict no_uninstall_apps 0; restrict no_install_apps 0
-    apps
+    apps $1
     player
     pages
     restrictions
     radios
-    say "edition $(edition) is in force, $(grep -c . "$OWN/hidden") apps hidden"
+    say "edition $(edition) is in force, $(cut -d" " -f1 "$OWN/hidden" | sort -u | grep -c .) apps hidden"
 }
 
 # ---------- the first start ----------
@@ -333,8 +347,8 @@ choose() {
     s=$(val salt); [ -n "$s" ] || s=$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')
     {
         echo "edition=$e"; echo "salt=$s"
-        if digits "$new"; then echo "menu=$(hash "$s" "$new")"; elif [ -n "$(val menu)" ]; then echo "menu=$(val menu)"; fi
-        if digits "$ndev"; then echo "dev=$(hash "$s" "$ndev")"; elif [ -n "$(val dev)" ]; then echo "dev=$(val dev)"; fi
+        if digits "$new"; then echo "menu=$(digest "$s" "$new")"; elif [ -n "$(val menu)" ]; then echo "menu=$(val menu)"; fi
+        if digits "$ndev"; then echo "dev=$(digest "$s" "$ndev")"; elif [ -n "$(val dev)" ]; then echo "dev=$(val dev)"; fi
         if [ "$e" = 2 ]; then for i in $ITEMS; do [ "$(val "$i" "$1")" = 1 ] && echo "$i=1"; done; fi
         echo "end=1"
     } > "$w"
@@ -343,7 +357,7 @@ choose() {
     if ! valid "$ST"; then say "the state could not be saved"; tell failed; return; fi
     tell working
     say "edition $e was chosen"
-    enforce
+    enforce new
     if [ $first = 1 ]; then
         # the usual questions of a new phone follow, unless their app is blocked
         if strict || blocked no_gms; then provisioned; else wizard_on; fi

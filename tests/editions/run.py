@@ -105,9 +105,20 @@ def hidden():
     return sh('cat /data/system/f25/hidden').split()
 
 
-def net(uid):
-    # the emulator's own DNS server answers at 10.0.2.3
-    return 'yes' in sh('su %d sh -c "echo | timeout 5 nc -w 3 10.0.2.3 53 && echo yes"' % uid)
+WEB = None
+
+
+def net(package='com.android.chrome'):
+    """as this app (also when it is hidden), can the computer the emulator runs on be reached?"""
+    global WEB
+    if WEB is None:
+        os.makedirs('web', exist_ok=True)
+        open('web/hello', 'w').write('hello from outside')
+        WEB = subprocess.Popen([sys.executable, '-m', 'http.server', '8099', '--directory', 'web'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        time.sleep(1)
+    uid = re.search(r'(?:appId|userId)=(\d+)', sh('dumpsys package ' + package))
+    ask = 'printf "GET /hello HTTP/1.0\\r\\n\\r\\n" | timeout 6 nc 10.0.2.2 8099'
+    return 'hello from outside' in sh("su %s sh -c '%s'" % (uid.group(1) if uid else 'nobody', ask)) if uid else None
 
 
 def dial(code):
@@ -167,11 +178,10 @@ def blocks(kind):
     check('developer options are blocked', 'no_debugging_features' in r)
     icons = sh('cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER | grep / ').split()
     print('icons:', icons)
-    uid = 10250
     if kind == 'open':
         check('nothing else is blocked', not (r & {'no_config_wifi', 'no_install_unknown_sources', 'no_install_apps', 'no_factory_reset', 'no_safe_boot'}), r)
         check('nothing is hidden', not h, h)
-        check('apps have a network', net(uid))
+        check('apps have a network', net())
         return
     check('no safe mode, no second user', {'no_safe_boot', 'no_add_user'} <= r, r)
     check('no APK files', 'no_install_unknown_sources' in r, r)
@@ -179,10 +189,12 @@ def blocks(kind):
         check('no Wi-Fi settings', {'no_config_wifi', 'no_change_wifi_state'} <= r, r)
         check('Wi-Fi is off', 'disabled' in sh('cmd wifi status | head -1').lower(), sh('cmd wifi status | head -1'))
         check('mobile data stays free', 'no_config_mobile_networks' not in r)
+        check('no store, no camera', 'com.android.vending' in h and not re.search('camera|vending', ' '.join(icons)), icons)
+        check('the messages stayed', 'messaging' in ' '.join(icons), icons)
         return
     check('no internet settings', {'no_config_wifi', 'no_config_mobile_networks', 'no_config_tethering', 'no_config_vpn'} <= r, r)
     check('no installing, no accounts, no reset', {'no_install_apps', 'no_modify_accounts', 'no_factory_reset'} <= r, r)
-    check('an app has no network', not net(uid))
+    check('an app has no network', not net())
     check('Google services are hidden', 'com.google.android.gms' in h, h)
     check('no browser', not re.search('chrome|browser', ' '.join(icons)), icons)
     allowed = 'dialer|contacts|clock|calculator|settings|stk|launcher' + ('|camera|aperture|photos|gallery|glimpse|recorder|messaging|documentsui' if kind == 'media' else '')
@@ -253,12 +265,24 @@ def main():
         return
     time.sleep(8)
     shot('8-after')
+    if KIND in ('media', 'kosher'):
+        sh('input swipe 320 800 320 200 200'); time.sleep(3)
+        shot('8-drawer')
+        sh('input keyevent HOME')
     check('the choice is gone', 'Edition' not in front(), front())
     blocks(KIND)
     if KIND == 'media':
         player()
     elif KIND in ('open', 'kosher'):
         check('no player here', 'PlayerActivity' not in sh('cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER'))
+
+    if KIND != 'open':
+        r, h = restrictions(), hidden()
+        before, other = wait_restart()
+        run('reboot', timeout=20); time.sleep(5)
+        check('a restart', until(other, 90, 2) and booted())
+        time.sleep(3)
+        check('after a restart the same is blocked', restrictions() == r and hidden() == h, (sorted(restrictions() ^ r), set(hidden()) ^ set(h)))
 
     # the codes, typed in the dialer
     dial('13579')
@@ -279,7 +303,7 @@ def main():
         shot('10-open-again')
         r = restrictions()
         check('back to an open phone', not hidden() and not (r & {'no_config_wifi', 'no_install_apps', 'no_safe_boot'}), (hidden(), r))
-        check('apps have a network again', net(10250))
+        check('apps have a network again', net())
 
 
 try:

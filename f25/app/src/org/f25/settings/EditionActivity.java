@@ -56,8 +56,10 @@ public class EditionActivity extends CardsActivity {
     @Override
     protected void attachBaseContext(Context c) {
         if (fresh(c)) {
+            Locale hebrew = new Locale("iw", "IL");
+            Locale.setDefault(hebrew);                       // decides on which side texts begin
             Configuration k = new Configuration(c.getResources().getConfiguration());
-            k.setLocale(new Locale("iw", "IL"));
+            k.setLocale(hebrew);
             c = c.createConfigurationContext(k);
         }
         super.attachBaseContext(c);
