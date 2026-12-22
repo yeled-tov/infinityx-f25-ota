@@ -221,7 +221,10 @@ firewall() {
 # our own player, for phones where none can be installed (the system has none)
 player() {
     w=disable; { blocked no_play || blocked no_install; } && [ "$(edition)" != 4 ] && w=enable
-    [ $w = enable ] && pm grant --user 0 $PKG android.permission.READ_EXTERNAL_STORAGE > /dev/null 2>&1
+    # both: since Android 13 the one for all the files shows no music without the one for music
+    [ $w = enable ] && for x in READ_EXTERNAL_STORAGE READ_MEDIA_AUDIO; do
+        pm grant --user 0 $PKG android.permission.$x > /dev/null 2>&1 || say "$x was not granted"
+    done
     pm $w --user 0 $PKG/.PlayerActivity > /dev/null 2>&1
 }
 

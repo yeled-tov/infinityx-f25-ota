@@ -173,8 +173,10 @@ public class PlayerActivity extends Activity {
         page.setFocusableInTouchMode(true);                  // the keyboard stays away until the search is tapped
         setContentView(page);
         page.requestFocus();
-        if (checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED)
-            requestPermissions(new String[]{Manifest.permission.READ_EXTERNAL_STORAGE}, 1);
+        String audio = "android.permission.READ_MEDIA_AUDIO";
+        if (checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+                || checkSelfPermission(audio) != PackageManager.PERMISSION_GRANTED)
+            requestPermissions(new String[]{Manifest.permission.READ_EXTERNAL_STORAGE, audio}, 1);
     }
 
     private TextView tab(LinearLayout tabs, int label, boolean byFolder) {

@@ -251,7 +251,11 @@ def player():
     sh('input keyevent HOME')
     sh('am start -n org.f25.settings/.PlayerActivity')
     time.sleep(4)
-    check('the player shows the files', find('First song') and find('Long lecture'), [t for t, c, b in nodes() if t])
+    seen = find('First song') and find('Long lecture')
+    check('the player shows the files', seen, [t for t, c, b in nodes() if t])
+    if not seen:
+        print(sh('dumpsys package org.f25.settings | grep -E "READ_(EXTERNAL|MEDIA)"; appops get org.f25.settings'))
+        print(sh('content query --uri content://media/external/audio/media --projection title:is_ringtone:is_notification:is_alarm:is_music'))
     check('a tap plays', tap('First song', 0) and until(lambda: 'PLAYING' in state() or state() == '3', 10), state())
     time.sleep(2)
     shot('p1-player')
