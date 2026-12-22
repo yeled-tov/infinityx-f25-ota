@@ -40,16 +40,33 @@ final class HebrewDay {
         return c.getResources().getStringArray(R.array.hebday_cities);
     }
 
-    /** Saves the choice and shows it everywhere: the home and lock screen lines, and the widget. */
+    /** Saves the choice and shows it everywhere: the home and lock screen lines, the widgets, and Shabbat mode. */
     static boolean set(Context c, boolean sunset, int city) {
         prefs(c).edit().putBoolean("sunset", sunset).putString("city", (String) CITIES[city][0]).commit();
         ClockWidget.dayRuleChanged(c);
+        ZmanimWidget.update(c);
+        Modes.evaluate(c);
         return HebDateReceiver.publish(c);
     }
 
     /** where the sunset counts, or null: the date changes at midnight */
     static Sunset place(Context c) {
         return atSunset(c) ? sunset(c) : null;
+    }
+
+    /** the last cities of the list are abroad: two days of every holiday there */
+    static boolean diaspora(Context c) {
+        return (Double) CITIES[city(c)][2] < 34 || (Double) CITIES[city(c)][1] > 34;
+    }
+
+    /** the usual candle lighting of the city, in minutes before sunset */
+    static int candles(Context c) {
+        String id = (String) CITIES[city(c)][0];
+        return id.equals("jerusalem") || id.equals("petah_tikva") ? 40 : id.equals("haifa") ? 30 : diaspora(c) ? 18 : 20;
+    }
+
+    static String cityName(Context c) {
+        return cityNames(c)[city(c)];
     }
 
     /** sunset in the chosen city, whether or not the date goes by it */

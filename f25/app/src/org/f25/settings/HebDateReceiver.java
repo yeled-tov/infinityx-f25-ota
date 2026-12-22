@@ -22,6 +22,8 @@ public class HebDateReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context c, Intent i) {
         publish(c);
+        ZmanimWidget.update(c);
+        Modes.evaluate(c);
         ClockWidget.nudge(c);     // same moments matter to the widget: boot, a changed clock, time zone or language
     }
 

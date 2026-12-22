@@ -5,11 +5,15 @@
     WRITE_SECURE_SETTINGS  HebDateReceiver publishes the Hebrew date table (f25_hebtable) for the at-a-glance strip
     ACCESS_SMARTSPACE      GoogleWeather reads the weather Google feeds the at-a-glance with, for the clock widget
     BIND_APPWIDGET         GoogleWeather keeps an instance of Google's widget, the way into Google's weather screen
+    CONTROL_INCALL_EXPERIENCE  RingService is told about calls whatever the dialer is, to notice the phone being turned over
+    MODIFY_PHONE_STATE         and may then silence the ringing
 -->
 <permissions>
     <privapp-permissions package="org.f25.settings">
         <permission name="android.permission.WRITE_SECURE_SETTINGS" />
         <permission name="android.permission.ACCESS_SMARTSPACE" />
         <permission name="android.permission.BIND_APPWIDGET" />
+        <permission name="android.permission.CONTROL_INCALL_EXPERIENCE" />
+        <permission name="android.permission.MODIFY_PHONE_STATE" />
     </privapp-permissions>
 </permissions>

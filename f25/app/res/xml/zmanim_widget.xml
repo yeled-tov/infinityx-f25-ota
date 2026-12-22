@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the times of the day; ZmanimWidget sets its own alarms, updatePeriodMillis is only a safety net -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="250dp"
+    android:minHeight="50dp"
+    android:targetCellWidth="5"
+    android:targetCellHeight="1"
+    android:minResizeWidth="220dp"
+    android:minResizeHeight="50dp"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="21600000"
+    android:configure="org.f25.settings.ZmanimActivity"
+    android:widgetFeatures="reconfigurable|configuration_optional"
+    android:initialLayout="@layout/zmanim_row"
+    android:previewLayout="@layout/zmanim_row"
+    android:description="@string/zmanim_widget_sum"
+    android:widgetCategory="home_screen" />

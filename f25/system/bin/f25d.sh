@@ -9,6 +9,8 @@
 #   f25d.sh boot-commit    early in the boot: finish an update that just booted, then restart by itself
 #   f25d.sh install        install the newest update by hand (root shell)
 #   f25d.sh key ACTION ARG run an action of the key settings (called by f25keys)
+#   f25d.sh charge-loop N  hold the battery at N percent (started and stopped by charge_apply)
+#   f25d.sh wifi-loop      tell the app when the Wi-Fi network changes (started and stopped by wifi_apply)
 #   f25d.sh EVENT DIR FILE (called by inotifyd)
 
 PKG=org.f25.settings
@@ -729,6 +731,11 @@ req_new() {
 }
 
 ota_requests() {
+    req_new ring_req && ringer_set "$(get ring_to 2 0 2)"
+    req_new lower_req && { ( ring_lower ) < /dev/null > /dev/null 2>&1 & }
+    req_new full_req && { : > "$FULL"; loop charge 0; charge_apply; }
+    req_new net_req && net_list
+    req_new translator_req && start_bg translator_install
     req_new reboot_req && do_reboot
     req_new check_req && start_bg ota_check
     req_new auto_req && start_bg ota_check auto
@@ -763,6 +770,7 @@ apply_all() {
     ui_apply
     name_apply
     hebdate_apply
+    [ "$LOOPS" = 1 ] && { charge_apply; wifi_apply; }     # not from "apply": init ends everything that one leaves behind
     write_status
 }
 
@@ -778,6 +786,168 @@ cc_refresh() {
         rm -f "$f"
         say "dropped the cached carrier config $f (fix overlay applies on the next boot)"
     done
+}
+
+# ---------- loops that run only while a setting needs them ----------
+# loop NAME VALUE: keep "f25d.sh NAME-loop VALUE" running, with that value; 0 = stop it
+loop() {
+    pf=/dev/f25d.$1; p=""; v=""
+    [ -f "$pf" ] && read -r p v < "$pf"
+    if [ -n "$p" ] && ! grep -q "$1-loop" "/proc/$p/cmdline" 2> /dev/null; then p=""; fi
+    [ -n "$p" ] && [ "$v" = "$2" ] && return 0
+    [ -n "$p" ] && kill -- "-$p" 2> /dev/null
+    rm -f "$pf"
+    [ "$2" = 0 ] && return 0
+    setsid /system/bin/sh "$0" "$1-loop" "$2" < /dev/null > /dev/null 2>&1 &
+    echo "$! $2" > "$pf"
+}
+
+# ---------- battery: stop charging at a chosen level ----------
+# MediaTek's own switch. "0 1": the battery is not charged and the phone runs from the charger; "0 0": as usual. The
+# kernel forgets it at every restart. Below the level minus 5 it charges again, so it does not switch all the time.
+CHG=/proc/mtk_battery_cmd/current_cmd
+BATTERY=/sys/class/power_supply/battery
+FULL=/dev/f25d.full                          # "charge to 100% this time", until the charger is unplugged
+plugged() {
+    for f in /sys/class/power_supply/*/online; do
+        o=0; read -r o < "$f"; [ "$o" = 1 ] && return 0
+    done 2> /dev/null
+    return 1
+}
+held() { a=0; b=0; read -r a b < "$CHG" 2> /dev/null; [ "$b" = 1 ]; }
+charge_apply() {
+    [ -e "$CHG" ] || return 0
+    lim=$(get charge_limit 0 60 95)
+    loop charge "$lim"
+    if [ "$lim" = 0 ]; then
+        held && echo "0 0" > "$CHG"
+        rm -f "$FULL"
+        echo f25charge > /sys/power/wake_unlock 2> /dev/null
+    fi
+}
+charge_loop() {
+    lim=$1; lock=0
+    say "battery: holding at $lim%"
+    while :; do
+        cap=0; read -r cap < "$BATTERY/capacity"
+        if plugged; then
+            if held; then
+                if [ "$cap" -le $((lim - 5)) ] || [ -e "$FULL" ]; then echo "0 0" > "$CHG"; say "battery: $cap%, charging"; fi
+            elif [ "$cap" -ge "$lim" ] && ! [ -e "$FULL" ]; then
+                echo "0 1" > "$CHG"; say "battery: $cap%, charging stopped"
+            fi
+            # stay awake on the way up, or the phone would sleep past the level
+            if held || [ -e "$FULL" ]; then
+                [ $lock = 1 ] && { echo f25charge > /sys/power/wake_unlock; lock=0; }
+            elif [ $lock = 0 ]; then echo f25charge > /sys/power/wake_lock; lock=1; fi
+            sleep 15
+        else
+            held && echo "0 0" > "$CHG"
+            [ -e "$FULL" ] && rm -f "$FULL"
+            [ $lock = 1 ] && { echo f25charge > /sys/power/wake_unlock; lock=0; }
+            sleep 30
+        fi
+    done
+}
+
+# ---------- automatic modes: tell the app which Wi-Fi network the phone is on ----------
+# An app hears about networks only while it runs. The kernel tells here, without polling; the app is started for a
+# moment, only when the connection changed and only if one of the modes goes by a network.
+wifi_ssid() { cmd wifi status 2> /dev/null | sed -n 's/^WifiInfo: SSID: "\(.*\)", BSSID: .*/\1/p' | head -n 1; }
+modes_nudge() {
+    am broadcast --user 0 -f 0x20 -n "$PKG/.ModesReceiver" -a org.f25.settings.MODES_REFRESH --es ssid "$(wifi_ssid)" > /dev/null 2>&1
+}
+wifi_apply() { loop wifi "$(get watch_wifi 0 0 1)"; }
+wifi_loop() {
+    was=$(wifi_ssid); modes_nudge
+    ip -o monitor link dev wlan0 2> /dev/null | while read -r line; do
+        while read -r -t 3 line; do :; done            # let it settle
+        now=$(wifi_ssid)
+        [ "$now" = "$was" ] && continue
+        was=$now; modes_nudge
+    done
+}
+# the saved networks, for the app's list
+net_list() {
+    ensure_dir || return 0
+    t=$DIR/.networks.tmp
+    { wifi_ssid; echo; cmd wifi list-networks 2> /dev/null | sed -n 's/^[0-9][0-9]*  *\(.*[^ ]\)  *[^ ][^ ]*$/\1/p' | sort -u; } > "$t"
+    own "$t"; mv -f "$t" "$DIR/networks"
+}
+
+# ---------- the ringer, for the app (Android ignores it from an app that is not on the screen) ----------
+ringer_set() {
+    st=$(txn audio_set_ringer_mode); [ -n "$st" ] || return 0
+    service call audio "$st" i32 "$1" s16 android > /dev/null 2>&1
+    say "automatic mode: ringer $1"
+}
+ringing() { dumpsys telephony.registry 2> /dev/null | grep -q 'mCallState=1'; }
+ring_volume() { cmd media_session volume --stream 2 --get 2> /dev/null | sed -n 's/.*volume is \([0-9]*\) in.*/\1/p'; }
+ring_volume_set() { cmd media_session volume --stream 2 --set "$1" > /dev/null 2>&1; }
+# the phone was picked up while it rings: a third of the volume until the ringing ends
+ring_lower() {
+    was=$(ring_volume)
+    [ -n "$was" ] && [ "$was" -gt 1 ] && ringing || return 0
+    low=$(((was + 2) / 3)); i=0
+    remember ring_back "$was"
+    ring_volume_set $low
+    while ringing && [ $i -lt 120 ]; do sleep 1; i=$((i + 1)); done
+    [ "$(ring_volume)" = "$low" ] && ring_volume_set "$was"
+    remember ring_back 0
+}
+ring_restore() {   # the phone restarted in the middle of that
+    was=$(last ring_back); [ -n "$was" ] && [ "$was" != 0 ] || return 0
+    ring_volume_set "$was"; remember ring_back 0
+}
+
+# ---------- call recording (BCR, a priv-app of this system) ----------
+# The call log, for the caller's name in the file name, is a permission that Android refuses even when the user allows
+# it, unless the installer cleared it. BCR brings a tool for that; its Magisk module runs it the same way.
+BCR_APK=/system/priv-app/com.chiller3.bcr/com.chiller3.bcr.apk
+bcr_ready() {
+    [ -f $BCR_APK ] || return 0
+    v=$(stat -c %s $BCR_APK); mkdir -p "$TMPD"
+    [ "$(last bcr)" = "$v" ] && return 0
+    if CLASSPATH=$BCR_APK app_process / com.chiller3.bcr.standalone.RemoveHardRestrictionsKt > "$TMPD/bcr.txt" 2>&1; then
+        remember bcr "$v"; say "call recording: ready"
+    else
+        say "call recording: $(tail -n 1 "$TMPD/bcr.txt")"
+    fi
+    rm -f "$TMPD/bcr.txt"
+}
+
+# ---------- translating the screen without internet: the engine ----------
+# Offline Translator (open source, GPL-3.0, github.com/DavidVentura/offline-translator), installed only when the user
+# asks: this exact file, checked by its hash. Its web browser is switched off, translating the screen does not need it.
+TR_PKG=dev.davidv.translator
+TR_VER=0.8.8
+TR_SIZE=45023751
+TR_SHA=988494df830dcf3b8845f05f53227e59759b9cbe3a30a74c60cfa7d60601b434
+TR_URL=https://github.com/DavidVentura/offline-translator/releases/download/v$TR_VER/translator-arm64-noaccessibility-$TR_VER.apk
+tr_set() {
+    ensure_dir || return 0
+    t=$DIR/.translator.tmp
+    printf 'phase=%s\npct=%s\nt=%s\n' "$1" "$2" "$(date +%s)" > "$t"
+    own "$t"; mv -f "$t" "$DIR/translator"
+}
+translator_install() {
+    mkdir -p "$TMPD"; f=$TMPD/translator.apk; rm -f "$f"
+    tr_set downloading 0
+    curl -fL --retry 5 --retry-delay 5 --connect-timeout 30 -s -o "$f" "$TR_URL" & c=$!
+    while kill -0 $c 2> /dev/null; do
+        sleep 1; tr_set downloading "$(pct_of "$(stat -c %s "$f" 2> /dev/null || echo 0)" $TR_SIZE)"
+    done
+    if ! wait $c; then say "translator: download failed"; rm -f "$f"; tr_set error_download 0; return 0; fi
+    if [ "$(sha256sum "$f" | cut -c1-64)" != $TR_SHA ]; then say "translator: wrong hash"; rm -f "$f"; tr_set error_file 0; return 0; fi
+    tr_set installing 100
+    r=$(pm install --user 0 -r -S "$(stat -c %s "$f")" < "$f" 2>&1); rm -f "$f"
+    case "$r" in *Success*) ;; *) say "translator: $r"; tr_set error_install 0; return 0 ;; esac
+    translator_tame
+    say "translator $TR_VER installed"
+    tr_set done 100
+}
+translator_tame() {
+    for a in browser.BrowserActivity MainActivityBrowser; do pm disable "$TR_PKG/.$a" > /dev/null 2>&1; done
 }
 
 # ---------- actions of the key settings (run by f25keys: f25d.sh key ACTION [ARG]) ----------
@@ -842,14 +1012,19 @@ key_action() {
     esac
 }
 
-FORCE=0
+FORCE=0; LOOPS=0
 case "$1" in
     watch)
+        LOOPS=1
         tail -n 400 "$LOG" > "$LOG.tmp" 2> /dev/null; mv -f "$LOG.tmp" "$LOG"; chmod 0644 "$LOG"
         say "start (update $(getprop ro.f25.update), root $(grep -m1 ' / ' /proc/mounts | cut -d' ' -f1))"
         FORCE=1; apply_all; FORCE=0
         # the key settings switch ring / vibrate / silent; silent needs Do Not Disturb access
         cmd notification allow_dnd "$PKG" > /dev/null 2>&1
+        # the automatic modes know a Bluetooth device by its address
+        pm grant "$PKG" android.permission.BLUETOOTH_CONNECT > /dev/null 2>&1
+        ring_restore
+        bcr_ready
         cc_refresh
         ota_boot
         hebdate_refresh
@@ -876,6 +1051,10 @@ case "$1" in
         awake; ota_commit; sleepy; rmdir "$LOCK" ;;
     key)
         key_action "$2" "$3" ;;
+    charge-loop)
+        charge_loop "$2" ;;
+    wifi-loop)
+        wifi_loop ;;
     install)
         # manual run from a root shell: f25d.sh install (same as the app's install button)
         mkdir "$LOCK" 2> /dev/null || { echo "busy"; exit 1; }
@@ -883,6 +1062,6 @@ case "$1" in
         cat "$OTAST" ;;
     *)
         # inotifyd: EVENT DIR FILE - only react to the settings file itself
-        if [ "$3" = f25.conf ]; then apply_all; ota_requests; fi ;;
+        if [ "$3" = f25.conf ]; then LOOPS=1; apply_all; ota_requests; fi ;;
 esac
 exit 0

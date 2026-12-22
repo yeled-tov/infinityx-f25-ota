@@ -112,6 +112,16 @@ jobs:
           # let the F25 app write secure settings (f25_hebtable) where privapp perms are enforced
           echo "f25/system/etc/permissions/privapp-permissions-f25.xml /system/etc/permissions/privapp-permissions-f25.xml 0644" >> inject.list
           echo "extra/f25keys /system/bin/f25keys 0755" >> inject.list
+          # Call recording: BCR (github.com/chenxiaolong/BCR, GPL-3.0), its own signed release, as a priv-app. Off until
+          # the user turns it on in its settings.
+          curl -fL --retry 5 -o bcr.zip https://github.com/chenxiaolong/BCR/releases/download/v3.12/BCR-3.12-release.zip
+          echo "8f568248a5e81751631fb42d846f2230e585aae7c24f9ecc4912e18880cb53b6  bcr.zip" | sha256sum -c -
+          rm -rf bcr && mkdir bcr && unzip -q bcr.zip 'system/priv-app/*' 'system/etc/permissions/*' LICENSE -d bcr && rm bcr.zip
+          find bcr -type f
+          BCR=$(ls bcr/system/priv-app/com.chiller3.bcr/*.apk)
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify "$BCR"
+          echo "$BCR /system/priv-app/com.chiller3.bcr/com.chiller3.bcr.apk 0644" >> inject.list
+          echo "bcr/system/etc/permissions/privapp-permissions-com.chiller3.bcr.xml /system/etc/permissions/privapp-permissions-com.chiller3.bcr.xml 0644" >> inject.list
           # Launcher: Quickspace clock accent (scripts/patch_launcher.py, in-place) + Hebrew date in the
           # at-a-glance strip (scripts/strip_patch.sh: hook every date the strip formats, in all its styles, keep the
           # signing block). Each patch skips cleanly if upstream changed; the launcher is replaced if either applied.

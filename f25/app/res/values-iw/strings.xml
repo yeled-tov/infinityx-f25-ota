@@ -235,4 +235,186 @@
         <item>ניו יורק</item>
         <item>פריז</item>
     </string-array>
+
+    <!-- automatic modes -->
+    <string name="modes_title">מצבים אוטומטיים</string>
+    <string name="modes_link_sum">הטלפון משתתק לבד: בשבת, בשעות קבועות, ברשת Wi-Fi או ליד מכשיר בלוטות\'</string>
+    <string name="modes_mine">המצבים שלי</string>
+    <string name="modes_add">הוספת מצב</string>
+    <string name="modes_hint">המצבים השקטים מופיעים גם בהגדרות הטלפון, תחת \"מצבים\", ואפשר לסיים אותם מוקדם מההגדרות המהירות. כשמצב נגמר, הצליל חוזר לבד.</string>
+    <string name="mode_new_shabbat">שבת וחג</string>
+    <string name="mode_new_shabbat_sum">מהדלקת נרות עד צאת הכוכבים, לפי העיר שלך</string>
+    <string name="mode_new_time">לפי שעות</string>
+    <string name="mode_new_time_sum">למשל בשעות הסדר, או בלילה</string>
+    <string name="mode_new_wifi">לפי רשת Wi-Fi</string>
+    <string name="mode_new_wifi_sum">למשל הרשת של הכולל או של המשרד</string>
+    <string name="mode_new_bluetooth">לפי מכשיר בלוטות\'</string>
+    <string name="mode_new_bluetooth_sum">למשל הרכב</string>
+    <string name="mode_now">פעיל עכשיו</string>
+    <string name="mode_name">שם</string>
+    <string name="mode_name_shabbat">שבת וחג</string>
+    <string name="mode_name_default">שקט</string>
+    <string name="mode_when">מתי</string>
+    <string name="mode_what">מה קורה</string>
+    <string name="mode_from">משעה</string>
+    <string name="mode_to">עד שעה</string>
+    <string name="mode_next_day">עד השעה הזאת ביום שאחרי</string>
+    <string name="mode_city_sum">השעות מחושבות בטלפון, בלי מיקום ובלי אינטרנט</string>
+    <string name="mode_candles">מתחיל %1$d דקות לפני השקיעה</string>
+    <string name="mode_end">נגמר</string>
+    <string name="mode_end_stars">בצאת הכוכבים</string>
+    <string name="mode_end_tam">72 דקות אחרי השקיעה (רבנו תם)</string>
+    <string name="mode_end_stars_short">צאת הכוכבים</string>
+    <string name="mode_end_tam_short">רבנו תם</string>
+    <string name="mode_next">הקרוב: %1$s עד %2$s</string>
+    <string name="mode_pick_wifi">בחירת רשת</string>
+    <string name="mode_wifi_sum">רשת ששמורה בטלפון. המצב פעיל כל עוד הטלפון מחובר אליה.</string>
+    <string name="mode_no_wifi">לא נמצאו רשתות שמורות</string>
+    <string name="mode_pick_bluetooth">בחירת מכשיר</string>
+    <string name="mode_bluetooth_sum">מכשיר משויך. המצב פעיל כל עוד הוא מחובר.</string>
+    <string name="mode_no_bluetooth">אין מכשירים משויכים, או שהבלוטות\' כבוי</string>
+    <string name="mode_text_wifi">מחובר לרשת %1$s</string>
+    <string name="mode_text_bluetooth">מחובר אל %1$s</string>
+    <string name="mode_text_shabbat">%1$d דקות לפני השקיעה עד %2$s</string>
+    <string name="mode_starred">אנשי קשר עם כוכב יכולים לצלצל</string>
+    <string name="mode_starred_sum">אנשי קשר שסומנו כמועדפים</string>
+    <string name="mode_repeat">שיחה חוזרת יכולה לצלצל</string>
+    <string name="mode_repeat_sum">אם אותו אדם מתקשר שוב תוך 15 דקות</string>
+    <string name="mode_save">שמירה</string>
+    <string name="mode_delete">מחיקת המצב</string>
+    <string name="mode_need_name">צריך לתת למצב שם</string>
+    <string name="mode_need_day">צריך לבחור לפחות יום אחד</string>
+    <string name="mode_need_time">שתי השעות זהות</string>
+    <string name="mode_need_wifi">צריך לבחור רשת</string>
+    <string name="mode_need_bluetooth">צריך לבחור מכשיר</string>
+    <string name="days_all">כל יום</string>
+
+    <!-- times of the day -->
+    <string name="zmanim_title">זמני היום</string>
+    <string name="zmanim_link_sum">הנץ, קריאת שמע, שקיעה וצאת הכוכבים לפי העיר שלך, ווידג\'ט למסך הבית</string>
+    <string name="zmanim_widget_sum">הנץ, סוף זמן קריאת שמע, שקיעה וצאת הכוכבים, ובערב שבת גם הדלקת נרות</string>
+    <string name="zmanim_city_pick">עיר</string>
+    <string name="zmanim_prev">היום הקודם</string>
+    <string name="zmanim_next">היום הבא</string>
+    <string name="zmanim_holy">השבת או החג הקרובים</string>
+    <string name="zmanim_candles">הדלקת נרות (%1$d דקות לפני השקיעה)</string>
+    <string name="zmanim_out">יציאה</string>
+    <string name="zmanim_out_tam">יציאה לרבנו תם</string>
+    <string name="zmanim_add">הוספה למסך הבית</string>
+    <string name="zmanim_tomorrow">מחר \u00b7 %1$s</string>
+    <string name="zmanim_note">מחושב בטלפון, לפי גובה פני הים, בלי הרים ובלי גובה המקום. לא כדאי לסמוך על הדקה האחרונה.</string>
+
+    <!-- calls and battery -->
+    <string name="sec_quiet">צלצול ושקט</string>
+    <string name="flip_title">היפוך להשתקה</string>
+    <string name="flip_summary">כשהטלפון מצלצל, הנחה שלו עם המסך למטה עוצרת את הצלצול. השיחה עצמה ממשיכה להמתין.</string>
+    <string name="lift_title">צלצול חלש כשמרימים</string>
+    <string name="lift_summary">הצלצול נחלש ברגע שמרימים את הטלפון, וחוזר לעצמו אחרי השיחה</string>
+    <string name="rec_title">הקלטת שיחות</string>
+    <string name="rec_summary">אוטומטית, עובדת עם כל חייגן. פותח את ההגדרות של אפליקציית BCR.</string>
+    <string name="sec_battery">סוללה</string>
+    <string name="charge_title">עצירת הטעינה ב־</string>
+    <string name="charge_hint" formatted="false">סוללה שלא נשארת מלאה מחזיקה יותר שנים. מעל האחוז שנבחר הטלפון פועל מהמטען, והוא נטען שוב אחרי ירידה של 5%. כשהטלפון כבוי הוא נטען עד 100%.</string>
+    <string name="charge_full" formatted="false">טעינה עד 100% הפעם</string>
+    <string name="charge_full_done">עד שהמטען ינותק</string>
+
+    <!-- translating the screen -->
+    <string name="sec_screen">לחיצה ארוכה על פס הניווט</string>
+    <string name="hold_link_title">חיפוש או תרגום</string>
+    <string name="hold_link_sum">בלי אינטרנט היא מתרגמת את המסך, בתוך הטלפון</string>
+    <string name="hold_title">מה הלחיצה הארוכה פותחת</string>
+    <string name="hold_hint">התרגום נכתב על הטקסטים שבמסך. החזקה על המסך מראה את המקור, ונגיעה בטקסט מאפשרת להעתיק.</string>
+    <string name="engine_title">תרגום בלי אינטרנט</string>
+    <string name="engine_none">עוד לא מותקן</string>
+    <string name="engine_sum">את התרגום עושה Offline Translator, אפליקציה חינמית בקוד פתוח. מתקינים אותה פעם אחת, ואז מורידים בה את העברית (כ־30 מגה).</string>
+    <string name="engine_install">התקנת המתרגם</string>
+    <string name="engine_ask">תרד Offline Translator 0.8.8 (45 מגה) מהדף שלה ב־GitHub, תיבדק ותותקן. הדפדפן שבתוכה יכובה.</string>
+    <string name="engine_yes">הורדה והתקנה</string>
+    <string name="engine_downloading">מוריד: %1$s%%</string>
+    <string name="engine_installing">מתקין…</string>
+    <string name="engine_error_download">ההורדה נכשלה. כדאי לבדוק את החיבור לאינטרנט ולנסות שוב.</string>
+    <string name="engine_error">ההתקנה נכשלה</string>
+    <string name="engine_ready">מותקן</string>
+    <string name="engine_ready_sum">עכשיו צריך להוריד את העברית, וכל שפה נוספת שצריך, תחת \"שפות\".</string>
+    <string name="tr_reading">קורא את המסך…</string>
+    <string name="tr_progress">מתרגם… %1$d מתוך %2$d</string>
+    <string name="tr_done">החזקה על המסך מראה את המקור</string>
+    <string name="tr_no_picture">אין תמונה של המסך</string>
+    <string name="tr_no_text">האפליקציה הזאת לא מוסרת את הטקסטים שלה. אפשר לקרוא אותם מהתמונה.</string>
+    <string name="tr_all_hebrew">אין כאן טקסט בשפה זרה</string>
+    <string name="tr_no_hebrew">אין כאן טקסט בעברית</string>
+    <string name="tr_missing">השפה %1$s לא מותקנת</string>
+    <string name="tr_failed">התרגום לא הצליח. האם העברית מותקנת במתרגם?</string>
+    <string name="tr_not_installed">תרגום בלי אינטרנט דורש התקנה חד־פעמית</string>
+    <string name="tr_setup">להתקנה</string>
+    <string name="tr_languages">שפות</string>
+    <string name="tr_to_english">לאנגלית</string>
+    <string name="tr_to_hebrew">לעברית</string>
+    <string name="tr_picture">מהתמונה</string>
+    <string name="tr_close">סגירה</string>
+    <string name="tr_copy">העתקה</string>
+    <string-array name="mode_acts">
+        <item>שקט</item>
+        <item>שקט מוחלט</item>
+        <item>רטט בלבד</item>
+    </string-array>
+    <string-array name="mode_act_hints">
+        <item>לא נשמעות שיחות והתראות. שעון מעורר ומוזיקה כן.</item>
+        <item>לא נשמע כלום, גם לא שעון מעורר, והתראות לא מדליקות את המסך.</item>
+        <item>שיחות והתראות רוטטות.</item>
+    </string-array>
+    <string-array name="days_letters">
+        <item>א</item>
+        <item>ב</item>
+        <item>ג</item>
+        <item>ד</item>
+        <item>ה</item>
+        <item>ו</item>
+        <item>ש</item>
+    </string-array>
+    <string-array name="days_short">
+        <item>א׳</item>
+        <item>ב׳</item>
+        <item>ג׳</item>
+        <item>ד׳</item>
+        <item>ה׳</item>
+        <item>ו׳</item>
+        <item>שבת</item>
+    </string-array>
+    <string-array name="zmanim_names">
+        <item>עלות השחר (16.1°)</item>
+        <item>זמן ציצית ותפילין</item>
+        <item>הנץ החמה</item>
+        <item>סוף זמן קריאת שמע, מג״א</item>
+        <item>סוף זמן קריאת שמע, גר״א</item>
+        <item>סוף זמן תפילה, מג״א</item>
+        <item>סוף זמן תפילה, גר״א</item>
+        <item>חצות היום</item>
+        <item>מנחה גדולה</item>
+        <item>מנחה קטנה</item>
+        <item>פלג המנחה</item>
+        <item>שקיעה</item>
+        <item>צאת הכוכבים</item>
+        <item>רבנו תם</item>
+    </string-array>
+    <string-array name="zmanim_short">
+        <item>הנץ</item>
+        <item>סוף ק״ש</item>
+        <item>שקיעה</item>
+        <item>צאת הכוכבים</item>
+        <item>הדלקת נרות</item>
+        <item>יציאה</item>
+    </string-array>
+    <string-array name="charge_levels">
+        <item>ללא הגבלה</item>
+        <item>90%</item>
+        <item>85%</item>
+        <item>80%</item>
+        <item>70%</item>
+    </string-array>
+    <string-array name="hold_actions">
+        <item>עם אינטרנט חיפוש בהקפה של Google, ובלי אינטרנט תרגום</item>
+        <item>תמיד חיפוש בהקפה של Google</item>
+        <item>תמיד תרגום בתוך הטלפון</item>
+    </string-array>
 </resources>

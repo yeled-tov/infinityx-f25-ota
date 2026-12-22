@@ -20,7 +20,9 @@ F25Fix_Launcher  (com.android.launcher3, two dimens)
     layouts. Update 5 copied the layouts into an overlay, and references inside them broke (crash loop). Only
     plain values, with no references to launcher resources, belong in this overlay.
 
-F25Fix_Framework  (android, config_defaultAppPredictionService)
+F25Fix_Framework  (android, config_defaultAppPredictionService and config_defaultContextualSearchPackageName)
+    A long press on the navigation handle opens the F25 settings app's ScreenSearchActivity. With internet it hands
+    everything on to Google's Circle to Search; without, it translates the screen on the phone.
     The phone's app prediction service is the F25 settings app's PinnedAppsService instead of Google's Android
     System Intelligence (set by PixelConfigOverlayCommon_GMS, which comes before our overlays). The launcher's
     top row in the app drawer then shows the apps the user pinned (F25 settings > Home screen), in their order,
@@ -67,6 +69,7 @@ LAUNCHER_VALUES = '''<?xml version="1.0" encoding="utf-8"?>
 FRAMEWORK_VALUES = '''<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="config_defaultAppPredictionService" translatable="false">org.f25.settings/org.f25.settings.PinnedAppsService</string>
+    <string name="config_defaultContextualSearchPackageName" translatable="false">org.f25.settings</string>
 </resources>
 '''
 

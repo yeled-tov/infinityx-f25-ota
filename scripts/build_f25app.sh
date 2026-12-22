@@ -13,9 +13,13 @@ echo "build-tools: $BT"; echo "android.jar: $JAR"
 
 "$BT/aapt2" compile --dir "$APP/res" -o "$W/res.zip"
 mkdir -p "$W/gen" "$W/classes" "$W/dex" "$W/stubs"
-"$BT/aapt2" link -o "$W/app.apk" -I "$JAR" --manifest "$APP/AndroidManifest.xml" \
+# the provider's authority carries the package name, so that a test build can live next to the system app
+sed "s/\${applicationId}/${F25_TEST_PACKAGE:-org.f25.settings}/" "$APP/AndroidManifest.xml" > "$W/AndroidManifest.xml"
+"$BT/aapt2" link -o "$W/app.apk" -I "$JAR" --manifest "$W/AndroidManifest.xml" \
     --min-sdk-version 30 --target-sdk-version 30 --java "$W/gen" \
     ${F25_TEST_PACKAGE:+--rename-manifest-package "$F25_TEST_PACKAGE"} "$W/res.zip"
+# the Offline Translator app's interface (f25/app/aidl, its files, MIT licence)
+"$BT/aidl" --lang=java -I"$APP/aidl" -o "$W/gen" $(find "$APP/aidl" -name '*.aidl')
 # compile-only stubs of @SystemApi classes that the public android.jar lacks (the app prediction service);
 # they are never packaged, the framework's real classes are used at run time (see f25/app/stubs)
 javac -nowarn -source 8 -target 8 -bootclasspath "$JAR" -d "$W/stubs" \

@@ -235,4 +235,186 @@
         <item>New York</item>
         <item>Paris</item>
     </string-array>
+
+    <!-- automatic modes -->
+    <string name="modes_title">Automatic modes</string>
+    <string name="modes_link_sum">Goes quiet by itself: on Shabbat, at set hours, on a Wi-Fi network or with a Bluetooth device</string>
+    <string name="modes_mine">My modes</string>
+    <string name="modes_add">Add a mode</string>
+    <string name="modes_hint">The quiet modes also show in the phone\'s settings under Modes, and can be ended early from the quick settings. When a mode ends, the sound goes back by itself.</string>
+    <string name="mode_new_shabbat">Shabbat and holidays</string>
+    <string name="mode_new_shabbat_sum">From candle lighting until the stars come out, by your city</string>
+    <string name="mode_new_time">By the clock</string>
+    <string name="mode_new_time_sum">For example during study hours, or at night</string>
+    <string name="mode_new_wifi">On a Wi-Fi network</string>
+    <string name="mode_new_wifi_sum">For example the network of the kollel or the office</string>
+    <string name="mode_new_bluetooth">With a Bluetooth device</string>
+    <string name="mode_new_bluetooth_sum">For example the car</string>
+    <string name="mode_now">on now</string>
+    <string name="mode_name">Name</string>
+    <string name="mode_name_shabbat">Shabbat and holidays</string>
+    <string name="mode_name_default">Quiet</string>
+    <string name="mode_when">When</string>
+    <string name="mode_what">What it does</string>
+    <string name="mode_from">From</string>
+    <string name="mode_to">Until</string>
+    <string name="mode_next_day">Until that hour of the next day</string>
+    <string name="mode_city_sum">Times are calculated on the phone, without the location and without internet</string>
+    <string name="mode_candles">Starts %1$d minutes before sunset</string>
+    <string name="mode_end">Ends</string>
+    <string name="mode_end_stars">When three stars are out</string>
+    <string name="mode_end_tam">72 minutes after sunset (Rabbenu Tam)</string>
+    <string name="mode_end_stars_short">the stars</string>
+    <string name="mode_end_tam_short">Rabbenu Tam</string>
+    <string name="mode_next">Next: %1$s until %2$s</string>
+    <string name="mode_pick_wifi">Choose a network</string>
+    <string name="mode_wifi_sum">A network that is saved on the phone. The mode is on while the phone is connected to it.</string>
+    <string name="mode_no_wifi">No saved networks were found</string>
+    <string name="mode_pick_bluetooth">Choose a device</string>
+    <string name="mode_bluetooth_sum">A paired device. The mode is on while it is connected.</string>
+    <string name="mode_no_bluetooth">No paired devices, or Bluetooth is off</string>
+    <string name="mode_text_wifi">Connected to %1$s</string>
+    <string name="mode_text_bluetooth">Connected to %1$s</string>
+    <string name="mode_text_shabbat">%1$d minutes before sunset until %2$s</string>
+    <string name="mode_starred">Starred contacts may ring</string>
+    <string name="mode_starred_sum">Contacts marked as favourites</string>
+    <string name="mode_repeat">A second call may ring</string>
+    <string name="mode_repeat_sum">If the same person calls again within 15 minutes</string>
+    <string name="mode_save">Save</string>
+    <string name="mode_delete">Delete this mode</string>
+    <string name="mode_need_name">Give the mode a name</string>
+    <string name="mode_need_day">Choose at least one day</string>
+    <string name="mode_need_time">The two hours are the same</string>
+    <string name="mode_need_wifi">Choose a network</string>
+    <string name="mode_need_bluetooth">Choose a device</string>
+    <string name="days_all">Every day</string>
+
+    <!-- times of the day -->
+    <string name="zmanim_title">Times of the day</string>
+    <string name="zmanim_link_sum">Sunrise, Shma, sunset and stars by your city, and a widget for the home screen</string>
+    <string name="zmanim_widget_sum">Sunrise, the end of Shma, sunset and stars; candle lighting before Shabbat</string>
+    <string name="zmanim_city_pick">City</string>
+    <string name="zmanim_prev">The day before</string>
+    <string name="zmanim_next">The day after</string>
+    <string name="zmanim_holy">The coming Shabbat or holiday</string>
+    <string name="zmanim_candles">Candle lighting (%1$d minutes before sunset)</string>
+    <string name="zmanim_out">End</string>
+    <string name="zmanim_out_tam">End by Rabbenu Tam</string>
+    <string name="zmanim_add">Add to the home screen</string>
+    <string name="zmanim_tomorrow">Tomorrow \u00b7 %1$s</string>
+    <string name="zmanim_note">Calculated on the phone, at sea level, without hills or height. Do not wait for the last minute.</string>
+
+    <!-- calls and battery -->
+    <string name="sec_quiet">Ringing and quiet</string>
+    <string name="flip_title">Turn over to silence</string>
+    <string name="flip_summary">While the phone rings, turning it onto its face stops the ringing. The call itself goes on.</string>
+    <string name="lift_title">Quieter when picked up</string>
+    <string name="lift_summary">The ringing gets weaker as soon as the phone is picked up, and goes back after the call</string>
+    <string name="rec_title">Call recording</string>
+    <string name="rec_summary">Automatic, works with every dialer. Opens the settings of the BCR app.</string>
+    <string name="sec_battery">Battery</string>
+    <string name="charge_title">Stop charging at</string>
+    <string name="charge_hint" formatted="false">A battery that is not kept full lasts for more years. Above the level the phone runs from the charger, and it charges again after dropping 5%. While the phone is switched off it charges to 100%.</string>
+    <string name="charge_full" formatted="false">Charge to 100% this time</string>
+    <string name="charge_full_done">Until the charger is unplugged</string>
+
+    <!-- translating the screen -->
+    <string name="sec_screen">Long press on the navigation handle</string>
+    <string name="hold_link_title">Search or translate</string>
+    <string name="hold_link_sum">Without internet it translates the screen, on the phone itself</string>
+    <string name="hold_title">What a long press opens</string>
+    <string name="hold_hint">The translation is written over the texts on the screen. Hold the screen to see the original, tap a text to copy it.</string>
+    <string name="engine_title">Translation without internet</string>
+    <string name="engine_none">Not installed yet</string>
+    <string name="engine_sum">The translation is done by Offline Translator, a free open source app. It is installed once, and then Hebrew (about 30 MB) is downloaded in it.</string>
+    <string name="engine_install">Install the translator</string>
+    <string name="engine_ask">Offline Translator 0.8.8 (45 MB) will be downloaded from its page on GitHub, checked and installed. The web browser inside it will be switched off.</string>
+    <string name="engine_yes">Download and install</string>
+    <string name="engine_downloading">Downloading: %1$s%%</string>
+    <string name="engine_installing">Installing…</string>
+    <string name="engine_error_download">The download failed. Check the internet connection and try again.</string>
+    <string name="engine_error">The installation failed</string>
+    <string name="engine_ready">Installed</string>
+    <string name="engine_ready_sum">Now download Hebrew, and every other language you need, under Languages.</string>
+    <string name="tr_reading">Reading the screen…</string>
+    <string name="tr_progress">Translating… %1$d of %2$d</string>
+    <string name="tr_done">Hold the screen to see the original</string>
+    <string name="tr_no_picture">There is no picture of the screen</string>
+    <string name="tr_no_text">This app does not hand over its texts. They can be read from the picture.</string>
+    <string name="tr_all_hebrew">There is no foreign text here</string>
+    <string name="tr_no_hebrew">There is no Hebrew text here</string>
+    <string name="tr_missing">The language %1$s is not installed</string>
+    <string name="tr_failed">The translation did not work. Is Hebrew installed in the translator?</string>
+    <string name="tr_not_installed">Translating without internet needs a one-time installation</string>
+    <string name="tr_setup">To the installation</string>
+    <string name="tr_languages">Languages</string>
+    <string name="tr_to_english">To English</string>
+    <string name="tr_to_hebrew">To Hebrew</string>
+    <string name="tr_picture">From the picture</string>
+    <string name="tr_close">Close</string>
+    <string name="tr_copy">Copy</string>
+    <string-array name="mode_acts">
+        <item>Quiet</item>
+        <item>Total silence</item>
+        <item>Vibrate only</item>
+    </string-array>
+    <string-array name="mode_act_hints">
+        <item>No calls and notifications are heard. Alarms and music are.</item>
+        <item>Nothing is heard, not even alarms, and notifications do not light up the screen.</item>
+        <item>Calls and notifications vibrate.</item>
+    </string-array>
+    <string-array name="days_letters">
+        <item>S</item>
+        <item>M</item>
+        <item>T</item>
+        <item>W</item>
+        <item>T</item>
+        <item>F</item>
+        <item>S</item>
+    </string-array>
+    <string-array name="days_short">
+        <item>Sun</item>
+        <item>Mon</item>
+        <item>Tue</item>
+        <item>Wed</item>
+        <item>Thu</item>
+        <item>Fri</item>
+        <item>Sat</item>
+    </string-array>
+    <string-array name="zmanim_names">
+        <item>Dawn (16.1°)</item>
+        <item>Tallit and tefillin</item>
+        <item>Sunrise</item>
+        <item>End of Shma, Magen Avraham</item>
+        <item>End of Shma, Gra</item>
+        <item>End of morning prayer, Magen Avraham</item>
+        <item>End of morning prayer, Gra</item>
+        <item>Midday</item>
+        <item>Mincha gedola</item>
+        <item>Mincha ketana</item>
+        <item>Plag hamincha</item>
+        <item>Sunset</item>
+        <item>Stars come out</item>
+        <item>Rabbenu Tam</item>
+    </string-array>
+    <string-array name="zmanim_short">
+        <item>Sunrise</item>
+        <item>Shma until</item>
+        <item>Sunset</item>
+        <item>Stars</item>
+        <item>Candles</item>
+        <item>Shabbat ends</item>
+    </string-array>
+    <string-array name="charge_levels">
+        <item>Never</item>
+        <item>90%</item>
+        <item>85%</item>
+        <item>80%</item>
+        <item>70%</item>
+    </string-array>
+    <string-array name="hold_actions">
+        <item>With internet Google\'s Circle to Search, without it a translation</item>
+        <item>Always Google\'s Circle to Search</item>
+        <item>Always a translation on the phone</item>
+    </string-array>
 </resources>

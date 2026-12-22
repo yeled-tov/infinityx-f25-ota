@@ -30,10 +30,8 @@ import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import java.io.File;
 import java.util.Calendar;
 import java.util.Date;
-import java.util.Map;
 
 /**
  * "Custom settings": everything we added to the home screen on one page - the clock widget and its transparency, the
@@ -140,14 +138,12 @@ public class HomeSettingsActivity extends Activity {
         Switch s = new Switch(this);
         s.setText(getString(title));
         s.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        s.setChecked(!"0".equals(MainActivity.readKv(confFile()).get(key)));     // on unless switched off, as in f25d
+        s.setChecked(Conf.get(this, key, 1) != 0);     // on unless switched off, as in f25d
         s.setPadding(0, dp(6), 0, dp(2));
         s.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
             @Override
             public void onCheckedChanged(CompoundButton v, boolean on) {
-                Map<String, String> m = MainActivity.readKv(confFile());
-                m.put(key, on ? "1" : "0");
-                if (!MainActivity.writeKv(confFile(), m)) {
+                if (!Conf.set(HomeSettingsActivity.this, key, on ? 1 : 0)) {
                     Toast.makeText(HomeSettingsActivity.this, R.string.homeset_no_service, Toast.LENGTH_LONG).show();
                 }
             }
@@ -232,13 +228,6 @@ public class HomeSettingsActivity extends Activity {
         Calendar c = Calendar.getInstance();
         long at = HebrewDay.sunset(this).on(c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH));
         cityTime.setText(getString(R.string.hebday_today, DateFormat.getTimeFormat(this).format(new Date(at))));
-    }
-
-    /** read and applied by f25d, see MainActivity */
-    private File confFile() {
-        File dir = createDeviceProtectedStorageContext().getFilesDir();
-        dir.mkdirs();
-        return new File(dir, "f25.conf");
     }
 
     // ---------------------------------------------------------------- the page

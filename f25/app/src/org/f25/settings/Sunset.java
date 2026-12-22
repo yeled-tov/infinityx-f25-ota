@@ -2,11 +2,13 @@ package org.f25.settings;
 
 /**
  * Sunset at one place: the sun's upper edge on a sea-level horizon with normal refraction (90.833 degrees), by NOAA's
- * solar equations (Meeus). Good to well under a minute at the latitudes of HebrewDay's cities. No Android classes in
- * here, so that f25/app/test can check it.
+ * solar equations (Meeus). Good to well under a minute at the latitudes of HebrewDay's cities. The same equations give
+ * every other moment the sun passes a height, morning or evening (Zmanim). No Android classes in here, so that
+ * f25/app/test can check it.
  */
 final class Sunset {
     private static final long DAY = 86400000L, MINUTE = 60000L;
+    static final double HORIZON = 90.833;
     private final double lat, lon;
 
     Sunset(double lat, double lon) {
@@ -24,11 +26,17 @@ final class Sunset {
 
     /** the moment of sunset on a civil date of that place, to the nearest minute like printed calendars; -1 if the sun does not set */
     long on(int year, int month, int day) {
+        long at = at(year, month, day, HORIZON, true);
+        return at < 0 ? -1 : Math.floorDiv(at + MINUTE / 2, MINUTE) * MINUTE;
+    }
+
+    /** when the sun's centre is that many degrees from straight up, before or after noon; -1 if it never is that day */
+    long at(int year, int month, int day, double zenith, boolean evening) {
         java.util.Calendar utc = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC"));
         utc.clear();
         utc.set(year, month - 1, day);
         long midnight = utc.getTimeInMillis();
-        double minutes = 1080 - 4 * lon;                      // first guess, 18:00 by the sun
+        double minutes = (evening ? 1080 : 360) - 4 * lon;    // first guess, 18:00 or 6:00 by the sun
         for (int i = 0; i < 3; i++) {
             double t = ((midnight + minutes * MINUTE) / DAY + 2440587.5 - 2451545.0) / 36525;   // Julian centuries
             double l0 = 280.46646 + t * (36000.76983 + 0.0003032 * t);                          // mean longitude
@@ -44,11 +52,12 @@ final class Sunset {
             double y = Math.pow(Math.tan(Math.toRadians(tilt / 2)), 2);
             double equation = 4 * Math.toDegrees(y * sin(2 * l0) - 2 * e * sin(m) + 4 * e * y * sin(m) * cos(2 * l0)
                     - 0.5 * y * y * sin(4 * l0) - 1.25 * e * e * sin(2 * m));                   // minutes
-            double cosHour = cos(90.833) / (cos(lat) * cos(decl))
+            double cosHour = cos(zenith) / (cos(lat) * cos(decl))
                     - Math.tan(Math.toRadians(lat)) * Math.tan(Math.toRadians(decl));
             if (cosHour < -1 || cosHour > 1) return -1;
-            minutes = 720 + 4 * (Math.toDegrees(Math.acos(cosHour)) - lon) - equation;
+            double angle = Math.toDegrees(Math.acos(cosHour));
+            minutes = 720 + 4 * ((evening ? angle : -angle) - lon) - equation;
         }
-        return midnight + Math.round(minutes) * MINUTE;
+        return midnight + Math.round(minutes * MINUTE);
     }
 }

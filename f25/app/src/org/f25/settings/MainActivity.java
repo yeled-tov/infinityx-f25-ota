@@ -100,7 +100,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        readConf();               // HomeSettingsActivity writes to the same file
+        readConf();
         autoCheck();
         handler.post(poll);
     }
@@ -130,7 +130,7 @@ public class MainActivity extends Activity {
 
     // ---------------------------------------------------------------- data
 
-    private static String readText(File f, int max) {
+    static String readText(File f, int max) {
         try (InputStream in = new FileInputStream(f)) {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             byte[] buf = new byte[8192];
@@ -189,15 +189,20 @@ public class MainActivity extends Activity {
         conf.put("cts", num(m.get("cts"), 1));
         conf.put("pcs_fix", num(m.get("pcs_fix"), 1));
         conf.put("ui_boost", num(m.get("ui_boost"), 1));
-        conf.put("hebdate_home", num(m.get("hebdate_home"), 1));
-        conf.put("hebdate_lock", num(m.get("hebdate_lock"), 1));
         for (String k : new String[]{"check_req", "auto_req", "ota_req", "commit_req", "reboot_req"}) {
             conf.put(k, num(m.get(k), 0));
         }
     }
 
+    /** only the keys of this screen; the others in the file belong to other screens (Conf) */
     private boolean writeConf() {
-        return writeKv(confFile, conf);
+        Object[] kv = new Object[conf.size() * 2];
+        int i = 0;
+        for (Map.Entry<String, Integer> e : conf.entrySet()) {
+            kv[i++] = e.getKey();
+            kv[i++] = e.getValue();
+        }
+        return Conf.set(this, kv);
     }
 
     static boolean writeKv(File f, Map<String, ?> values) {
@@ -311,7 +316,7 @@ public class MainActivity extends Activity {
         t.setText(s);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
         if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
-        if (color != 0) t.setTextColor(color);
+        t.setTextColor(color != 0 ? color : attrColor(android.R.attr.textColorPrimary));
         return t;
     }
 
@@ -445,6 +450,87 @@ public class MainActivity extends Activity {
         hint(summary);
     }
 
+    /** the two that RingService does while the phone rings; both off = the service is off */
+    private void ringSwitch(int title, int summary, final String key) {
+        Switch s = new Switch(this);
+        s.setText(getString(title));
+        s.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        s.setChecked(Conf.get(this, key, 0) == 1);
+        s.setPadding(0, dp(8), 0, dp(2));
+        s.setOnCheckedChangeListener(new android.widget.CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(android.widget.CompoundButton v, boolean on) {
+                Conf.set(MainActivity.this, key, on ? 1 : 0);
+                RingService.enable(MainActivity.this);
+            }
+        });
+        root.addView(s);
+        hint(summary);
+    }
+
+    private static final int[] LEVELS = {0, 90, 85, 80, 70};         // same order as the string array charge_levels
+
+    private void chargeRows() {
+        root.addView(text(getString(R.string.charge_title), 16, false, 0));
+        android.widget.RadioGroup g = new android.widget.RadioGroup(this);
+        final int[] ids = new int[LEVELS.length];
+        String[] labels = getResources().getStringArray(R.array.charge_levels);
+        int now = Conf.get(this, "charge_limit", 0);
+        final Button full = new Button(this);
+        for (int i = 0; i < LEVELS.length; i++) {
+            android.widget.RadioButton b = new android.widget.RadioButton(this);
+            b.setId(ids[i] = View.generateViewId());
+            b.setText(labels[i]);
+            b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+            g.addView(b);
+            if (LEVELS[i] == now) g.check(ids[i]);
+        }
+        g.setOnCheckedChangeListener(new android.widget.RadioGroup.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(android.widget.RadioGroup group, int id) {
+                for (int i = 0; i < ids.length; i++) {
+                    if (ids[i] != id) continue;
+                    Conf.set(MainActivity.this, "charge_limit", LEVELS[i]);
+                    full.setVisibility(LEVELS[i] == 0 ? View.GONE : View.VISIBLE);
+                }
+            }
+        });
+        root.addView(g);
+        hint(R.string.charge_hint);
+        full.setText(R.string.charge_full);
+        full.setAllCaps(false);
+        full.setVisibility(now == 0 ? View.GONE : View.VISIBLE);
+        full.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                Conf.request(MainActivity.this, "full_req");
+                android.widget.Toast.makeText(MainActivity.this, R.string.charge_full_done, android.widget.Toast.LENGTH_LONG).show();
+            }
+        });
+        root.addView(full);
+    }
+
+    private void openRow(int title, int summary, final Intent page) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(0, dp(10), 0, dp(10));
+        TypedValue tv = new TypedValue();
+        getTheme().resolveAttribute(android.R.attr.selectableItemBackground, tv, true);
+        box.setBackgroundResource(tv.resourceId);
+        box.addView(text(getString(title) + "  \u203a", 16, false, 0));
+        box.addView(text(getString(summary), 13, false, secondary));
+        box.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                try {
+                    startActivity(page);
+                } catch (ActivityNotFoundException ignored) {
+                }
+            }
+        });
+        root.addView(box);
+    }
+
     private void linkRow(int title, int summary, final String... actions) {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -545,8 +631,22 @@ public class MainActivity extends Activity {
         linkRow(R.string.wfc_title, R.string.wfc_summary,
                 "android.settings.WIFI_CALLING_SETTINGS", Settings.ACTION_DATA_ROAMING_SETTINGS);
 
+        card(R.string.sec_quiet);
+        openRow(R.string.modes_title, R.string.modes_link_sum, new Intent(this, ModesActivity.class));
+        ringSwitch(R.string.flip_title, R.string.flip_summary, "flip_mute");
+        ringSwitch(R.string.lift_title, R.string.lift_summary, "lift_quiet");
+        Intent bcr = getPackageManager().getLaunchIntentForPackage("com.chiller3.bcr");
+        if (bcr != null) openRow(R.string.rec_title, R.string.rec_summary, bcr);
+
+        card(R.string.sec_screen);
+        openRow(R.string.hold_link_title, R.string.hold_link_sum, new Intent(this, TranslateSettingsActivity.class));
+
+        card(R.string.sec_battery);
+        chargeRows();
+
         card(R.string.sec_home);
         linkRow(R.string.homeset_title, R.string.homeset_summary, "org.f25.settings.HOME_SETTINGS");
+        openRow(R.string.zmanim_title, R.string.zmanim_link_sum, new Intent(this, ZmanimActivity.class));
 
         card(R.string.sec_other);
         switchRow(R.string.cts_title, R.string.cts_summary, "cts");

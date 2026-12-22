@@ -49,6 +49,7 @@ public class ClockWidget extends AppWidgetProvider {
     static void setTransparency(Context c, int percent) {
         prefs(c).edit().putInt("transparency", percent).apply();
         update(c);
+        ZmanimWidget.update(c);
     }
 
     static ComponentName component(Context c) {

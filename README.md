@@ -62,6 +62,11 @@
 | `scripts/inject_overlays.sh` | מכניס את החבילות לקובץ המערכת ובודק אותו |
 | `ota.json` | האינדקס שהטלפון קורא |
 
+## רכיבים של אחרים
+* **BCR** (הקלטת שיחות) מאת chenxiaolong, ברישיון GPL-3.0: הקובץ החתום המקורי, בלי שינוי. קוד המקור: https://github.com/chenxiaolong/BCR
+* **Offline Translator** (תרגום בלי אינטרנט) מאת DavidVentura, ברישיון GPL-3.0: לא נמצא בתמונת המערכת. הטלפון מוריד אותו מהדף
+  שלו רק אם המשתמש מבקש. קובצי הממשק ב-`f25/app/aidl` הם שלו, ברישיון MIT. https://github.com/DavidVentura/offline-translator
+
 ## בנייה ידנית
 בלשונית **Actions** ← "Build patched Infinity-X for Qin F25" ← **Run workflow**
 (אפשר לבחור גרסה מסוימת, לסמן force לבנייה מחדש, או dry_run לבדיקה בלי לפרסם).

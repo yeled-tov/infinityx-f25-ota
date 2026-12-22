@@ -292,6 +292,24 @@ public final class HebrewDate {
         return sunset > 0 && now >= sunset ? noon(now, 1).getTimeInMillis() : now;
     }
 
+    /**
+     * Shabbat or a holiday on which work is forbidden, on the civil date of that moment (its daytime).
+     * diaspora = two days of every holiday
+     */
+    static boolean holy(long millis, boolean diaspora) {
+        int fixed = fixedFromMillis(millis);
+        if (fixed % 7 == 6) return true;
+        int[] h = fixedToHeb(fixed);
+        int day = h[2];
+        switch (h[1]) {
+            case 1: return day == 15 || day == 21 || diaspora && (day == 16 || day == 22);                  // Pesach
+            case 3: return day == 6 || diaspora && day == 7;                                                // Shavuot
+            case 7: return day == 1 || day == 2 || day == 10 || day == 15 || day == 22
+                    || diaspora && (day == 16 || day == 23);                                                // Tishrei
+            default: return false;
+        }
+    }
+
     /** when the Hebrew date changes next */
     static long nextChange(long now, Sunset place) {
         for (int i = 0; place != null && i < 2; i++) {
