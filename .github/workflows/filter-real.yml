@@ -1,0 +1,69 @@
+name: Try the edition with the real filter
+
+# The edition "filter" on an emulator with the real FilterPhone from its download page, instead of the stand-in. The
+# emulator is cut off from the internet before the filter starts, so this test registers nothing at its service.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [f25-filter-real]
+
+permissions:
+  contents: read
+
+jobs:
+  real:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: The download as the phone does it
+        run: |
+          # the engine itself, with the real addresses; Android's commands are not needed for this part
+          mkdir -p t/sys t/keep t/app t/bin filter; printf '#!/bin/sh\nexit 0\n' > t/bin/chcon; cp t/bin/chcon t/bin/log; chmod +x t/bin/*; mkdir -p t/sys/f25
+          sudo apt-get install -y mksh > /dev/null
+          PATH=$PWD/t/bin:$PATH F25ED_SYS=$PWD/t/sys F25ED_KEEP=$PWD/t/keep F25ED_DIR=$PWD/t/app F25ED_FILTER=$PWD/f25/system/etc/f25-filter mksh f25/system/bin/f25ed.sh filter-get
+          cat t/app/filter; grep -q step=ready t/app/filter
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify --print-certs t/app/filter.apk | grep SHA-256
+          "$BT/apksigner" verify --print-certs t/app/filter.apk | grep "certificate SHA-256" | grep -q "$(sed -n 's/^cert=//p' f25/system/etc/f25-filter)"
+          # the same app for the emulator's processor
+          curl -fsSL -o filter/FilterPhone.apk https://api.filterphone.com/download/FilterPhone-universal.apk
+          printf '{ "files": [ { "name": "FilterPhone.apk", "size": %s, "sha256": "%s" } ] }' "$(stat -c %s filter/FilterPhone.apk)" "$(sha256sum filter/FilterPhone.apk | cut -c1-64)" > filter/FilterPhone.json
+          sed 's#^url=.*#url=http://10.0.2.2:8098#' f25/system/etc/f25-filter | tee filter/f25-filter filter/f25-filter.good
+      - name: Build
+        run: |
+          K=$(mktemp -d)
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout "$K/key.pem" -out "$K/cert.pem" -days 10000 -subj "/CN=F25 test" 2>/dev/null
+          openssl pkcs8 -topk8 -inform PEM -outform DER -in "$K/key.pem" -out "$K/key.pk8" -nocrypt
+          bash scripts/build_f25app.sh F25Settings.apk "$K/key.pk8" "$K/cert.pem"
+      - name: Emulator without the internet
+        run: |
+          sudo groupadd cutoff; sudo usermod -aG cutoff runner
+          sudo -E -u runner -g cutoff env "PATH=$PATH" "HOME=$HOME" "ANDROID_HOME=$ANDROID_HOME" "RUNNER_TEMP=$RUNNER_TEMP" bash tests/emulator.sh start
+          for t in iptables ip6tables; do sudo $t -I OUTPUT -m owner --gid-owner cutoff ! -o lo -j REJECT; done
+          export PATH=$ANDROID_HOME/platform-tools:$PATH
+          ps -o group,cmd -C qemu-system-x86_64-headless | cut -c1-80
+          adb shell 'ping -c1 -W3 8.8.8.8 > /dev/null 2>&1 && echo ping works; echo | nc -w 5 1.1.1.1 80 && echo it has the internet || echo it is cut off'
+      - name: Put the pieces into the system
+        run: |
+          export PATH=$ANDROID_HOME/platform-tools:$PATH
+          bash tests/emulator.sh writable
+          adb shell mkdir -p /system/priv-app/F25Settings
+          adb push F25Settings.apk /system/priv-app/F25Settings/
+          adb push f25/system/etc/permissions/privapp-permissions-f25.xml /system/etc/permissions/
+          adb push f25/system/bin/f25ed.sh /system/bin/
+          adb push filter/f25-filter /system/etc/
+          [ -n "$(adb shell command -v curl)" ] || adb push tests/editions/curl.sh /system/bin/curl
+          adb push tests/editions/daemon.sh /system/bin/f25test.sh
+          adb push tests/editions/test.rc /system/etc/init/f25test.rc
+          adb shell chmod 755 /system/bin/f25ed.sh /system/bin/f25test.sh /system/bin/curl
+          adb shell 'mkdir -p /data/system/f25 /mnt/vendor/nvcfg 2>/dev/null; touch /data/system/f25/fresh; settings put global device_provisioned 0; settings put secure user_setup_complete 0; sync'
+          adb reboot; sleep 8
+      - name: Try it
+        run: |
+          export PATH=$ANDROID_HOME/platform-tools:$PATH
+          F25_REAL=1 python3 tests/editions/run.py filter shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shots-real, path: shots, retention-days: 3 }

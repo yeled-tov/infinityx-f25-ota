@@ -9,6 +9,7 @@ import sys
 import time
 
 KIND, OUT = sys.argv[1], sys.argv[2]
+REAL = os.environ.get('F25_REAL') == '1'                 # the real filter instead of the stand-in (filter-real.yml)
 os.makedirs(OUT, exist_ok=True)
 MENU, DEV = '45678', '98765'
 TITLES = {'open': 'טלפון רגיל', 'filter': 'מסונן עם פילטרפון', 'custom': 'מותאם אישית', 'media': 'כשר עם נגן ומצלמה', 'kosher': 'כשר לגמרי'}
@@ -207,6 +208,8 @@ def owner():
 
 def get_filter():
     """from "yes" to the filter being installed: first without internet, then with a file that somebody else signed"""
+    if REAL:
+        return
     check('without internet it says so', until(lambda: find('אין אינטרנט', False), 20), [t for t, c, b in nodes() if t])
     shot('f1-offline')
     check('the list of networks', tap('בחירת רשת וויי־פיי'))
@@ -401,7 +404,8 @@ def main():
     if KIND == 'filter':
         subprocess.Popen([sys.executable, '-m', 'http.server', '8098', '--directory', 'filter'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         run('push', 'filter/f25-filter.good', '/data/local/tmp/f25-filter.good')
-        sh('svc data disable; cmd wifi set-wifi-enabled disabled')
+        if not REAL:
+            sh('svc data disable; cmd wifi set-wifi-enabled disabled')
     time.sleep(3)
     shot('1-first')
     sh('input keyevent HOME'); time.sleep(2); sh('input keyevent BACK'); time.sleep(2)
