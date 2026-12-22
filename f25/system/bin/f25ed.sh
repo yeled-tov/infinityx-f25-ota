@@ -13,8 +13,9 @@
 # open a blocked phone.
 
 PKG=org.f25.settings
-DIR=/data/user_de/0/$PKG/files
-OWN=${F25ED_OWN:-/data/system/f25}
+DIR=${F25ED_DIR:-/data/user_de/0/$PKG/files}
+SYS=${F25ED_SYS:-/data/system}
+OWN=$SYS/f25
 KEEP=${F25ED_KEEP:-/mnt/vendor/nvcfg/f25}
 CODES=/system/etc/f25-codes                  # "menu=..." and "dev=..." that open every phone, if the builder set them
 HOME_PAGE=$PKG/.EditionHome
@@ -34,7 +35,10 @@ preset() {
 }
 
 # ---------- the state ----------
-val() { grep -m1 "^$1=" "${2:-$ST}" 2> /dev/null | cut -d= -f2-; }
+val() {
+    [ -f "${2:-$ST}" ] || return 0
+    while IFS= read -r l || [ -n "$l" ]; do case "$l" in "$1="*) echo "${l#*=}"; return 0 ;; esac; done < "${2:-$ST}"
+}
 valid() { case "$(val edition "$1")" in [0-4]) [ -n "$(val end "$1")" ] ;; *) false ;; esac; }
 edition() { e=$(val edition); echo "${e:-0}"; }
 blocked() {
@@ -268,7 +272,7 @@ enforce() {
 WIZARDS="com.google.android.setupwizard com.google.android.pixel.setupwizard org.lineageos.setupwizard"
 used_before() {
     for f in packages.xml packages.xml.reservecopy packages-backup.xml packages.list users/0/settings_global.xml users/0/settings_secure.xml; do
-        [ -e "/data/system/$f" ] && return 0
+        [ -e "$SYS/$f" ] && return 0
     done
     return 1
 }
