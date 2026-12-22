@@ -206,9 +206,21 @@ def owner():
     return 'com.filterphone.app/' in sh('dpm list-owners')
 
 
+def join_network():
+    """one step on the way: the button of the page, or the network in its list"""
+    b = find('בחירת רשת וויי־פיי') or find('AndroidWifi', False)
+    if b:
+        sh('input tap %d %d' % ((b[0] + b[2]) // 2, (b[1] + b[3]) // 2))
+    return False
+
+
 def get_filter():
     """from "yes" to the filter being installed: first without internet, then with a file that somebody else signed"""
     if REAL:
+        # this emulator is cut off from the internet, so it leaves the network by itself: a person chooses it from the list
+        check('a network chosen from the list is used', until(lambda: join_network() or 'step=offline' not in sh('cat /data/user_de/0/org.f25.settings/files/filter'), 120, 2),
+              str([t for t, c, b in nodes() if t]) + sh('cmd wifi status | head -5; cmd wifi list-scan-results | head -4'))
+        shot('f2-joined')
         return
     check('without internet it says so', until(lambda: find('אין אינטרנט', False), 20), [t for t, c, b in nodes() if t])
     shot('f1-offline')
@@ -255,12 +267,7 @@ def after_reset():
 
     def goes_on():
         """without internet the phone may have left its network: then one is chosen from the list, as a person does"""
-        if other():
-            return True
-        b = find('בחירת רשת וויי־פיי') or find('AndroidWifi', False)
-        if b:
-            sh('input tap %d %d' % ((b[0] + b[2]) // 2, (b[1] + b[3]) // 2))
-        return False
+        return other() or join_network()
     check('it installs it and restarts', until(goes_on, 180, 3) and booted(), str([t for t, c, b in nodes() if t]) + sh('logcat -d -s f25ed | tail -4; cmd wifi status | head -5'))
     time.sleep(6)
     check('the filter manages the phone again', owner(), sh('dpm list-owners'))
