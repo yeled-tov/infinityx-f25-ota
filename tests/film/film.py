@@ -113,7 +113,7 @@ def size(h=1920):
 def clean_bar():
     sh('settings put global sysui_demo_allowed 1')
     for c in ('enter', 'clock -e hhmm 1010', 'battery -e level 100 -e plugged false', 'network -e wifi show -e level 4',
-              'network -e mobile show -e datatype none -e level 4', 'notifications -e visible false', 'status -e volume hide'):
+              'network -e mobile show -e datatype lte -e level 4', 'notifications -e visible false', 'status -e volume hide'):
         sh('am broadcast -a com.android.systemui.demo -e command ' + c)
     time.sleep(1)
 
@@ -167,17 +167,48 @@ def editions():
         until(lambda: find('כך הטלפון ייראה'), 40)
         time.sleep(0.6)
         shot(kind + '-result')
-    # the list of what can be blocked, whole: on a screen as long as the page
+    custom()
+
+
+def custom():
+    """the list of what can be blocked, whole: its beginning and its end on a long screen, put together"""
+    import numpy as np
+    from PIL import Image
     demo()
     tap('מותאם אישית')
-    size(6400)
-    shot('custom-long-0')
-    for i, t in enumerate(('בלי דפדפן', 'בלי YouTube', 'בלי חנות Google Play', 'בלי נקודה חמה', 'בלי מיקום')):
-        b = find(t)
-        if not b:
-            print('MISSING', t); missing.append(t); continue
-        touch(b)
-        shot('custom-long-%d' % (i + 1))
+    size(2880)
+    joint = [0]
+
+    def halves(name, tap_on=None):
+        sh('for i in 1 2 3; do input swipe 640 700 640 2600 150; done'); time.sleep(1.8)
+        n1 = nodes()
+        for x in n1:
+            if tap_on and x['text'] == tap_on and x['box'][3] < 2500:
+                touch(x['box']); tap_on = None; n1 = nodes(); time.sleep(1); break
+        open('a.png', 'wb').write(picture())
+        sh('for i in 1 2 3; do input swipe 640 2300 640 400 150; done'); time.sleep(1.8)
+        n2 = nodes()
+        for x in n2:
+            if tap_on and x['text'] == tap_on:
+                touch(x['box']); tap_on = None; n2 = nodes(); time.sleep(1); break
+        open('b.png', 'wb').write(picture())
+        if tap_on:
+            print('MISSING', tap_on); missing.append(tap_on)
+        a, b = (np.asarray(Image.open(p).convert('RGB')).astype(np.int16) for p in ('a.png', 'b.png'))
+        if not joint[0]:
+            strip = a[2200:2600, 100:1200:7]
+            joint[0] = min(range(200, 2100), key=lambda y: np.abs(b[y:y + 400, 100:1200:7] - strip).mean())
+            print('the halves meet at', joint[0], np.abs(b[joint[0]:joint[0] + 400, 100:1200:7] - strip).mean())
+        d = 2400 - (joint[0] + 200)                      # how much further down the end of the page is
+        Image.fromarray(np.vstack([a[:2400], b[2400 - d:]]).astype(np.uint8)).save('%s/%s.png' % (OUT, name))
+        for x in n2:
+            x['box'] = [x['box'][0], x['box'][1] + d, x['box'][2], x['box'][3] + d]
+        json.dump(n1 + n2, open('%s/%s.json' % (OUT, name), 'w', encoding='utf-8'), ensure_ascii=False, indent=0)
+        print('picture', name, len(a) + d, flush=True)
+
+    halves('custom-long-0')
+    for i, t in enumerate(('בלי נקודה חמה', 'בלי חנות Google Play', 'בלי דפדפן', 'בלי YouTube', 'בלי מיקום')):
+        halves('custom-long-%d' % (i + 1), t)
     size()
 
 
@@ -197,12 +228,12 @@ def player():
     sh('pm grant %s android.permission.READ_EXTERNAL_STORAGE; pm grant %s android.permission.READ_MEDIA_AUDIO; pm enable %s/.PlayerActivity; media volume --stream 3 --set 1' % (APP, APP, APP))
     sh('am start -W -n %s/.PlayerActivity' % APP); time.sleep(3)
     shot('player-list')
+    tap('תיקיות', 0)
+    shot('player-folders')
+    tap('הכול', 0)
     tap('הדף היומי', 2)
     time.sleep(3)
     shot('player-plays', False)
-    tap('תיקיות', 0)
-    time.sleep(1)
-    shot('player-folders', False)
     sh('input keyevent 127')
 
 
@@ -268,6 +299,8 @@ def dialer():
 size()
 sh('settings put secure user_setup_complete 1; settings put global device_provisioned 1; settings put global window_animation_scale 0; settings put global transition_animation_scale 0;'
    'settings put global animator_duration_scale 0; settings put system screen_off_timeout 1800000; svc power stayon true; wm dismiss-keyguard; settings put secure show_ime_with_hard_keyboard 0')
+sh('pm disable-user --user 0 com.android.stk; settings put global auto_time 0; settings put global auto_time_zone 0; cmd alarm set-timezone Asia/Jerusalem; setprop persist.sys.timezone Asia/Jerusalem')
+sh('date 122210102026; am broadcast -a android.intent.action.TIME_SET')
 print(sh('getprop persist.sys.locale; getprop persist.sys.timezone; date'))
 clean_bar()
 for part in (editions, content, player, pages, home, dialer):

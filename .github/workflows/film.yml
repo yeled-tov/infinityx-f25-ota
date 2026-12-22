@@ -37,6 +37,7 @@ jobs:
       - name: Film
         run: |
           export PATH=$ANDROID_HOME/platform-tools:$PATH
+          pip install -q numpy pillow
           python3 tests/film/film.py film
       - uses: actions/upload-artifact@v4
         if: always()

@@ -1,0 +1,41 @@
+name: The video
+
+# puts the video together from the pictures of the last film.yml run
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [f25-video]
+    paths: ["tests/film/video.py", "tests/film/pictures/**", ".github/workflows/video.yml"]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  video:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pictures, font, tools
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          R=$(gh run list -R "$GITHUB_REPOSITORY" --workflow film.yml --branch f25-video --status success --limit 1 --json databaseId -q '.[0].databaseId'); echo "pictures of run $R"
+          gh run download "$R" -R "$GITHUB_REPOSITORY" -n film -D film
+          curl -fsSL -o Heebo.ttf 'https://raw.githubusercontent.com/google/fonts/main/ofl/heebo/Heebo%5Bwght%5D.ttf'
+          command -v ffmpeg || { sudo apt-get update -q; sudo apt-get install -yq ffmpeg > /dev/null; }
+          pip install -q numpy pillow opencv-python-headless python-bidi
+      - name: Video
+        run: |
+          python3 tests/film/video.py film Heebo.ttf F25.mp4
+          ls -l F25.mp4; ffprobe -v error -show_entries stream=codec_name,width,height,duration F25.mp4
+          python3 tests/film/video.py film Heebo.ttf sheet1.png 2.5 7 10 13 17 20 24
+          python3 tests/film/video.py film Heebo.ttf sheet2.png 28 32 36 40 45 50 54
+          python3 tests/film/video.py film Heebo.ttf sheet3.png 58 61 64 68 73 76 81
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: video, path: "*.mp4", retention-days: 14 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: sheets, path: "sheet*.png", retention-days: 14 }
