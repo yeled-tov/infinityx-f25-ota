@@ -35,6 +35,12 @@ ask act=dial code=98765; is "and closes" "$(state dev)" ""
 ask act=dial code=45678; is "the menu code" "$(state phase)" open
 ask act=choose want=2 no_wifi=1 no_sms=1
 is "made to measure, by the code" "$(edition) $(state no_wifi)$(state no_sms)$(state no_camera)" "2 11"
+is "Wi-Fi stays off, the rest that was off is on again" "$(tr '\n' ' ' < "$W/sys/f25/off")$(grep -c 'svc data enable\|sensor_privacy disable' "$W/calls")" "wifi 2"
+ask act=dial code=45678; ask act=choose want=1
+is "a regular phone gets its Wi-Fi back" "$(edition) $(cat "$W/sys/f25/off")$(grep -c 'set-wifi-enabled enabled' "$W/calls")" "1 1"
+ed boot; ed boot
+is "and nobody turns it on again later" "$(grep -c 'set-wifi-enabled enabled\|svc data enable' "$W/calls")" 2
+ask act=dial code=45678; ask act=choose want=2 no_wifi=1 no_sms=1
 
 rm -rf "$W/sys" "$W/app"; mkdir "$W/sys" "$W/app"; ed early; ed boot       # a factory reset
 is "after a factory reset the same phone" "$(edition) $(state no_wifi)$(state fresh)" "2 1"

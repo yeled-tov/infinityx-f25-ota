@@ -13,7 +13,7 @@ os.makedirs(OUT, exist_ok=True)
 MENU, DEV = '45678', '98765'
 TITLES = {'open': 'טלפון רגיל', 'custom': 'מותאם אישית', 'media': 'כשר עם נגן ומצלמה', 'kosher': 'כשר לגמרי'}
 # only the first start speaks Hebrew on this emulator; the menu that the code opens is in its own language
-ENGLISH = {'טלפון רגיל': 'Regular phone', 'כן, להגדיר': 'Yes, set it', 'המשך': 'Next'}
+ENGLISH = {'טלפון רגיל': 'Regular phone', 'כן, להגדיר': 'Yes, set it', 'המשך': 'Next', 'תיקיות': 'Folders'}
 bad = []
 
 
@@ -265,9 +265,11 @@ def player():
     sh('cmd statusbar expand-notifications'); time.sleep(2)
     shot('p2-notification')
     sh('cmd statusbar collapse'); time.sleep(1)
-    sh('am start -n org.f25.settings/.PlayerActivity'); time.sleep(3)
-    names = [t for t, c, b in nodes() if t]
-    check('the headset key went to the next song', names.count('Long lecture') + names.count('Second song') > 2, names)
+    sh('am start -n org.f25.settings/.PlayerActivity')
+    began = time.time()
+    now = until(lambda: [t for t, c, b in nodes() if t == 'Long lecture'][1:], 15)      # in the list, and as what plays
+    check('the headset key went to the next song', now, [t for t, c, b in nodes() if t])
+    print('   the page shows it after %.1f s' % (time.time() - began))
     tap('Long lecture', 0); time.sleep(3)
     for _ in range(4):
         tap('+15', 0)

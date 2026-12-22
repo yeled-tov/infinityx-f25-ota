@@ -236,14 +236,26 @@ pages() {
     done
 }
 
+# turn WHAT ON OFF ITEM...: off while one of the items is blocked; back on if it was this that turned it off
+turn() {
+    what=$1; on=$2; off=$3; shift 3
+    for item in "$@"; do
+        blocked "$item" || continue
+        eval "$off" > /dev/null 2>&1
+        grep -qx "$what" "$OWN/off" 2> /dev/null || echo "$what" >> "$OWN/off"
+        return 0
+    done
+    grep -qx "$what" "$OWN/off" 2> /dev/null || return 0
+    eval "$on" > /dev/null 2>&1
+    grep -vx "$what" "$OWN/off" > "$OWN/off.new"; mv -f "$OWN/off.new" "$OWN/off"
+}
 # before the restrictions: with them on, Android refuses to switch these also to root
 radios() {
-    for n in no_change_wifi_state no_config_wifi no_config_mobile_networks no_bluetooth; do restrict $n 0; done
-    { blocked no_wifi || blocked no_net; } && { cmd wifi set-wifi-enabled disabled || svc wifi disable; } > /dev/null 2>&1
-    { blocked no_data || blocked no_net; } && svc data disable > /dev/null 2>&1
-    blocked no_bluetooth && cmd bluetooth_manager disable > /dev/null 2>&1
-    if blocked no_camera; then cmd sensor_privacy enable 0 camera > /dev/null 2>&1; fi
-    return 0
+    for item in no_change_wifi_state no_config_wifi no_config_mobile_networks no_bluetooth; do restrict $item 0; done
+    turn wifi 'cmd wifi set-wifi-enabled enabled || svc wifi enable' 'cmd wifi set-wifi-enabled disabled || svc wifi disable' no_wifi no_net
+    turn data 'svc data enable' 'svc data disable' no_data no_net
+    turn bluetooth 'cmd bluetooth_manager enable' 'cmd bluetooth_manager disable' no_bluetooth
+    turn camera 'cmd sensor_privacy disable 0 camera' 'cmd sensor_privacy enable 0 camera' no_camera
 }
 
 # what the app may know: the edition, what is blocked, whether there is a code
