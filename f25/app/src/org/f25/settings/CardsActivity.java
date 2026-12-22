@@ -50,6 +50,12 @@ abstract class CardsActivity extends Activity {
         rebuild();
     }
 
+    /** another page in the same window: it begins at its top */
+    protected final void rebuildFromTop() {
+        scroll = null;
+        rebuild();
+    }
+
     protected final void rebuild() {
         final int y = scroll == null ? 0 : scroll.getScrollY();
         scroll = new ScrollView(this);

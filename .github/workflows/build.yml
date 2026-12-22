@@ -170,6 +170,7 @@ jobs:
           echo "f25/system/bin/f25d.sh /system/bin/f25d.sh 0755" >> inject.list
           bash scripts/check_sh.sh f25/system/bin/*.sh
           echo "f25/system/bin/f25ed.sh /system/bin/f25ed.sh 0755" >> inject.list
+          echo "f25/system/etc/f25-filter /system/etc/f25-filter 0644" >> inject.list
           # Pixel build fingerprint for the built-in, process-scoped Play Integrity fix (f25d turns it on per device).
           # So a fresh flash is certified out of the box with a CURRENT beta, bake the root f25-pif.json that the
           # daily "Refresh Play Integrity fingerprint" workflow keeps up to date; on the phone f25d pif_sync then

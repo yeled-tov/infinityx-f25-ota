@@ -24,8 +24,14 @@ jobs:
           openssl req -x509 -newkey rsa:2048 -nodes -keyout "$K/key.pem" -out "$K/cert.pem" -days 10000 -subj "/CN=F25 test" 2>/dev/null
           openssl pkcs8 -topk8 -inform PEM -outform DER -in "$K/key.pem" -out "$K/key.pk8" -nocrypt
           bash scripts/build_f25app.sh F25Settings.apk "$K/key.pk8" "$K/cert.pem"
+          bash tests/editions/stand-in/build.sh filter "$K/key.pk8" "$K/cert.pem"
       - uses: actions/upload-artifact@v4
-        with: { name: app, path: F25Settings.apk, retention-days: 1 }
+        with:
+          name: app
+          path: |
+            F25Settings.apk
+            filter
+          retention-days: 1
 
   try:
     needs: app
@@ -34,7 +40,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        edition: [open, custom, media, kosher, rescue]
+        edition: [open, filter, custom, media, kosher, rescue]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -49,9 +55,11 @@ jobs:
           adb push F25Settings.apk /system/priv-app/F25Settings/
           adb push f25/system/etc/permissions/privapp-permissions-f25.xml /system/etc/permissions/
           adb push f25/system/bin/f25ed.sh /system/bin/
+          adb push filter/f25-filter /system/etc/
+          [ -n "$(adb shell command -v curl)" ] || adb push tests/editions/curl.sh /system/bin/curl
           adb push tests/editions/daemon.sh /system/bin/f25test.sh
           adb push tests/editions/test.rc /system/etc/init/f25test.rc
-          adb shell chmod 755 /system/bin/f25ed.sh /system/bin/f25test.sh
+          adb shell chmod 755 /system/bin/f25ed.sh /system/bin/f25test.sh /system/bin/curl
           # as a phone that starts for the first time
           adb shell 'mkdir -p /data/system/f25 /mnt/vendor/nvcfg 2>/dev/null; touch /data/system/f25/fresh; settings put global device_provisioned 0; settings put secure user_setup_complete 0; sync'
           adb reboot; sleep 8

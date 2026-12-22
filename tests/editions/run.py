@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Tries one edition from start to end on an emulator: the first start, the choice on the screen, the restart, what is
-really blocked, the codes in the dialer, and the way back to an open phone. usage: run.py open|custom|media|kosher|rescue OUT_DIR
-"rescue" hides something Android cannot start without, and the phone has to help itself."""
+really blocked, the codes in the dialer, and the way back to an open phone. usage: run.py open|filter|custom|media|kosher|rescue OUT_DIR
+"filter" gets a stand-in filter from this computer (stand-in/build.sh, folder "filter"), "rescue" hides something Android cannot start without, and the phone has to help itself."""
 import os
 import re
 import subprocess
@@ -9,9 +9,10 @@ import sys
 import time
 
 KIND, OUT = sys.argv[1], sys.argv[2]
+REAL = os.environ.get('F25_REAL') == '1'                 # the real filter instead of the stand-in (filter-real.yml)
 os.makedirs(OUT, exist_ok=True)
 MENU, DEV = '45678', '98765'
-TITLES = {'open': 'טלפון רגיל', 'custom': 'מותאם אישית', 'media': 'כשר עם נגן ומצלמה', 'kosher': 'כשר לגמרי'}
+TITLES = {'open': 'טלפון רגיל', 'filter': 'מסונן עם פילטרפון', 'custom': 'מותאם אישית', 'media': 'כשר עם נגן ומצלמה', 'kosher': 'כשר לגמרי'}
 # only the first start speaks Hebrew on this emulator; the menu that the code opens is in its own language
 ENGLISH = {'טלפון רגיל': 'Regular phone', 'כן, להגדיר': 'Yes, set it', 'המשך': 'Next', 'תיקיות': 'Folders'}
 bad = []
@@ -188,6 +189,8 @@ def choose(kind, codes):
     shot('6-sure')
     before, other = wait_restart()
     check('yes', tap('כן, להגדיר'))
+    if kind == 'filter':
+        get_filter()
     time.sleep(1)
     shot('7-working')
     ok = until(other, 90, 2)
@@ -199,6 +202,71 @@ def choose(kind, codes):
     return True
 
 
+def owner():
+    return 'com.filterphone.app/' in sh('dpm list-owners')
+
+
+def get_filter():
+    """from "yes" to the filter being installed: first without internet, then with a file that somebody else signed"""
+    if REAL:
+        return
+    check('without internet it says so', until(lambda: find('אין אינטרנט', False), 20), [t for t, c, b in nodes() if t])
+    shot('f1-offline')
+    check('the list of networks', tap('בחירת רשת וויי־פיי'))
+    check('the network of the emulator is in it', until(lambda: find('AndroidWifi', False), 60), sh('cmd wifi list-scan-results | head; cmd wifi status'))
+    shot('f2-networks')
+    tap('AndroidWifi', 0, False)
+    check('it downloads, and refuses what another one signed', until(lambda: find('הקובץ הוא לא פילטרפון המקורי', False), 90),
+          [t for t, c, b in nodes() if t] + [sh('cat /data/user_de/0/org.f25.settings/files/filter; logcat -d -s f25ed | tail -5; curl -fsSL http://10.0.2.2:8098/FilterPhone.json 2>&1 | head -c 300')])
+    shot('f3-not-genuine')
+    check('and installs nothing', not sh('pm path com.filterphone.app').strip() and not owner())
+    run('remount')
+    sh('cat /data/local/tmp/f25-filter.good > /system/etc/f25-filter')
+    check('try again', tap('לנסות שוב'))
+
+
+server = None
+
+
+def serve():
+    """the download page of the filter"""
+    global server
+    server = subprocess.Popen([sys.executable, '-m', 'http.server', '8098', '--directory', 'filter'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def after_reset():
+    """a factory reset takes the filter away: the phone asks for it again and nothing else can be done"""
+    server.kill(); server.wait()                         # or it is installed before anybody can look
+    sh('pm enable --user 0 org.f25.settings/.EditionHome; settings put global device_provisioned 0; settings put secure user_setup_complete 0'); time.sleep(12)
+    sh('stop'); time.sleep(3)                            # so that Android does not write again what is taken away
+    sh('rm -f /data/system/device_owner_2.xml /data/system/device_policies.xml; touch /data/system/f25/filter_first /data/system/f25/reset;'
+       'sync')
+    before, other = wait_restart()
+    run('reboot', timeout=20); time.sleep(5)
+    check('a restart after the reset', until(other, 90, 2) and booted())
+    check('the filter is gone', not owner() and 'Success' in sh('pm uninstall com.filterphone.app 2>&1'), sh('dpm list-owners; pm path com.filterphone.app'))
+    check('the filter is asked for', until(lambda: find('הטלפון הזה נמכר עם סינון', False), 60),
+          front() + str([t for t, c, b in nodes() if t]))
+    shot('f4-after-reset')
+    sh('input keyevent BACK; sleep 1; input keyevent HOME'); time.sleep(2)
+    check('there is no way around it', 'EditionActivity' in front(), front())
+    before, other = wait_restart()
+    serve()
+
+    def goes_on():
+        """without internet the phone may have left its network: then one is chosen from the list, as a person does"""
+        if other():
+            return True
+        b = find('בחירת רשת וויי־פיי') or find('AndroidWifi', False)
+        if b:
+            sh('input tap %d %d' % ((b[0] + b[2]) // 2, (b[1] + b[3]) // 2))
+        return False
+    check('it installs it and restarts', until(goes_on, 180, 3) and booted(), str([t for t, c, b in nodes() if t]) + sh('logcat -d -s f25ed | tail -4; cmd wifi status | head -5'))
+    time.sleep(6)
+    check('the filter manages the phone again', owner(), sh('dpm list-owners'))
+    check('and the phone can be used', 'EditionActivity' not in front(), front())
+
+
 def blocks(kind):
     r, h = restrictions(), hidden()
     print('restrictions:', sorted(r))
@@ -207,6 +275,15 @@ def blocks(kind):
     check('developer options are blocked', 'no_debugging_features' in r)
     icons = sh('cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER | grep / ').split()
     print('icons:', icons)
+    if kind == 'filter':
+        check('the filter manages the phone', owner(), sh('dpm list-owners'))
+        check('it could set its own rules', 'no_config_vpn' in r, r)
+        check('it cannot be removed', 'Success' not in sh('pm uninstall com.filterphone.app 2>&1') and sh('pm path com.filterphone.app').strip())
+        sh('settings put secure user_setup_complete 1; settings put global device_provisioned 1')
+        check('its page opens by itself, once', until(lambda: 'com.filterphone.app' in front(), 30), front())
+        shot('f5-filter-page')
+        check('nothing else is blocked', not (r & {'no_config_wifi', 'no_install_apps'}) and not h, (r, h))
+        return
     if kind == 'open':
         check('nothing else is blocked', not (r & {'no_config_wifi', 'no_install_unknown_sources', 'no_install_apps', 'no_factory_reset', 'no_safe_boot'}), r)
         check('nothing is hidden', not h, h)
@@ -346,6 +423,11 @@ def main():
     check('first start', booted(300), sh('logcat -d -s f25ed | tail'))
     ok = until(lambda: 'EditionActivity' in front(), 60)
     check('the choice is on the screen', ok, front())
+    if KIND == 'filter':
+        serve()
+        run('push', 'filter/f25-filter.good', '/data/local/tmp/f25-filter.good')
+        if not REAL:
+            sh('svc data disable; cmd wifi set-wifi-enabled disabled')
     time.sleep(3)
     shot('1-first')
     sh('input keyevent HOME'); time.sleep(2); sh('input keyevent BACK'); time.sleep(2)
@@ -401,6 +483,16 @@ def main():
     shot('9-menu-again')
     crashes()
     if not opened or KIND == 'open':
+        return
+    if KIND == 'filter':
+        check('the card of the open phone', tap(TITLES['open']))
+        check('yes', tap('כן, להגדיר'))
+        check('another choice does not remove the filter', until(lambda: find('הסינון עדיין מנהל', False) or find('The filter is still the manager', False), 20),
+              [t for t, c, b in nodes() if t])
+        shot('9-filter-stays')
+        check('it is still the manager', owner())
+        after_reset()
+        crashes()
         return
     if choose('open', False):
         time.sleep(5)

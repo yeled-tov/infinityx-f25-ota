@@ -1,0 +1,41 @@
+name: The editions as a demonstration app
+
+# The choice of an edition as an app without any permission (f25/demo): to see on any phone how it looks
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [f25-editions]
+    paths: ["f25/app/**", "f25/demo/**", "tests/demo/**", ".github/workflows/demo.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          K=$(mktemp -d)
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout "$K/key.pem" -out "$K/cert.pem" -days 10000 -subj "/CN=F25 demo" 2>/dev/null
+          openssl pkcs8 -topk8 -inform PEM -outform DER -in "$K/key.pem" -out "$K/key.pk8" -nocrypt
+          F25_MANIFEST=f25/demo/AndroidManifest.xml F25_TEST_PACKAGE=org.f25.demo bash scripts/build_f25app.sh F25Demo.apk "$K/key.pk8" "$K/cert.pem"
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/aapt2" dump permissions F25Demo.apk
+          ! "$BT/aapt2" dump permissions F25Demo.apk | grep uses-permission     # it must not be able to do anything
+          sha256sum F25Demo.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: F25Demo, path: F25Demo.apk, retention-days: 14 }
+      - name: Emulator
+        run: bash tests/emulator.sh start
+      - name: Try it
+        run: |
+          export PATH=$ANDROID_HOME/platform-tools:$PATH
+          adb install -r F25Demo.apk
+          python3 tests/demo/run.py shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shots-demo, path: shots, retention-days: 7 }

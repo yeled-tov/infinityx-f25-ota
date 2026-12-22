@@ -2,6 +2,12 @@ package org.f25.settings;
 
 import android.app.AlertDialog;
 import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.content.pm.Signature;
+import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
@@ -10,40 +16,65 @@ import android.os.Looper;
 import android.text.Editable;
 import android.text.InputFilter;
 import android.text.InputType;
+import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.File;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.TreeMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
- * Which phone this will be: open, blocked by choice, or kosher. It is the home screen of a new phone until the choice is
- * made; later it opens only by a code in the dialer. It only asks: f25ed.sh, which runs as root, checks the code and does
- * the blocking, and tells what is in force in the file "edition".
+ * Which phone this will be: open, filtered, blocked by choice, or kosher. It is the home screen of a new phone until the
+ * choice is made; later it opens only by a code in the dialer. It only asks: f25ed.sh, which runs as root, checks the
+ * code and does the blocking, and tells what is in force in the file "edition".
+ *
+ * The same page is also built as an app of its own, to show it to people (f25/demo): that one has no
+ * permission at all, writes no request, and ends with a picture of the phone that would have come out.
  */
 public class EditionActivity extends CardsActivity {
-    static final int OPEN = 1, CUSTOM = 2, MEDIA = 3, KOSHER = 4;
+    static final int OPEN = 1, CUSTOM = 2, MEDIA = 3, KOSHER = 4, FILTERED = 5;
+    static final String FILTER = "filter";
 
     /** the names of the blocks in f25ed.sh, in the groups of the page */
     private static final Object[][] GROUPS = {
-            {R.string.ed_group_net, "no_net", "no_wifi", "no_data", "no_hotspot", "no_bluetooth", "no_vpn"},
-            {R.string.ed_group_apps, "no_play", "no_apk", "no_install", "no_gms", "no_browser", "no_uninstall"},
+            {R.string.ed_group_net, "no_net", "no_wifi", "no_data", "no_roaming", "no_hotspot", "no_bluetooth", "no_vpn"},
+            {R.string.ed_group_apps, "no_play", "no_apk", "no_install", "no_uninstall", "no_gms", "no_browser", "no_youtube", "no_search"},
             {R.string.ed_group_media, "no_sms", "no_camera", "no_gallery", "no_recorder", "no_files"},
-            {R.string.ed_group_system, "no_usb", "no_accounts", "no_reset"},
+            {R.string.ed_group_system, "no_usb", "no_accounts", "no_location", "no_time", "no_reset"},
     };
+    /** the first one of a line takes the others with it */
+    private static final String[][] COVERS = {
+            {"no_net", "no_wifi", "no_data", "no_roaming", "no_hotspot", "no_vpn", "no_browser", "no_youtube", "no_search"},
+            {"no_data", "no_roaming"},
+            {"no_install", "no_apk"},
+            {"no_gms", "no_play", "no_search"},
+    };
+    /** what the kosher phones block; the same as preset() in f25ed.sh (tests/editions/unit.sh compares them) */
+    private static final String PRESET_3 = "no_net no_wifi no_data no_hotspot no_vpn no_play no_apk no_install no_gms no_browser no_accounts no_uninstall no_reset";
+    private static final String PRESET_4 = "no_net no_wifi no_data no_hotspot no_vpn no_play no_apk no_install no_gms no_browser no_sms no_camera no_gallery no_recorder no_files no_usb no_accounts no_uninstall no_reset";
 
-    private static final int PAGE_CHOOSE = 0, PAGE_CUSTOM = 1, PAGE_CODES = 2, PAGE_WORKING = 3;
+    private static final int PAGE_CHOOSE = 0, PAGE_CUSTOM = 1, PAGE_CODES = 2, PAGE_WORKING = 3, PAGE_SURE = 4, PAGE_GET = 5, PAGE_WIFI = 6,
+            PAGE_RESULT = 7;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Map<String, Boolean> picked = new LinkedHashMap<>();
@@ -55,7 +86,7 @@ public class EditionActivity extends CardsActivity {
     /** a new phone speaks Hebrew before anybody chose a language */
     @Override
     protected void attachBaseContext(Context c) {
-        if (fresh(c)) {
+        if (fresh(c) || "1".equals(state(c).get("filter_first"))) {
             Locale hebrew = new Locale("iw", "IL");
             Locale.setDefault(hebrew);                       // decides on which side texts begin
             Configuration k = new Configuration(c.getResources().getConfiguration());
@@ -65,36 +96,52 @@ public class EditionActivity extends CardsActivity {
         super.attachBaseContext(c);
     }
 
+    /** the app that only shows how it looks */
+    private static boolean demo(Context c) {
+        return !"org.f25.settings".equals(c.getPackageName());
+    }
+
     private static Map<String, String> state(Context c) {
-        return MainActivity.readKv(Conf.file(c, "edition"));
+        return demo(c) ? new HashMap<String, String>() : MainActivity.readKv(Conf.file(c, "edition"));
     }
 
     private static boolean fresh(Context c) {
-        return "1".equals(state(c).get("fresh"));
+        return demo(c) || "1".equals(state(c).get("fresh"));
     }
 
     /** the name of the edition that was chosen for this phone; null where nobody chose */
     static String chosen(Context c) {
         String e = state(c).get("edition");
-        return e != null && e.matches("[1-4]") ? title(c, Integer.parseInt(e)) : null;
+        return e != null && e.matches("[1-5]") ? title(c, Integer.parseInt(e)) : null;
     }
 
     static String title(Context c, int edition) {
-        int[] t = {R.string.ed_open, R.string.ed_open, R.string.ed_custom, R.string.ed_media, R.string.ed_kosher};
+        int[] t = {R.string.ed_open, R.string.ed_open, R.string.ed_custom, R.string.ed_media, R.string.ed_kosher, R.string.ed_filter};
         return c.getString(t[Math.max(0, Math.min(t.length - 1, edition))]);
+    }
+
+    private static int colour(int edition) {
+        return new int[]{0xFF1E8E3E, 0xFF1E8E3E, 0xFF1A73E8, 0xFFE37400, 0xFF5F6368, 0xFF00838F}[edition];
+    }
+
+    private static int icon(int edition) {
+        return new int[]{R.drawable.ic_ed_open, R.drawable.ic_ed_open, R.drawable.ic_ed_custom, R.drawable.ic_ed_media, R.drawable.ic_ed_kosher,
+                R.drawable.ic_ed_filter}[edition];
     }
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         Map<String, String> m = state(this);
+        picked.put(FILTER, "1".equals(m.get(FILTER)));
         for (Object[] g : GROUPS) for (int i = 1; i < g.length; i++) picked.put((String) g[i], "1".equals(m.get(g[i])));
         if (b != null) {
             at = b.getInt("at");
             edition = b.getInt("edition");
             for (String k : picked.keySet()) picked.put(k, b.getBoolean(k));
         }
-        if (!fresh(this) && !"open".equals(m.get("phase")) && at != PAGE_WORKING) finish();   // only the code opens it
+        if (again()) at = PAGE_GET;
+        else if (!fresh(this) && !"open".equals(m.get("phase")) && at != PAGE_WORKING) finish();   // only the code opens it
     }
 
     @Override
@@ -114,8 +161,20 @@ public class EditionActivity extends CardsActivity {
             case PAGE_CODES:
                 codes();
                 break;
+            case PAGE_SURE:
+                sure();
+                break;
+            case PAGE_GET:
+                get();
+                break;
+            case PAGE_WIFI:
+                wifi();
+                break;
             case PAGE_WORKING:
                 working();
+                break;
+            case PAGE_RESULT:
+                result();
                 break;
             default:
                 choose();
@@ -124,22 +183,34 @@ public class EditionActivity extends CardsActivity {
 
     private void go(int page) {
         at = page;
-        rebuild();
+        rebuildFromTop();
     }
 
-    // ---------------------------------------------------------------- the four phones
+    // ---------------------------------------------------------------- the five phones
 
     private void choose() {
+        if (demo(this)) {
+            TextView d = text(getString(R.string.ed_demo), 13, true, 0xFFFFFFFF);
+            d.setGravity(Gravity.CENTER);
+            d.setPadding(dp(12), dp(7), dp(12), dp(7));
+            d.setBackground(round(0xFF3C4043, 18));
+            page.addView(d);
+        }
         TextView t = text(getString(R.string.ed_title), 26, true, primary);
-        t.setPadding(dp(4), dp(20), dp(4), dp(4));
+        t.setPadding(dp(4), dp(14), dp(4), dp(2));
         page.addView(t);
-        TextView s = text(getString(fresh(this) ? R.string.ed_title_sum : R.string.ed_change_sum, title(this, now())), 15, false, secondary);
-        s.setPadding(dp(4), 0, dp(4), dp(12));
+        TextView s = text(getString(fresh(this) ? R.string.ed_title_sum : R.string.ed_change_sum, title(this, now())), 14, false, secondary);
+        s.setPadding(dp(4), 0, dp(4), dp(8));
         page.addView(s);
-        phone(OPEN, R.string.ed_open, R.string.ed_open_sum, 0xFF1E8E3E);
-        phone(CUSTOM, R.string.ed_custom, R.string.ed_custom_sum, 0xFF1A73E8);
-        phone(MEDIA, R.string.ed_media, R.string.ed_media_sum, 0xFFE37400);
-        phone(KOSHER, R.string.ed_kosher, R.string.ed_kosher_sum, 0xFF5F6368);
+        phone(OPEN, R.string.ed_open_sum);
+        if (canFilter()) phone(FILTERED, R.string.ed_filter_sum);
+        phone(CUSTOM, R.string.ed_custom_sum);
+        phone(MEDIA, R.string.ed_media_sum);
+        phone(KOSHER, R.string.ed_kosher_sum);
+    }
+
+    private boolean canFilter() {
+        return demo(this) || new File("/system/etc/f25-filter").exists();
     }
 
     private int now() {
@@ -150,23 +221,38 @@ public class EditionActivity extends CardsActivity {
         }
     }
 
-    private void phone(int which, int title, int summary, int colour) {
+    private GradientDrawable round(int colour, int corner) {
+        GradientDrawable g = new GradientDrawable();
+        g.setCornerRadius(dp(corner));
+        g.setColor(colour);
+        return g;
+    }
+
+    private ImageView badge(int icon, int colour, int size) {
+        ImageView v = new ImageView(this);
+        v.setImageResource(icon);
+        v.setImageTintList(ColorStateList.valueOf(0xFFFFFFFF));
+        int pad = dp(size) * 27 / 100;
+        v.setPadding(pad, pad, pad, pad);
+        v.setBackground(round(colour, size / 3));
+        return v;
+    }
+
+    private void phone(int which, int summary) {
         card(0);
         root.setOrientation(LinearLayout.HORIZONTAL);
         root.setGravity(Gravity.CENTER_VERTICAL);
         root.setFocusable(true);
-        View dot = new View(this);
-        GradientDrawable g = new GradientDrawable();
-        g.setCornerRadius(dp(4));
-        g.setColor(colour);
-        dot.setBackground(g);
-        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(dp(6), dp(46));
-        dlp.setMarginEnd(dp(14));
-        root.addView(dot, dlp);
+        root.setPadding(dp(14), dp(12), dp(14), dp(12));
+        root.setBackground(round((colour(which) & 0x00FFFFFF) | 0x1F000000, 24));
+        ((LinearLayout.LayoutParams) root.getLayoutParams()).setMargins(0, dp(4), 0, dp(6));
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(dp(48), dp(48));
+        blp.setMarginEnd(dp(14));
+        root.addView(badge(icon(which), colour(which), 48), blp);
         LinearLayout texts = new LinearLayout(this);
         texts.setOrientation(LinearLayout.VERTICAL);
-        texts.addView(text(getString(title), 19, true, primary));
-        texts.addView(text(getString(summary), 14, false, secondary));
+        texts.addView(text(title(this, which), 18, true, primary));
+        texts.addView(text(getString(summary), 13, false, secondary));
         root.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         TypedValue tv = new TypedValue();
         getTheme().resolveAttribute(android.R.attr.selectableItemBackground, tv, true);
@@ -180,20 +266,29 @@ public class EditionActivity extends CardsActivity {
 
     // ---------------------------------------------------------------- blocking by choice
 
+    private int label(String item) {
+        return getResources().getIdentifier("ed_" + (FILTER.equals(item) ? "item_filter" : item), "string", "org.f25.settings");
+    }
+
+    private Switch block(String name, int summary) {
+        Switch s = toggle(label(name), summary, picked.get(name), on -> {
+            picked.put(name, on);
+            follow();
+        });
+        switches.put(name, s);
+        return s;
+    }
+
     private void custom() {
         heading(R.string.ed_custom, R.string.ed_custom_hint);
         switches.clear();
+        if (canFilter()) {
+            card(R.string.ed_group_filter);
+            block(FILTER, R.string.ed_item_filter_sum);
+        }
         for (Object[] g : GROUPS) {
             card((Integer) g[0]);
-            for (int i = 1; i < g.length; i++) {
-                final String name = (String) g[i];
-                int title = getResources().getIdentifier("ed_" + name, "string", getPackageName());
-                Switch s = toggle(title, 0, picked.get(name), on -> {
-                    picked.put(name, on);
-                    follow();
-                });
-                switches.put(name, s);
-            }
+            for (int i = 1; i < g.length; i++) block((String) g[i], 0);
         }
         follow();
         LinearLayout bar = buttons();
@@ -204,28 +299,42 @@ public class EditionActivity extends CardsActivity {
         });
     }
 
-    /** without internet there is no Wi-Fi and no mobile data; without installing there are no APK files and no store */
+    /** without internet there is no Wi-Fi, no mobile data and nothing to filter; without installing there are no APK files */
     private void follow() {
-        cover("no_net", "no_wifi", "no_data", "no_hotspot", "no_vpn", "no_browser");
-        cover("no_install", "no_apk");
-        cover("no_gms", "no_play");
+        Map<String, Boolean> free = new HashMap<>();
+        for (String[] c : COVERS) {
+            boolean on = picked.get(c[0]);
+            for (int i = 1; i < c.length; i++) {
+                free.put(c[i], !on && !Boolean.FALSE.equals(free.get(c[i])));
+                Switch w = switches.get(c[i]);
+                if (on && w != null && !w.isChecked()) w.setChecked(true);
+            }
+        }
+        for (Map.Entry<String, Boolean> e : free.entrySet()) if (switches.get(e.getKey()) != null) switches.get(e.getKey()).setEnabled(e.getValue());
+        Switch f = switches.get(FILTER);
+        if (f == null) return;
+        f.setEnabled(!picked.get("no_net"));
+        if (picked.get("no_net") && f.isChecked()) f.setChecked(false);
     }
 
-    private void cover(String big, String... small) {
-        boolean on = picked.get(big);
-        for (String s : small) {
-            Switch w = switches.get(s);
-            if (w == null) continue;
-            w.setEnabled(!on);
-            if (on) w.setChecked(true);
-        }
+    /** what this choice blocks, without what goes without saying */
+    private List<String> blocked() {
+        List<String> all = new ArrayList<>();
+        if (edition == MEDIA || edition == KOSHER) all.addAll(Arrays.asList((edition == MEDIA ? PRESET_3 : PRESET_4).split(" ")));
+        if (edition == CUSTOM) for (Map.Entry<String, Boolean> e : picked.entrySet()) if (e.getValue() && !FILTER.equals(e.getKey())) all.add(e.getKey());
+        List<String> out = new ArrayList<>(all);
+        for (String[] c : COVERS) if (all.contains(c[0])) for (int i = 1; i < c.length; i++) out.remove(c[i]);
+        return out;
+    }
+
+    private boolean filtered() {
+        return edition == FILTERED || edition == CUSTOM && picked.get(FILTER);
     }
 
     // ---------------------------------------------------------------- codes
 
     private void next() {
-        if ("1".equals(state(this).get("code"))) sure();
-        else go(PAGE_CODES);
+        go("1".equals(state(this).get("code")) ? PAGE_SURE : PAGE_CODES);
     }
 
     private void codes() {
@@ -249,7 +358,7 @@ public class EditionActivity extends CardsActivity {
             else {
                 menuCode = x;
                 devCode = z;
-                sure();
+                go(PAGE_SURE);
             }
         });
     }
@@ -276,6 +385,7 @@ public class EditionActivity extends CardsActivity {
         e.setFilters(new InputFilter[]{new InputFilter.LengthFilter(12)});
         e.setTextDirection(View.TEXT_DIRECTION_LTR);
         e.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        e.setGravity(Gravity.CENTER);
         e.setText(was);
         e.addTextChangedListener(new TextWatcher() {
             @Override
@@ -298,22 +408,72 @@ public class EditionActivity extends CardsActivity {
     // ---------------------------------------------------------------- the decision
 
     private void sure() {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(64), dp(64));
+        lp.gravity = Gravity.CENTER_HORIZONTAL;
+        lp.setMargins(0, dp(20), 0, dp(10));
+        page.addView(badge(icon(edition), colour(edition), 64), lp);
+        TextView t = text(getString(R.string.ed_sure, title(this, edition)), 23, true, primary);
+        t.setGravity(Gravity.CENTER);
+        page.addView(t);
         StringBuilder s = new StringBuilder(getString(R.string.ed_sure_sum));
-        if (edition != OPEN) s.append("\n\n").append(getString(R.string.ed_sure_blocked));
-        new AlertDialog.Builder(this).setTitle(getString(R.string.ed_sure, title(this, edition))).setMessage(s)
-                .setPositiveButton(R.string.ed_yes, (d, w) -> send()).setNegativeButton(android.R.string.cancel, null).show();
+        if (edition != OPEN) s.append(' ').append(getString(R.string.ed_sure_blocked));
+        TextView w = text(s, 14, false, secondary);
+        w.setGravity(Gravity.CENTER);
+        w.setPadding(dp(8), dp(4), dp(8), dp(8));
+        page.addView(w);
+        list();
+        LinearLayout bar = buttons();
+        big(bar, R.string.ed_back, false, v -> go(edition == CUSTOM ? PAGE_CUSTOM : PAGE_CHOOSE));
+        big(bar, R.string.ed_yes, true, v -> {
+            if (filtered()) {
+                step = "";
+                go(PAGE_GET);
+            } else send();
+        });
+    }
+
+    /** the card that says what is blocked */
+    private void list() {
+        card(R.string.ed_blocked);
+        List<String> out = blocked();
+        if (filtered()) out.add(0, FILTER);
+        if (out.isEmpty()) note(getString(R.string.ed_nothing_blocked));
+        for (String item : out) {
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(0, dp(4), 0, dp(4));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(22), dp(22));
+            lp.setMarginEnd(dp(12));
+            row.addView(badge(FILTER.equals(item) ? R.drawable.ic_ed_filter : R.drawable.ic_ed_lock, FILTER.equals(item) ? colour(FILTERED) : colour(edition), 22), lp);
+            row.addView(text(getString(label(item)), 15, false, primary));
+            root.addView(row);
+        }
     }
 
     private void send() {
+        go(PAGE_WORKING);
+        if (demo(this)) {
+            handler.postDelayed(() -> go(PAGE_RESULT), 2500);
+            return;
+        }
         Map<String, String> m = new LinkedHashMap<>();
         m.put("act", "choose");
         m.put("want", String.valueOf(edition));
         if (edition == CUSTOM) for (Map.Entry<String, Boolean> e : picked.entrySet()) if (e.getValue()) m.put(e.getKey(), "1");
         if (!menuCode.isEmpty()) m.put("new_menu", menuCode);
         if (!devCode.isEmpty()) m.put("new_dev", devCode);
-        go(PAGE_WORKING);
-        MainActivity.writeKv(Conf.file(this, "edition.req"), m);
+        ask(m);
         handler.postDelayed(watch, 500);
+    }
+
+    private void ask(Map<String, String> m) {
+        MainActivity.writeKv(Conf.file(this, "edition.req"), m);
+    }
+
+    private void ask(String... kv) {
+        Map<String, String> m = new LinkedHashMap<>();
+        for (int i = 0; i < kv.length; i += 2) m.put(kv[i], kv[i + 1]);
+        ask(m);
     }
 
     private void working() {
@@ -334,17 +494,326 @@ public class EditionActivity extends CardsActivity {
 
         @Override
         public void run() {
-            String phase = state(EditionActivity.this).get("phase");
-            boolean no = "refused".equals(phase) || "failed".equals(phase) || "need_code".equals(phase);
+            Map<String, String> m = state(EditionActivity.this);
+            String phase = m.get("phase");
+            boolean no = "refused".equals(phase) || "failed".equals(phase) || "need_code".equals(phase) || "filter_failed".equals(phase)
+                    || "filter_on".equals(phase);
             if (no || ++waited > 120 && !"working".equals(phase) && !"restarting".equals(phase)) {
                 waited = 0;
-                Toast.makeText(EditionActivity.this, "refused".equals(phase) ? R.string.ed_refused : R.string.ed_failed, Toast.LENGTH_LONG).show();
-                go(PAGE_CHOOSE);
+                int why = "refused".equals(phase) ? R.string.ed_refused : "filter_on".equals(phase) ? R.string.ed_filter_on
+                        : !"filter_failed".equals(phase) ? R.string.ed_failed : "accounts".equals(m.get("why")) ? R.string.ed_accounts : R.string.ed_filter_failed;
+                go(again() ? PAGE_GET : PAGE_CHOOSE);
+                new AlertDialog.Builder(EditionActivity.this).setMessage(why).setPositiveButton(android.R.string.ok, null).show();
                 return;
             }
             handler.postDelayed(this, 500);
         }
     };
+
+    // ---------------------------------------------------------------- the filter: f25ed.sh downloads and installs it
+
+    private static final String[] STEPS = {"offline", "downloading", "checking", "installing"};
+    private String step = "", why = "";
+    private int percent;
+    private boolean asked;
+
+    /** after a factory reset of a phone that was sold with a filter: it is installed again before anything else */
+    private boolean again() {
+        Map<String, String> m = state(this);
+        return "1".equals(m.get("filter_first")) && !"open".equals(m.get("phase"));      // the shop's code opens the choice
+    }
+
+    private void get() {
+        heading(R.string.ed_get, again() ? R.string.ed_get_again : R.string.ed_get_sum);
+        card(0);
+        int now = Math.max(0, Arrays.asList(STEPS).indexOf(step));
+        int[] names = {R.string.ed_step_net, R.string.ed_step_get, R.string.ed_step_check, R.string.ed_step_put};
+        for (int i = 0; i < names.length; i++) {
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(0, dp(8), 0, dp(8));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(28), dp(28));
+            lp.setMarginEnd(dp(14));
+            if (i < now) row.addView(badge(R.drawable.ic_ed_done, colour(OPEN), 28), lp);
+            else if (i == now && !"error".equals(step)) row.addView(new ProgressBar(this), lp);
+            else {
+                View empty = new View(this);
+                empty.setBackground(round((secondary & 0x00FFFFFF) | 0x33000000, 14));
+                row.addView(empty, lp);
+            }
+            String name = getString(names[i]);
+            if (i == 1 && now == 1) name += "  " + percent + "%";
+            row.addView(text(name, 16, i == now, i <= now ? primary : secondary));
+            root.addView(row);
+        }
+        if ("error".equals(step)) {
+            note(getString("bad".equals(why) ? R.string.ed_bad_file : R.string.ed_failed));
+            wide(R.string.ed_try_again, v -> fetch());
+        } else if ("offline".equals(step) && !demo(this)) {
+            note(getString(R.string.ed_no_net_now));
+            wide(R.string.ed_wifi, v -> {
+                Conf.file(this, "wifi").delete();
+                ask("act", "wifi_scan");
+                go(PAGE_WIFI);
+            });
+        }
+        LinearLayout bar = buttons();
+        if (again()) big(bar, R.string.ed_call, false, v -> startActivity(new Intent(Intent.ACTION_DIAL)));
+        else big(bar, R.string.ed_back, false, v -> stop());
+        if (!asked) fetch();
+    }
+
+    private void stop() {
+        asked = false;
+        handler.removeCallbacks(look);
+        if (!demo(this)) ask("act", "filter_stop");
+        go(PAGE_CHOOSE);
+    }
+
+    private void fetch() {
+        asked = true;
+        step = "offline";
+        percent = 0;
+        if (!demo(this)) {
+            Conf.file(this, "filter").delete();
+            ask("act", "filter_get");
+        }
+        handler.removeCallbacks(look);
+        handler.postDelayed(look, 700);
+        if (at == PAGE_GET) handler.post(this::rebuild);
+    }
+
+    /** follows the download; when the file is here it looks who signed it */
+    private final Runnable look = new Runnable() {
+        @Override
+        public void run() {
+            if (demo(EditionActivity.this)) {
+                pretend();
+                return;
+            }
+            Map<String, String> m = MainActivity.readKv(Conf.file(EditionActivity.this, "filter"));
+            String s = m.get("step");
+            int p = number(m.get("pct"));
+            if ("ready".equals(s)) {
+                show("checking", 100);
+                if (genuine(new File(Conf.file(EditionActivity.this, "filter").getParentFile(), "filter.apk"))) {
+                    show("installing", 100);
+                    asked = false;
+                    if (again()) {
+                        go(PAGE_WORKING);
+                        ask("act", "filter_again");
+                        handler.postDelayed(watch, 500);
+                    } else send();
+                } else {
+                    why = "bad";
+                    show("error", 0);
+                }
+                return;
+            }
+            if ("error".equals(s)) why = String.valueOf(m.get("why"));
+            if (s != null) show(s, p);
+            if (!"error".equals(s)) handler.postDelayed(this, 700);
+        }
+    };
+
+    private void show(String s, int p) {
+        if (s.equals(step) && p == percent) return;
+        step = s;
+        percent = p;
+        if (at == PAGE_WIFI && !"offline".equals(s)) at = PAGE_GET;
+        if (at == PAGE_GET) rebuild();
+    }
+
+    private void pretend() {
+        if ("offline".equals(step)) show("downloading", 0);
+        else if ("downloading".equals(step) && percent < 100) show(step, Math.min(100, percent + 17));
+        else if ("downloading".equals(step)) show("checking", 100);
+        else if ("checking".equals(step)) show("installing", 100);
+        else {
+            asked = false;
+            send();
+            return;
+        }
+        handler.postDelayed(look, "downloading".equals(step) ? 350 : 1100);
+    }
+
+    private static int number(String s) {
+        return s != null && s.matches("[0-9]{1,3}") ? Integer.parseInt(s) : 0;
+    }
+
+    /** signed by the maker of the filter, whose certificate the builder of the system wrote into f25-filter */
+    private boolean genuine(File apk) {
+        Map<String, String> want = MainActivity.readKv(new File("/system/etc/f25-filter"));
+        PackageInfo p = getPackageManager().getPackageArchiveInfo(apk.getPath(), PackageManager.GET_SIGNING_CERTIFICATES);
+        if (p == null || p.signingInfo == null || !p.packageName.equals(want.get("package"))) return false;
+        Signature[] by = p.signingInfo.getApkContentsSigners();
+        if (by == null || by.length != 1) return false;
+        try {
+            StringBuilder hex = new StringBuilder();
+            for (byte b : MessageDigest.getInstance("SHA-256").digest(by[0].toByteArray())) hex.append(String.format(Locale.ROOT, "%02x", b));
+            return hex.toString().equals(want.get("cert"));
+        } catch (java.security.NoSuchAlgorithmException e) {
+            return false;
+        }
+    }
+
+    // ---------------------------------------------------------------- Wi-Fi, without the settings: there is no way out of here
+
+    private static final Pattern NETWORK = Pattern.compile("^\\s*[0-9a-fA-F:]{17}\\s+\\d+\\s+(-?\\d+)\\S*\\s+\\S+\\s+(.*?)\\s+(\\[.*)$");
+    private long networks = -1;
+
+    private void wifi() {
+        heading(R.string.ed_wifi, R.string.ed_no_net_now);
+        card(0);
+        final Map<String, String> kinds = new LinkedHashMap<>();
+        TreeMap<Integer, String> strong = new TreeMap<>();
+        String all = MainActivity.readText(Conf.file(this, "wifi"), 65536);
+        for (String line : all.split("\n")) {
+            Matcher m = NETWORK.matcher(line);
+            if (!m.matches() || m.group(2).isEmpty() || strong.containsValue(m.group(2))) continue;
+            int level = -Integer.parseInt(m.group(1)) * 100;
+            while (strong.containsKey(level)) level++;
+            String f = m.group(3);
+            if (f.contains("EAP")) continue;                 // needs a certificate and a name
+            strong.put(level, m.group(2));
+            kinds.put(m.group(2), f.contains("PSK") ? "wpa2" : f.contains("SAE") ? "wpa3" : f.contains("OWE") ? "owe" : "open");
+        }
+        networks = Conf.file(this, "wifi").lastModified();
+        if (strong.isEmpty()) note(getString(R.string.ed_wifi_looking));
+        for (final String name : strong.values()) row(name, null, v -> join(name, kinds.get(name)));
+        big(buttons(), R.string.ed_back, false, v -> go(PAGE_GET));
+        handler.removeCallbacks(scan);
+        handler.postDelayed(scan, 2000);
+    }
+
+    private final Runnable scan = new Runnable() {
+        private int n;
+
+        @Override
+        public void run() {
+            if (at != PAGE_WIFI) return;
+            if (Conf.file(EditionActivity.this, "wifi").lastModified() != networks) rebuild();     // also asks for the next look
+            else {
+                if (++n % 5 == 0) ask("act", "wifi_scan");
+                handler.postDelayed(this, 2000);
+            }
+        }
+    };
+
+    private void join(final String name, final String kind) {
+        if ("open".equals(kind) || "owe".equals(kind)) {
+            joined(name, kind, "");
+            return;
+        }
+        final EditText e = new EditText(this);
+        e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
+        e.setTextDirection(View.TEXT_DIRECTION_LTR);
+        LinearLayout box = new LinearLayout(this);
+        box.setPadding(dp(22), dp(4), dp(22), 0);
+        box.addView(e, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        new AlertDialog.Builder(this).setTitle(getString(R.string.ed_wifi_pass, name)).setView(box)
+                .setPositiveButton(R.string.ed_wifi_join, (d, w) -> joined(name, kind, e.getText().toString()))
+                .setNegativeButton(android.R.string.cancel, null).show();
+        e.requestFocus();
+    }
+
+    private void joined(String name, String kind, String pass) {
+        ask("act", "wifi_join", "ssid", name, "kind", kind, "pass", pass);
+        Toast.makeText(this, R.string.ed_wifi_joining, Toast.LENGTH_LONG).show();
+        go(PAGE_GET);
+    }
+
+    // ---------------------------------------------------------------- the demonstration: the phone that would have come out
+
+    private static final String KOSHER_APPS = " com.android.dialer com.google.android.dialer com.android.contacts com.google.android.contacts"
+            + " com.android.deskclock com.google.android.deskclock com.android.calculator2 com.google.android.calculator com.android.settings"
+            + " com.android.stk ";
+    private static final String MEDIA_APPS = " org.lineageos.aperture com.google.android.apps.googlecamera.fishfood com.android.camera2 org.lineageos.glimpse"
+            + " com.google.android.apps.photos com.android.gallery3d org.lineageos.recorder com.android.documentsui com.google.android.documentsui"
+            + " com.android.messaging com.google.android.apps.messaging ";
+
+    private boolean stays(String p) {
+        if (edition == KOSHER) return KOSHER_APPS.contains(" " + p + " ");
+        if (edition == MEDIA) return (KOSHER_APPS + MEDIA_APPS).contains(" " + p + " ");
+        if (edition != CUSTOM) return true;
+        String[][] gone = {
+                {"no_play", "com.android.vending"}, {"no_youtube", ".youtube"}, {"no_search", "googlequicksearchbox", "apps.bard", "searchlite"},
+                {"no_browser", "chrome", "browser", "firefox", "jelly", "opera"}, {"no_camera", "camera", "aperture"},
+                {"no_gallery", "apps.photos", "gallery", "glimpse"}, {"no_recorder", "recorder"}, {"no_files", "documentsui"}, {"no_sms", "messaging"},
+        };
+        for (String[] g : gone) if (picked.get(g[0])) for (int i = 1; i < g.length; i++) if (p.contains(g[i])) return false;
+        return true;
+    }
+
+    private void result() {
+        heading(R.string.ed_demo_result, 0);
+        LinearLayout screen = new LinearLayout(this);
+        screen.setOrientation(LinearLayout.VERTICAL);
+        screen.setPadding(dp(10), dp(12), dp(10), dp(14));
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{colour(edition), 0xFF202124});
+        g.setCornerRadius(dp(26));
+        g.setStroke(dp(3), 0xFF202124);
+        screen.setBackground(g);
+        TextView name = text(title(this, edition), 17, true, 0xFFFFFFFF);
+        name.setGravity(Gravity.CENTER);
+        name.setPadding(0, 0, 0, dp(8));
+        screen.addView(name);
+        PackageManager pm = getPackageManager();
+        TreeMap<String, ResolveInfo> apps = new TreeMap<>();
+        int gone = 0;
+        for (ResolveInfo r : pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)) {
+            if (r.activityInfo.packageName.equals(getPackageName())) continue;
+            if (stays(r.activityInfo.packageName)) apps.put(r.loadLabel(pm).toString(), r);
+            else gone++;
+        }
+        List<View> cells = new ArrayList<>();
+        if (filtered()) cells.add(cell(badge(R.drawable.ic_ed_filter, colour(FILTERED), 42), "FilterPhone"));
+        boolean player = edition == MEDIA || edition == CUSTOM && (picked.get("no_play") || picked.get("no_install"));      // as player() in f25ed.sh
+        if (player) cells.add(cell(badge(R.drawable.ic_note, colour(MEDIA), 42), getString(R.string.player)));
+        for (Map.Entry<String, ResolveInfo> e : apps.entrySet()) {
+            if (cells.size() >= 16) break;
+            ImageView v = new ImageView(this);
+            v.setImageDrawable(e.getValue().loadIcon(pm));
+            cells.add(cell(v, e.getKey()));
+        }
+        LinearLayout line = null;
+        for (int i = 0; i < cells.size(); i++) {
+            if (i % 4 == 0) {
+                line = new LinearLayout(this);
+                line.setWeightSum(4);
+                screen.addView(line);
+            }
+            line.addView(cells.get(i), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        }
+        page.addView(screen);
+        if (gone > 0) {
+            TextView t = text(getString(R.string.ed_demo_gone, gone), 13, false, secondary);
+            t.setGravity(Gravity.CENTER);
+            t.setPadding(0, dp(6), 0, dp(4));
+            page.addView(t);
+        }
+        list();
+        big(buttons(), R.string.ed_demo_again, true, v -> {
+            for (String k : picked.keySet()) picked.put(k, false);
+            typedMenu = typedAgain = typedDev = "";
+            go(PAGE_CHOOSE);
+        });
+    }
+
+    private View cell(ImageView icon, String name) {
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setGravity(Gravity.CENTER_HORIZONTAL);
+        c.setPadding(dp(2), dp(7), dp(2), dp(5));
+        c.addView(icon, new LinearLayout.LayoutParams(dp(42), dp(42)));
+        TextView t = text(name, 11, false, 0xFFFFFFFF);
+        t.setSingleLine(true);
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(0, dp(3), 0, 0);
+        c.addView(t);
+        return c;
+    }
 
     // ---------------------------------------------------------------- pieces
 
@@ -352,6 +821,7 @@ public class EditionActivity extends CardsActivity {
         TextView t = text(getString(title), 24, true, primary);
         t.setPadding(dp(4), dp(16), dp(4), dp(4));
         page.addView(t);
+        if (summary == 0) return;
         TextView s = text(getString(summary), 14, false, secondary);
         s.setPadding(dp(4), 0, dp(4), dp(8));
         page.addView(s);
@@ -365,15 +835,23 @@ public class EditionActivity extends CardsActivity {
         return bar;
     }
 
+    /** a button inside a card */
+    private void wide(int label, View.OnClickListener tap) {
+        LinearLayout line = new LinearLayout(this);
+        line.setPadding(0, dp(10), 0, 0);
+        root.addView(line);
+        big(line, label, true, tap);
+        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) line.getChildAt(0).getLayoutParams();
+        lp.width = ViewGroup.LayoutParams.MATCH_PARENT;
+        lp.setMarginStart(0);
+    }
+
     private void big(LinearLayout bar, int label, boolean main, View.OnClickListener tap) {
         TextView t = text(getString(label), 17, true, main ? 0xFFFFFFFF : accent);
         t.setGravity(Gravity.CENTER);
         t.setPadding(dp(26), dp(12), dp(26), dp(12));
         t.setFocusable(true);
-        GradientDrawable g = new GradientDrawable();
-        g.setCornerRadius(dp(26));
-        g.setColor(main ? 0xFF1A73E8 : 0);
-        t.setBackground(g);
+        t.setBackground(round(main ? 0xFF1A73E8 : 0, 26));
         TypedValue tv = new TypedValue();
         getTheme().resolveAttribute(android.R.attr.selectableItemBackground, tv, true);
         t.setForeground(getDrawable(tv.resourceId));
@@ -386,19 +864,18 @@ public class EditionActivity extends CardsActivity {
     @Override
     public void onBackPressed() {
         if (at == PAGE_WORKING) return;
-        if (at == PAGE_CODES) go(edition == CUSTOM ? PAGE_CUSTOM : PAGE_CHOOSE);
-        else if (at == PAGE_CUSTOM) go(PAGE_CHOOSE);
-        else if (!fresh(this)) finish();                     // a new phone has nowhere to go back to
+        if (at == PAGE_CODES || at == PAGE_SURE) go(edition == CUSTOM ? PAGE_CUSTOM : PAGE_CHOOSE);
+        else if (at == PAGE_WIFI) go(PAGE_GET);
+        else if (at == PAGE_GET) {
+            if (!again()) stop();                            // after a reset the filter comes first
+        } else if (at == PAGE_CUSTOM || at == PAGE_RESULT) go(PAGE_CHOOSE);
+        else if (!fresh(this) || demo(this)) finish();       // a new phone has nowhere to go back to
     }
 
     @Override
     protected void onDestroy() {
-        handler.removeCallbacks(watch);
-        if (isFinishing() && at != PAGE_WORKING && !fresh(this)) {
-            Map<String, String> m = new HashMap<>();
-            m.put("act", "close");
-            MainActivity.writeKv(Conf.file(this, "edition.req"), m);
-        }
+        handler.removeCallbacksAndMessages(null);
+        if (isFinishing() && at != PAGE_WORKING && !fresh(this) && !again()) ask("act", "close");
         super.onDestroy();
     }
 }
