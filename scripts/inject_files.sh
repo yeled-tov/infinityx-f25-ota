@@ -63,7 +63,7 @@ debugfs -w -f "$WORK/all" "$IMG" > "$WORK/debugfs.log" 2>&1
 python3 "$SHARED" counts "$IMG" > "$WORK/counts"
 if [ -s "$WORK/counts" ]; then debugfs -w -f "$WORK/counts" "$IMG" >> "$WORK/debugfs.log" 2>&1; fi
 cat "$WORK/debugfs.log"
-if grep -v '^debugfs' "$WORK/debugfs.log" | grep -q -v -E '^(Allocated inode: [0-9]+)?$'; then
+if grep -v '^debugfs' "$WORK/debugfs.log" | grep -q -v -E '^(Allocated inode: [0-9]+|Checksum set to 0x[0-9a-f]+)?$'; then
   echo "debugfs reported something unexpected"; exit 1
 fi
 
