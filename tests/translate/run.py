@@ -31,7 +31,14 @@ def check(name, ok, more=''):
 
 
 def shot(name):
-    open('%s/%s.png' % (OUT, name), 'wb').write(subprocess.run(['adb', 'exec-out', 'screencap', '-p'], capture_output=True, timeout=60).stdout)
+    b = subprocess.run(['adb', 'exec-out', 'screencap', '-p'], capture_output=True, timeout=60).stdout
+    if b[:4] != b'\x89PNG':
+        check('picture ' + name, False, b[:200])
+        print('adb:', run('devices'), '| system server started', sh('getprop sys.system_server.start_count'), 'times')
+        print(subprocess.run('pgrep -af qemu-system | cut -c1-60; tail -15 $RUNNER_TEMP/emulator.log; free -m; df -h / | tail -1', shell=True, capture_output=True).stdout.decode('utf-8', 'replace'))
+        print(sh('logcat -d -b crash | tail -40'))
+        sys.exit(1)
+    open('%s/%s.png' % (OUT, name), 'wb').write(b)
 
 
 def until(text, seconds):
@@ -67,6 +74,7 @@ for page in ('article', 'chat', 'hebrew'):
     time.sleep(9); shot(page + '-3-after')
     sh('input tap 320 430'); time.sleep(2); shot(page + '-4-tapped')
 sh('am start -n %sPacksActivity' % A); time.sleep(4); shot('packs')
+check('the phone still answers', sh('echo yes').strip() == 'yes')
 crash = sh('logcat -d -b crash | grep -A12 "%s" | head -40' % P)
 check('nothing crashed', not crash.strip(), crash)
 print('%d failed: %s' % (len(bad), bad))
