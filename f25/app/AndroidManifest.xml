@@ -219,6 +219,37 @@
             </intent-filter>
         </service>
 
+        <!-- which phone this will be: the home screen of a new phone until it is chosen, later behind a code (f25ed.sh) -->
+        <activity
+            android:name=".EditionActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:label="@string/ed_title"
+            android:launchMode="singleTask"
+            android:theme="@android:style/Theme.DeviceDefault.DayNight.NoActionBar" />
+        <activity-alias
+            android:name=".EditionHome"
+            android:enabled="false"
+            android:exported="true"
+            android:targetActivity=".EditionActivity">
+            <intent-filter android:priority="10">
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity-alias>
+        <!-- *#*#CODE#*#*: only the phone app may send it -->
+        <receiver
+            android:name=".EditionReceiver"
+            android:exported="true"
+            android:permission="android.permission.MODIFY_PHONE_STATE">
+            <intent-filter>
+                <action android:name="android.telephony.action.SECRET_CODE" />
+                <data android:scheme="android_secret_code" />
+            </intent-filter>
+        </receiver>
+
         <!-- the long press on the navigation handle (config_defaultContextualSearchPackageName, F25Fix_Framework) -->
         <activity
             android:name=".ScreenSearchActivity"

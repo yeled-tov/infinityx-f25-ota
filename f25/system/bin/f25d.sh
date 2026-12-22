@@ -1063,6 +1063,8 @@ case "$1" in
         LOOPS=1
         tail -n 400 "$LOG" > "$LOG.tmp" 2> /dev/null; mv -f "$LOG.tmp" "$LOG"; chmod 0644 "$LOG"
         say "start (update $(getprop ro.f25.update), root $(grep -m1 ' / ' /proc/mounts | cut -d' ' -f1))"
+        ensure_dir
+        sh /system/bin/f25ed.sh boot                     # the edition of the phone and what it blocks
         FORCE=1; apply_all; FORCE=0
         # the key settings switch ring / vibrate / silent; silent needs Do Not Disturb access
         cmd notification allow_dnd "$PKG" > /dev/null 2>&1
@@ -1110,6 +1112,7 @@ case "$1" in
         cat "$OTAST" ;;
     *)
         # inotifyd: EVENT DIR FILE - only react to the settings file itself
-        if [ "$3" = f25.conf ]; then LOOPS=1; apply_all; ota_requests; fi ;;
+        if [ "$3" = f25.conf ]; then LOOPS=1; apply_all; ota_requests; fi
+        if [ "$3" = edition.req ]; then sh /system/bin/f25ed.sh request; fi ;;
 esac
 exit 0

@@ -1,0 +1,18 @@
+service f25ed /system/bin/sh /system/bin/f25ed.sh early
+    user root
+    group root
+    seclabel u:r:su:s0
+    oneshot
+    disabled
+
+on zygote-start
+    start f25ed
+
+service f25test /system/bin/sh /system/bin/f25test.sh
+    user root
+    group root
+    seclabel u:r:su:s0
+    disabled
+
+on property:sys.boot_completed=1
+    start f25test

@@ -417,4 +417,67 @@
         <item>תמיד חיפוש בהקפה של Google</item>
         <item>תמיד תרגום בתוך הטלפון</item>
     </string-array>
+
+    <!-- the editions of the phone (EditionActivity) -->
+    <string name="ed_title">איזה טלפון זה יהיה?</string>
+    <string name="ed_title_sum">בוחרים פעם אחת. אחר כך אפשר לשנות רק עם קוד.</string>
+    <string name="ed_change_sum">עכשיו הוא: %1$s</string>
+    <string name="ed_open">טלפון רגיל</string>
+    <string name="ed_open_sum">הכול פתוח, עם חנות Google Play</string>
+    <string name="ed_custom">מותאם אישית</string>
+    <string name="ed_custom_sum">בוחרים מה לחסום: אינטרנט, וי־פיי, חנות, מצלמה ועוד</string>
+    <string name="ed_media">כשר עם נגן ומצלמה</string>
+    <string name="ed_media_sum">שיחות, הודעות, מוזיקה ותמונות. בלי אינטרנט, בלי חנות ובלי התקנות</string>
+    <string name="ed_kosher">כשר לגמרי</string>
+    <string name="ed_kosher_sum">רק שיחות, אנשי קשר, שעון ומחשבון</string>
+    <string name="ed_custom_hint">מה שמדליקים כאן – נחסם</string>
+    <string name="ed_group_net">אינטרנט וחיבורים</string>
+    <string name="ed_group_apps">אפליקציות</string>
+    <string name="ed_group_media">הודעות, תמונות וקבצים</string>
+    <string name="ed_group_system">הטלפון עצמו</string>
+    <string name="ed_no_net">בלי אינטרנט בכלל</string>
+    <string name="ed_no_wifi">בלי וי־פיי</string>
+    <string name="ed_no_data">בלי נתונים סלולריים</string>
+    <string name="ed_no_hotspot">בלי נקודה חמה</string>
+    <string name="ed_no_bluetooth">בלי בלוטות\'</string>
+    <string name="ed_no_vpn">בלי שינוי של VPN</string>
+    <string name="ed_no_play">בלי חנות Google Play</string>
+    <string name="ed_no_apk">בלי התקנה מקובצי APK</string>
+    <string name="ed_no_install">בלי התקנת אפליקציות בכלל</string>
+    <string name="ed_no_gms">בלי שירותי Google</string>
+    <string name="ed_no_browser">בלי דפדפן</string>
+    <string name="ed_no_uninstall">בלי הסרת אפליקציות</string>
+    <string name="ed_no_sms">בלי הודעות SMS</string>
+    <string name="ed_no_camera">בלי מצלמה</string>
+    <string name="ed_no_gallery">בלי גלריה</string>
+    <string name="ed_no_recorder">בלי מכשיר הקלטה</string>
+    <string name="ed_no_files">בלי מנהל קבצים</string>
+    <string name="ed_no_usb">בלי העברת קבצים בכבל ובלי כרטיס זיכרון</string>
+    <string name="ed_no_accounts">בלי הוספת חשבונות</string>
+    <string name="ed_no_reset">בלי איפוס מההגדרות</string>
+    <string name="ed_nothing">לא נבחר מה לחסום. לטלפון פתוח חוזרים ובוחרים טלפון רגיל.</string>
+    <string name="ed_back">חזרה</string>
+    <string name="ed_next">המשך</string>
+    <string name="ed_codes">קודים</string>
+    <string name="ed_codes_sum">רק מי שיודע אותם יכול לשנות את הטלפון. כדאי לרשום אותם: בלעדיהם אי אפשר לשנות כלום.</string>
+    <string name="ed_code_menu">הקוד של התפריט הזה</string>
+    <string name="ed_code_menu_sum">בחייגן, ‎*#*#קוד#*#*‎ פותח את התפריט הזה מחדש</string>
+    <string name="ed_code_dev">הקוד של אפשרויות המפתחים</string>
+    <string name="ed_code_dev_sum">הן חסומות בכל גרסה. ‎*#*#קוד#*#*‎ פותח אותן, ועוד פעם סוגר.</string>
+    <string name="ed_code">קוד, 4 עד 12 ספרות</string>
+    <string name="ed_code_again">אותו קוד שוב</string>
+    <string name="ed_code_short">לפחות 4 ספרות</string>
+    <string name="ed_code_differs">זה לא אותו קוד</string>
+    <string name="ed_code_same">הוא צריך להיות שונה מהקוד הראשון</string>
+    <string name="ed_code_taken">אנדרואיד משתמש בקוד הזה, צריך לבחור אחר</string>
+    <string name="ed_sure">%1$s – בטוח?</string>
+    <string name="ed_sure_sum">אי אפשר לחזור אחורה בלי הקוד. הטלפון יופעל מחדש עכשיו.</string>
+    <string name="ed_sure_blocked">החסימות נשארות גם אחרי איפוס להגדרות היצרן.</string>
+    <string name="ed_yes">כן, להגדיר</string>
+    <string name="ed_working">מכין את הטלפון…</string>
+    <string name="ed_working_sum">עוד רגע הוא יופעל מחדש לבד</string>
+    <string name="ed_refused">עבר הזמן. צריך לחייג את הקוד שוב.</string>
+    <string name="ed_failed">זה לא הצליח. אפשר לנסות שוב.</string>
+    <string name="ed_dev_on">אפשרויות המפתחים פתוחות</string>
+    <string name="ed_dev_off">אפשרויות המפתחים חסומות</string>
 </resources>

@@ -1,0 +1,74 @@
+name: Try the editions on an emulator
+
+# The choice of an edition on a phone's first start, and what every edition really blocks (tests/editions/run.py)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [f25-editions]
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sh -n f25/system/bin/f25d.sh; sh -n f25/system/bin/f25ed.sh
+          K=$(mktemp -d)
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout "$K/key.pem" -out "$K/cert.pem" -days 10000 -subj "/CN=F25 test" 2>/dev/null
+          openssl pkcs8 -topk8 -inform PEM -outform DER -in "$K/key.pem" -out "$K/key.pk8" -nocrypt
+          bash scripts/build_f25app.sh F25Settings.apk "$K/key.pk8" "$K/cert.pem"
+      - uses: actions/upload-artifact@v4
+        with: { name: app, path: F25Settings.apk, retention-days: 1 }
+
+  try:
+    needs: app
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        edition: [open, custom, media, kosher]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: app }
+      - name: Emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules > /dev/null
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+          PATH=$ANDROID_HOME/cmdline-tools/latest/bin:$PATH
+          I="system-images;android-36;google_apis;x86_64"
+          yes | sdkmanager "$I" emulator platform-tools > /dev/null
+          echo no | avdmanager create avd -n f25 -k "$I" --force > /dev/null
+          D=$(ls -d ~/.android/avd/f25.avd ~/.config/.android/avd/f25.avd 2> /dev/null | head -1)
+          printf 'hw.lcd.width=640\nhw.lcd.height=960\nhw.lcd.density=240\nhw.keyboard=yes\nhw.ramSize=4096\nhw.gpu.enabled=yes\nhw.gpu.mode=swiftshader_indirect\ndisk.dataPartition.size=4G\n' >> "$D/config.ini"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd f25 -writable-system -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emulator.log 2>&1 &
+      - name: Put the pieces into the system
+        run: |
+          export PATH=$ANDROID_HOME/platform-tools:$PATH
+          up() { timeout 240 bash -c 'until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do sleep 2; done'; }
+          up; adb root; sleep 3; adb wait-for-device
+          adb remount || true
+          adb reboot; sleep 8; up; adb root; sleep 3; adb wait-for-device; adb remount
+          adb shell mkdir -p /system/priv-app/F25Settings
+          adb push F25Settings.apk /system/priv-app/F25Settings/
+          adb push f25/system/etc/permissions/privapp-permissions-f25.xml /system/etc/permissions/
+          adb push f25/system/bin/f25ed.sh /system/bin/
+          adb push tests/editions/daemon.sh /system/bin/f25test.sh
+          adb push tests/editions/test.rc /system/etc/init/f25test.rc
+          adb shell chmod 755 /system/bin/f25ed.sh /system/bin/f25test.sh
+          # as a phone that starts for the first time
+          adb shell 'mkdir -p /data/system/f25 /mnt/vendor/nvcfg 2>/dev/null; touch /data/system/f25/fresh; settings put global device_provisioned 0; settings put secure user_setup_complete 0; sync'
+          adb reboot; sleep 8
+      - name: Try it
+        run: |
+          export PATH=$ANDROID_HOME/platform-tools:$PATH
+          python3 tests/editions/run.py ${{ matrix.edition }} shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "shots-${{ matrix.edition }}", path: "shots", retention-days: 3 }

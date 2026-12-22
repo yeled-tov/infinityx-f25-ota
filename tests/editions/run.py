@@ -1,0 +1,239 @@
+#!/usr/bin/env python3
+"""Tries one edition from start to end on an emulator: the first start, the choice on the screen, the restart, what is
+really blocked, the codes in the dialer, and the way back to an open phone. usage: run.py open|custom|media|kosher OUT_DIR"""
+import os
+import re
+import subprocess
+import sys
+import time
+
+KIND, OUT = sys.argv[1], sys.argv[2]
+os.makedirs(OUT, exist_ok=True)
+MENU, DEV = '45678', '98765'
+TITLES = {'open': 'טלפון רגיל', 'custom': 'מותאם אישית', 'media': 'כשר עם נגן ומצלמה', 'kosher': 'כשר לגמרי'}
+bad = []
+
+
+def run(*a, timeout=60):
+    try:
+        return subprocess.run(['adb', *a], capture_output=True, timeout=timeout).stdout.decode('utf-8', 'replace')
+    except subprocess.TimeoutExpired:
+        return ''
+
+
+def sh(c, timeout=60):
+    return run('shell', c, timeout=timeout)
+
+
+def check(name, ok, more=''):
+    print(('ok   ' if ok else 'FAIL ') + name + (' : ' + str(more).strip()[:300] if more and not ok else ''), flush=True)
+    if not ok:
+        bad.append(name)
+
+
+def until(f, seconds=60, step=1.0):
+    end = time.time() + seconds
+    while time.time() < end:
+        v = f()
+        if v:
+            return v
+        time.sleep(step)
+    return None
+
+
+def shot(name):
+    b = subprocess.run(['adb', 'exec-out', 'screencap', '-p'], capture_output=True, timeout=60).stdout
+    open('%s/%s-%s.png' % (OUT, KIND, name), 'wb').write(b)
+
+
+def nodes():
+    sh('uiautomator dump /data/local/tmp/ui.xml')
+    x = sh('cat /data/local/tmp/ui.xml')
+    out = []
+    for m in re.finditer(r'<node [^>]*>', x):
+        n = m.group(0)
+        g = lambda k: (re.search(r' %s="([^"]*)"' % k, n) or [0, ''])[1]
+        b = [int(v) for v in re.findall(r'\d+', g('bounds'))]
+        if len(b) == 4:
+            out.append((g('text'), g('class'), b))
+    return out
+
+
+def find(text, exact=True):
+    for t, c, b in nodes():
+        if (t == text if exact else text in t) and b[3] - b[1] > 8:
+            return b
+    return None
+
+
+def tap(text, scrolls=6, exact=True):
+    for _ in range(scrolls + 1):
+        b = find(text, exact)
+        if b:
+            sh('input tap %d %d' % ((b[0] + b[2]) // 2, (b[1] + b[3]) // 2))
+            time.sleep(1)
+            return True
+        sh('input swipe 320 700 320 300 300')
+        time.sleep(0.7)
+    return False
+
+
+def front():
+    return sh('dumpsys activity activities | grep -m1 topResumedActivity')
+
+
+def booted(seconds=240):
+    ok = until(lambda: sh('getprop f25.test.booted').strip() == '1' and sh('getprop sys.boot_completed').strip() == '1', seconds, 2)
+    run('root')
+    run('wait-for-device', timeout=30)
+    return ok
+
+
+def wait_restart():
+    before = sh('cat /proc/sys/kernel/random/boot_id').strip()
+    def other():
+        now = sh('cat /proc/sys/kernel/random/boot_id', 10).strip()
+        return len(now) > 20 and now != before
+    return before, other
+
+
+def restrictions():
+    return set(re.findall(r'no_\w+', sh('dumpsys user | sed -n "/Restrictions:/,/Effective/p" | head -60')))
+
+
+def hidden():
+    return sh('cat /data/system/f25/hidden').split()
+
+
+def net(uid):
+    # the emulator's own DNS server answers at 10.0.2.3
+    return 'yes' in sh('su %d sh -c "echo | timeout 5 nc -w 3 10.0.2.3 53 && echo yes"' % uid)
+
+
+def dial(code):
+    """as a person does it: the digits typed in the dialer"""
+    sh('am force-stop com.google.android.dialer; am start -a android.intent.action.DIAL')
+    time.sleep(4)
+    sh("input text '*#*#%s#*#*'" % code)
+    time.sleep(4)
+
+
+def choose(kind, codes):
+    check('card "%s" is there' % TITLES[kind], tap(TITLES[kind]))
+    if kind == 'custom':
+        shot('2-custom')
+        for t in ('בלי וי־פיי', 'בלי חנות Google Play', 'בלי התקנה מקובצי APK', 'בלי מצלמה'):
+            check('switch "%s"' % t, tap(t))
+        shot('3-custom-end')
+        check('next', tap('המשך'))
+    if codes:
+        shot('4-codes')
+        fields = [b for t, c, b in nodes() if c.endswith('EditText')]
+        check('fields for the codes', len(fields) >= 2, fields)
+        for i, code in enumerate((MENU, MENU, DEV)):
+            f = [b for t, c, b in nodes() if c.endswith('EditText')]
+            if i >= len(f):
+                sh('input swipe 320 600 320 300 300')
+                time.sleep(1)
+                f = [b for t, c, b in nodes() if c.endswith('EditText')]
+            b = f[min(i, len(f) - 1)]
+            sh('input tap %d %d' % ((b[0] + b[2]) // 2, (b[1] + b[3]) // 2))
+            time.sleep(0.7)
+            sh('input text ' + code)
+            time.sleep(0.5)
+            sh('input keyevent 111')                 # closes the keyboard
+            time.sleep(0.7)
+        shot('5-codes-typed')
+        check('next', tap('המשך'))
+    shot('6-sure')
+    before, other = wait_restart()
+    check('yes', tap('כן, להגדיר'))
+    time.sleep(1)
+    shot('7-working')
+    ok = until(other, 90, 2)
+    check('it restarted by itself', ok, sh('tail -30 /data/local/tmp/ed_request.log'))
+    if not ok:
+        shot('7-stuck')
+        return False
+    check('it came up again', booted())
+    return True
+
+
+def blocks(kind):
+    r, h = restrictions(), hidden()
+    print('restrictions:', sorted(r))
+    print('hidden:', h)
+    print(sh('/system/bin/f25ed.sh show | tr "\\n" " "'))
+    check('developer options are blocked', 'no_debugging_features' in r)
+    icons = sh('cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER | grep / ').split()
+    print('icons:', icons)
+    uid = 10250
+    if kind == 'open':
+        check('nothing else is blocked', not (r & {'no_config_wifi', 'no_install_unknown_sources', 'no_install_apps', 'no_factory_reset', 'no_safe_boot'}), r)
+        check('nothing is hidden', not h, h)
+        check('apps have a network', net(uid))
+        return
+    check('no safe mode, no second user', {'no_safe_boot', 'no_add_user'} <= r, r)
+    check('no APK files', 'no_install_unknown_sources' in r, r)
+    if kind == 'custom':
+        check('no Wi-Fi settings', {'no_config_wifi', 'no_change_wifi_state'} <= r, r)
+        check('Wi-Fi is off', 'disabled' in sh('cmd wifi status | head -1').lower(), sh('cmd wifi status | head -1'))
+        check('mobile data stays free', 'no_config_mobile_networks' not in r)
+        return
+    check('no internet settings', {'no_config_wifi', 'no_config_mobile_networks', 'no_config_tethering', 'no_config_vpn'} <= r, r)
+    check('no installing, no accounts, no reset', {'no_install_apps', 'no_modify_accounts', 'no_factory_reset'} <= r, r)
+    check('an app has no network', not net(uid))
+    check('Google services are hidden', 'com.google.android.gms' in h, h)
+    check('no browser', not re.search('chrome|browser', ' '.join(icons)), icons)
+    allowed = 'dialer|contacts|clock|calculator|settings|stk|launcher' + ('|camera|aperture|photos|gallery|glimpse|recorder|messaging|documentsui' if kind == 'media' else '')
+    check('only the allowed icons are left', all(re.search(allowed, i) for i in icons), icons)
+    if kind == 'kosher':
+        check('no messages, no camera', 'no_sms' in r and not re.search('messaging|camera|photos', ' '.join(icons)), icons)
+    check('the phone does not ask the first questions', sh('settings get global device_provisioned').strip() == '1')
+
+
+def main():
+    check('first start', booted(300), sh('logcat -d -s f25ed | tail'))
+    ok = until(lambda: 'EditionActivity' in front(), 60)
+    check('the choice is on the screen', ok, front())
+    time.sleep(3)
+    shot('1-first')
+    sh('input keyevent HOME'); time.sleep(2); sh('input keyevent BACK'); time.sleep(2)
+    check('home and back do not leave it', 'Edition' in front(), front())
+    if not choose(KIND, True):
+        return
+    time.sleep(8)
+    shot('8-after')
+    check('the choice is gone', 'Edition' not in front(), front())
+    blocks(KIND)
+
+    # the codes, typed in the dialer
+    dial('13579')
+    check('a wrong code opens nothing', 'Edition' not in front(), front())
+    dial(DEV)
+    check('the second code opens the developer options', until(lambda: 'no_debugging_features' not in restrictions(), 15), sh('logcat -d -s f25ed | tail -5'))
+    dial(DEV)
+    check('and closes them', until(lambda: 'no_debugging_features' in restrictions(), 15))
+    dial(MENU)
+    opened = until(lambda: 'EditionActivity' in front(), 15)
+    check('the first code opens the menu', opened, front() + sh('logcat -d -s f25ed | tail -5'))
+    time.sleep(2)
+    shot('9-menu-again')
+    if not opened or KIND == 'open':
+        return
+    if choose('open', False):
+        time.sleep(5)
+        shot('10-open-again')
+        r = restrictions()
+        check('back to an open phone', not hidden() and not (r & {'no_config_wifi', 'no_install_apps', 'no_safe_boot'}), (hidden(), r))
+        check('apps have a network again', net(10250))
+
+
+try:
+    main()
+except Exception as e:                                # what was found so far still has to be shown
+    bad.append(repr(e))
+    print('FAIL', repr(e))
+print(sh('logcat -d -s f25ed AndroidRuntime:E | tail -40'))
+print('%d failed: %s' % (len(bad), bad))
+sys.exit(1 if bad else 0)

@@ -21,5 +21,14 @@ service f25commit /system/bin/sh /system/bin/f25d.sh boot-commit
     oneshot
     disabled
 
+# the edition of the phone (f25ed.sh): on its very first start a phone asks which one it will be
+service f25ed /system/bin/sh /system/bin/f25ed.sh early
+    user root
+    group root
+    seclabel u:r:phhsu_daemon:s0
+    oneshot
+    disabled
+
 on zygote-start
     start f25commit
+    start f25ed

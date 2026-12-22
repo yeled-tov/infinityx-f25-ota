@@ -417,4 +417,67 @@
         <item>Always Google\'s Circle to Search</item>
         <item>Always a translation on the phone</item>
     </string-array>
+
+    <!-- the editions of the phone (EditionActivity) -->
+    <string name="ed_title">Which phone will this be?</string>
+    <string name="ed_title_sum">Choose once. After that it can be changed only with a code.</string>
+    <string name="ed_change_sum">Now it is: %1$s</string>
+    <string name="ed_open">Regular phone</string>
+    <string name="ed_open_sum">Everything is open, with the Google Play store</string>
+    <string name="ed_custom">Made to measure</string>
+    <string name="ed_custom_sum">You choose what to block: internet, Wi-Fi, store, camera and more</string>
+    <string name="ed_media">Kosher, with player and camera</string>
+    <string name="ed_media_sum">Calls, messages, music, photos. No internet, no store and no installing</string>
+    <string name="ed_kosher">Fully kosher</string>
+    <string name="ed_kosher_sum">Calls, contacts, clock and calculator only</string>
+    <string name="ed_custom_hint">What is switched on is blocked</string>
+    <string name="ed_group_net">Internet and connections</string>
+    <string name="ed_group_apps">Apps</string>
+    <string name="ed_group_media">Messages, pictures and files</string>
+    <string name="ed_group_system">The phone itself</string>
+    <string name="ed_no_net">No internet at all</string>
+    <string name="ed_no_wifi">No Wi-Fi</string>
+    <string name="ed_no_data">No mobile data</string>
+    <string name="ed_no_hotspot">No hotspot</string>
+    <string name="ed_no_bluetooth">No Bluetooth</string>
+    <string name="ed_no_vpn">No VPN changes</string>
+    <string name="ed_no_play">No Google Play store</string>
+    <string name="ed_no_apk">No installing from APK files</string>
+    <string name="ed_no_install">No installing of any app</string>
+    <string name="ed_no_gms">No Google services</string>
+    <string name="ed_no_browser">No browser</string>
+    <string name="ed_no_uninstall">No removing of apps</string>
+    <string name="ed_no_sms">No text messages</string>
+    <string name="ed_no_camera">No camera</string>
+    <string name="ed_no_gallery">No gallery</string>
+    <string name="ed_no_recorder">No recorder</string>
+    <string name="ed_no_files">No file manager</string>
+    <string name="ed_no_usb">No files over USB or from a card</string>
+    <string name="ed_no_accounts">No adding of accounts</string>
+    <string name="ed_no_reset">No factory reset from the settings</string>
+    <string name="ed_nothing">Nothing is blocked. For an open phone go back and choose the regular one.</string>
+    <string name="ed_back">Back</string>
+    <string name="ed_next">Next</string>
+    <string name="ed_codes">Codes</string>
+    <string name="ed_codes_sum">Only who knows them can change the phone. Write them down: without them nothing can be changed.</string>
+    <string name="ed_code_menu">Code of this menu</string>
+    <string name="ed_code_menu_sum">In the dialer, *#*#code#*#* opens this menu again</string>
+    <string name="ed_code_dev">Code of the developer options</string>
+    <string name="ed_code_dev_sum">They are blocked in every phone. *#*#code#*#* opens them, and once more closes them.</string>
+    <string name="ed_code">Code, 4 to 12 digits</string>
+    <string name="ed_code_again">The same code again</string>
+    <string name="ed_code_short">At least 4 digits</string>
+    <string name="ed_code_differs">This is not the same code</string>
+    <string name="ed_code_same">It has to differ from the first code</string>
+    <string name="ed_code_taken">Android uses this code, choose another</string>
+    <string name="ed_sure">%1$s – are you sure?</string>
+    <string name="ed_sure_sum">There is no way back without the code. The phone restarts now.</string>
+    <string name="ed_sure_blocked">The blocks stay also after a factory reset.</string>
+    <string name="ed_yes">Yes, set it</string>
+    <string name="ed_working">Preparing the phone…</string>
+    <string name="ed_working_sum">It restarts by itself in a moment</string>
+    <string name="ed_refused">The time is up. Dial the code again.</string>
+    <string name="ed_failed">It did not work. Try again.</string>
+    <string name="ed_dev_on">The developer options are open</string>
+    <string name="ed_dev_off">The developer options are blocked</string>
 </resources>
