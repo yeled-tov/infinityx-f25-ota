@@ -503,6 +503,7 @@ ota_fetch() {
     {
         echo "$INFO" | grep -E '^(update|version|date|size)='
         [ -n "$DFROM" ] && [ "$DFROM" = "$(getprop ro.f25.update)" ] && echo "delta_size=$DSIZE"
+        case "$base" in https://github.com/*/releases/latest/download) echo "page=${base%/latest/download}" ;; esac
         echo "checked=$(date +%s)"
     } > "$t"
     own "$t"; mv -f "$t" "$AVAIL"

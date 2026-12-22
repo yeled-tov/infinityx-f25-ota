@@ -24,6 +24,13 @@ on:
 permissions:
   contents: write
 
+# Where the updates are published. By itself this repository; when it is private, a public one that holds only the
+# finished updates, so that every phone can get them without a key:
+#   variable F25_RELEASES_REPO    owner/name of the public repository
+#   secret   F25_RELEASES_TOKEN   a fine-grained token for that repository only, with Contents: read and write
+env:
+  OUT_REPO: ${{ vars.F25_RELEASES_REPO || github.repository }}
+
 concurrency:
   group: build
   cancel-in-progress: false
@@ -34,6 +41,16 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
+
+      - name: Can the updates be published
+        if: vars.F25_RELEASES_REPO != ''
+        env:
+          GH_TOKEN: ${{ secrets.F25_RELEASES_TOKEN }}
+        run: |
+          [ -n "$GH_TOKEN" ] || { echo "::error::the secret F25_RELEASES_TOKEN is missing"; exit 1; }
+          gh api "repos/$OUT_REPO" -q '"private=\(.private) push=\(.permissions.push)"' | tee repo.txt
+          grep -qx 'private=false push=true' repo.txt || { echo "::error::$OUT_REPO has to be public, and the token has to be allowed to write to it"; exit 1; }
+          rm -f repo.txt
 
       - name: Find upstream release and plan the update number
         id: up
@@ -82,7 +99,7 @@ jobs:
           eval "$(python3 patch/read_props.py system.img ro.system.build.date.utc ro.build.version.release ro.build.version.security_patch)"
           N=${{ steps.up.outputs.number }}
           DATE=$(( ro_system_build_date_utc + N ))
-          OTA_URL="https://raw.githubusercontent.com/${{ github.repository }}/main/ota.json"
+          OTA_URL="https://github.com/$OUT_REPO/releases/latest/download/ota.json"
           python3 patch/patch_gsi.py system.img --ota-url "$OTA_URL" --date-utc "$DATE" --f25-update "$N"
           echo "date=$DATE" >> "$GITHUB_OUTPUT"
           echo "android=$ro_build_version_release" >> "$GITHUB_OUTPUT"
@@ -200,10 +217,13 @@ jobs:
         if: steps.go.outputs.run == 'true' && !inputs.dry_run
         id: delta
         continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           read PREV_N PREV_URL PREV_SHA PREV_TAG < <(python3 -c "import json; d=json.load(open('ota.json')); print(d.get('f25_update', 0), d['variants'][0]['url'], d.get('img_sha256', '') or '-', d.get('upstream_tag', '') or '-')")
           if [ "$PREV_TAG" != "${{ steps.up.outputs.tag }}" ] || [ "$PREV_SHA" = "-" ]; then echo "new Infinity-X base: no delta"; exit 0; fi
-          curl -fL --retry 5 -s -o prev.img.xz "$PREV_URL"
+          curl -fL --retry 5 -s -o prev.img.xz "$PREV_URL" ||        # (this repository may have become private since)
+            gh release download "f25-update-$PREV_N" -R "${{ github.repository }}" -p "$(basename "$PREV_URL")" -O prev.img.xz --clobber
           xz -T0 -d prev.img.xz
           [ "$(sha256sum prev.img | cut -d' ' -f1)" = "$PREV_SHA" ] || { echo "previous image does not match ota.json"; rm -f prev.img; exit 0; }
           P="F25-Delta-$PREV_N-to-${{ steps.up.outputs.number }}"
@@ -240,28 +260,15 @@ jobs:
           } >> notes.md
           (cd flash && zip -q ../F25-flash-kit.zip FLASH.bat)
 
-      - name: Publish release
-        if: steps.go.outputs.run == 'true' && !inputs.dry_run
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          TAG="f25-update-${{ steps.up.outputs.number }}"
-          gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
-          EXTRA=""
-          P="${{ steps.delta.outputs.prefix }}"
-          if [ -n "$P" ] && [ -f "$P.bin.xz" ]; then EXTRA="$P.bin.xz $P.runs"; fi
-          gh release create "$TAG" "${{ steps.pack.outputs.name }}" F25-flash-kit.zip $EXTRA \
-            --title "F25 עדכון ${{ steps.up.outputs.number }} · Infinity-X ${{ steps.up.outputs.version }}" --notes-file notes.md
-
-      - name: Update ota.json and CHANGELOG.md
+      - name: The description of the update, for the phones
         if: steps.go.outputs.run == 'true' && !inputs.dry_run
         run: |
           N=${{ steps.up.outputs.number }}
-          URL="https://github.com/${{ github.repository }}/releases/download/f25-update-$N/${{ steps.pack.outputs.name }}"
+          URL="https://github.com/$OUT_REPO/releases/download/f25-update-$N/${{ steps.pack.outputs.name }}"
           DELTA_ARGS=""
           P="${{ steps.delta.outputs.prefix }}"
           if [ -n "$P" ] && [ -f "$P.json" ]; then
-            D="https://github.com/${{ github.repository }}/releases/download/f25-update-$N"
+            D="https://github.com/$OUT_REPO/releases/download/f25-update-$N"
             DELTA_ARGS="--delta-json $P.json --delta-from ${{ steps.delta.outputs.from }} --delta-url $D/$P.bin.xz --delta-runs-url $D/$P.runs"
           fi
           python3 scripts/make_ota_json.py --date "${{ steps.patch.outputs.date }}" \
@@ -272,6 +279,28 @@ jobs:
             --upstream-tag "${{ steps.up.outputs.tag }}" --upstream-asset "${{ steps.up.outputs.asset }}" \
             --notes-date "$(TZ=Asia/Jerusalem date +%d.%m.%Y)" $DELTA_ARGS
           cat f25-update.txt
+
+      - name: Publish release
+        # phones look at the newest release (OTA_URL above), so everything has to be in it from its first moment:
+        # gh uploads the files to a draft and publishes it at the end
+        if: steps.go.outputs.run == 'true' && !inputs.dry_run
+        env:
+          GH_TOKEN: ${{ secrets.F25_RELEASES_TOKEN || github.token }}
+        run: |
+          TAG="f25-update-${{ steps.up.outputs.number }}"
+          gh release delete "$TAG" -R "$OUT_REPO" --yes --cleanup-tag 2>/dev/null || true
+          EXTRA=""
+          P="${{ steps.delta.outputs.prefix }}"
+          if [ -n "$P" ] && [ -f "$P.bin.xz" ]; then EXTRA="$P.bin.xz $P.runs"; fi
+          gh release create "$TAG" "${{ steps.pack.outputs.name }}" F25-flash-kit.zip $EXTRA \
+            ota.json f25-update.txt f25-changelog.txt f25-pif.json -R "$OUT_REPO" --latest \
+            --title "F25 עדכון ${{ steps.up.outputs.number }} · Infinity-X ${{ steps.up.outputs.version }}" --notes-file notes.md
+
+      - name: Keep ota.json and CHANGELOG.md
+        # also what phones with update 22 or older look at
+        if: steps.go.outputs.run == 'true' && !inputs.dry_run
+        run: |
+          N=${{ steps.up.outputs.number }}
           git config user.name "f25-ota-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add ota.json CHANGELOG.md f25-update.txt f25-changelog.txt
