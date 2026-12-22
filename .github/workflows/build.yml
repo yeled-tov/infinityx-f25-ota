@@ -52,6 +52,10 @@ jobs:
             echo "run=false" >> "$GITHUB_OUTPUT"; echo "Nothing new (upstream ${{ steps.up.outputs.asset }} already built, sources unchanged)"
           fi
 
+      - name: Self-test (replacing a file must not touch files that share blocks with it)
+        if: steps.go.outputs.run == 'true'
+        run: bash scripts/test_inject.sh
+
       - name: Free disk space
         if: steps.go.outputs.run == 'true'
         run: |
@@ -143,7 +147,6 @@ jobs:
           echo "f25/system/etc/init/f25d.rc /system/etc/init/f25d.rc 0644" >> inject.list
           echo "f25/system/etc/init/f25keys.rc /system/etc/init/f25keys.rc 0644" >> inject.list
           cat inject.list
-          bash scripts/test_inject.sh   # replacing a file must not touch files that share blocks with it
           bash scripts/inject_files.sh system.img inject.list
           echo "img_size=$(stat -c %s system.img)" >> "$GITHUB_ENV"
           echo "img_sha256=$(sha256sum system.img | cut -d' ' -f1)" >> "$GITHUB_ENV"
