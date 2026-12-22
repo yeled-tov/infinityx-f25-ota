@@ -382,7 +382,12 @@ def main():
         shot('10-open-again')
         r = restrictions()
         check('back to an open phone', not hidden() and not (r & {'no_config_wifi', 'no_install_apps', 'no_safe_boot'}), (hidden(), r))
-        check('apps have a network again', net())
+        began = time.time()                           # Wi-Fi was only just switched on again and has to connect first
+        again = until(net, 45)
+        check('apps have a network again', again)
+        print('   the network came %.0f s after the look at the open phone' % (time.time() - began))
+        if not again:
+            print(sh('iptables -w -S f25net; ip6tables -w -S f25net; cmd wifi status | head -5; cat /data/system/f25/off'))
 
 
 try:
