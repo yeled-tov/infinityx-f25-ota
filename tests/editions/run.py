@@ -129,7 +129,9 @@ def net(package='com.android.chrome'):
 
 def dial(code):
     """as a person does it: with the keys on the dialer's screen (typed text does not reach its field)"""
-    sh('am force-stop com.google.android.dialer; input keyevent HOME; am start -a android.intent.action.DIAL')
+    sh('am force-stop com.google.android.dialer; input keyevent HOME')
+    time.sleep(2)                                        # or the home screen comes after the dialer, and covers it
+    sh('am start -a android.intent.action.DIAL')
     keys = {}
     for _ in range(10):
         time.sleep(1)
@@ -364,6 +366,7 @@ def main():
     check('the first code opens the menu', opened, front() + sh('logcat -d -s f25ed | tail -5'))
     time.sleep(2)
     shot('9-menu-again')
+    crashes()
     if not opened or KIND == 'open':
         return
     if choose('open', False):

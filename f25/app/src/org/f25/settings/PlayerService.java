@@ -27,6 +27,7 @@ import android.os.PowerManager;
 import android.provider.MediaStore;
 
 import java.io.IOException;
+import java.text.Collator;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -66,12 +67,11 @@ public class PlayerService extends Service {
                 MediaStore.Audio.Media.DURATION, MediaStore.Audio.Media.BUCKET_DISPLAY_NAME};
         String which = MediaStore.Audio.Media.IS_RINGTONE + "=0 AND " + MediaStore.Audio.Media.IS_NOTIFICATION + "=0 AND "
                 + MediaStore.Audio.Media.IS_ALARM + "=0";
-        try (Cursor q = c.getContentResolver().query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, want, which, null,
-                MediaStore.Audio.Media.TITLE + " COLLATE LOCALIZED")) {
+        try (Cursor q = c.getContentResolver().query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, want, which, null, null)) {
             while (q != null && q.moveToNext()) {
                 Track t = new Track();
                 t.id = q.getLong(0);
-                t.title = q.getString(1);
+                t.title = q.getString(1) == null ? "" : q.getString(1);
                 t.artist = q.getString(2);
                 if (t.artist == null || MediaStore.UNKNOWN_STRING.equals(t.artist)) t.artist = "";
                 t.length = q.getLong(3);
@@ -81,6 +81,8 @@ public class PlayerService extends Service {
         } catch (SecurityException e) {
             // not allowed to see the files: the page asks for it
         }
+        final Collator names = Collator.getInstance();                  // the order of the letters in the phone's language
+        Collections.sort(out, (a, b) -> names.compare(a.title, b.title));
         return out;
     }
 

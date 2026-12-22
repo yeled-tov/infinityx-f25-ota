@@ -73,6 +73,12 @@ public class EditionActivity extends CardsActivity {
         return "1".equals(state(c).get("fresh"));
     }
 
+    /** the name of the edition that was chosen for this phone; null where nobody chose */
+    static String chosen(Context c) {
+        String e = state(c).get("edition");
+        return e != null && e.matches("[1-4]") ? title(c, Integer.parseInt(e)) : null;
+    }
+
     static String title(Context c, int edition) {
         int[] t = {R.string.ed_open, R.string.ed_open, R.string.ed_custom, R.string.ed_media, R.string.ed_kosher};
         return c.getString(t[Math.max(0, Math.min(t.length - 1, edition))]);
