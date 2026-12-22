@@ -127,10 +127,10 @@ final class Cleaner {
 
         // the frame of a button or a line between two items is not a letter: stop there
         int top = 0, bottom = rows, left = 0, right = cols;
-        for (int j = mv - 1; j >= 0 && top == 0; j--) if (rule(far, cols, j)) top = j + 1;
-        for (int j = rows - mv; j < rows && bottom == rows; j++) if (rule(far, cols, j)) bottom = j;
-        for (int i = mu - 1; i >= 0 && left == 0; i--) if (post(far, cols, rows, i)) left = i + 1;
-        for (int i = cols - mu; i < cols && right == cols; i++) if (post(far, cols, rows, i)) right = i;
+        for (int j = mv - 1; j >= 0 && top == 0; j--) if (rule(c, far, cols, j, 2)) top = j + 1;
+        for (int j = rows - mv; j < rows && bottom == rows; j++) if (rule(c, far, cols, j, -2)) bottom = j;
+        for (int i = mu - 1; i >= 0 && left == 0; i--) if (post(c, far, cols, rows, i, 2)) left = i + 1;
+        for (int i = cols - mu; i < cols && right == cols; i++) if (post(c, far, cols, rows, i, -2)) right = i;
         int grow = l.straight() ? 1 : 2;
         for (int j = top; j < bottom; j++) {
             for (int i = left; i < right; i++) {
@@ -155,16 +155,24 @@ final class Cleaner {
         for (int x = Math.max(0, x0 - 1); x < Math.min(w, x0 + cols + 1); x++) mask[y * w + x] = 0;
     }
 
-    private static boolean rule(int[] far, int cols, int j) {
-        int k = 0;
-        for (int i = 0; i < cols; i++) if (far[j * cols + i] > NEAR) k++;
-        return k == cols;                                 // an underline ends with the letters, a frame goes on
+    /** a row all along the line that is unlike what is behind the letters, and begins at once: a colour that changes slowly
+     *  is a picture and not a frame. "in" is the way to the letters. */
+    private static boolean rule(int[] c, int[] far, int cols, int j, int in) {
+        int k = 0, step = 0;
+        for (int i = 0; i < cols; i++) {
+            if (far[j * cols + i] > NEAR) k++;
+            if (distance(c[j * cols + i], c[(j + in) * cols + i]) > NEAR) step++;
+        }
+        return k == cols && step > cols * 0.6f;           // an underline ends with the letters, a frame goes on
     }
 
-    private static boolean post(int[] far, int cols, int rows, int i) {
-        int k = 0;
-        for (int j = 0; j < rows; j++) if (far[j * cols + i] > NEAR) k++;
-        return k > rows * 0.95f;
+    private static boolean post(int[] c, int[] far, int cols, int rows, int i, int in) {
+        int k = 0, step = 0;
+        for (int j = 0; j < rows; j++) {
+            if (far[j * cols + i] > NEAR) k++;
+            if (distance(c[j * cols + i], c[j * cols + i + in]) > NEAR) step++;
+        }
+        return k > rows * 0.95f && step > rows * 0.6f;
     }
 
     /** the commonest colour in a part of the line */
