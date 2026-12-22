@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The choice of an edition as an app of its own, to show how it looks (built by scripts/build_f25app.sh as
+     org.f25.demo). It asks for no permission at all, so whatever is chosen in it, nothing on the phone can change. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="org.f25.settings"
+    android:versionCode="1"
+    android:versionName="1.0">
+
+    <!-- only to show the icons of the apps that would stay -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
+    <application
+        android:allowBackup="false"
+        android:icon="@drawable/ic_app"
+        android:label="@string/ed_demo_name"
+        android:supportsRtl="true">
+        <activity
+            android:name=".EditionActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:theme="@style/Edition">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
