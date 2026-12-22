@@ -230,7 +230,9 @@ pages() {
     done
 }
 
+# before the restrictions: with them on, Android refuses to switch these also to root
 radios() {
+    for n in no_change_wifi_state no_config_wifi no_config_mobile_networks no_bluetooth; do restrict $n 0; done
     { blocked no_wifi || blocked no_net; } && { cmd wifi set-wifi-enabled disabled || svc wifi disable; } > /dev/null 2>&1
     { blocked no_data || blocked no_net; } && svc data disable > /dev/null 2>&1
     blocked no_bluetooth && cmd bluetooth_manager disable > /dev/null 2>&1
@@ -263,8 +265,8 @@ enforce() {
     apps $1
     player
     pages
-    restrictions
     radios
+    restrictions
     say "edition $(edition) is in force, $(cut -d" " -f1 "$OWN/hidden" | sort -u | grep -c .) apps hidden"
 }
 
