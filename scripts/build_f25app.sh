@@ -18,8 +18,6 @@ sed "s/\${applicationId}/${F25_TEST_PACKAGE:-org.f25.settings}/" "$APP/AndroidMa
 "$BT/aapt2" link -o "$W/app.apk" -I "$JAR" --manifest "$W/AndroidManifest.xml" \
     --min-sdk-version 30 --target-sdk-version 30 --java "$W/gen" \
     ${F25_TEST_PACKAGE:+--rename-manifest-package "$F25_TEST_PACKAGE"} "$W/res.zip"
-# the Offline Translator app's interface (f25/app/aidl, its files, MIT licence)
-"$BT/aidl" --lang=java -I"$APP/aidl" -o "$W/gen" $(find "$APP/aidl" -name '*.aidl')
 # compile-only stubs of @SystemApi classes that the public android.jar lacks (the app prediction service);
 # they are never packaged, the framework's real classes are used at run time (see f25/app/stubs)
 javac -nowarn -source 8 -target 8 -bootclasspath "$JAR" -d "$W/stubs" \

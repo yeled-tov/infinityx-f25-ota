@@ -34,7 +34,7 @@
         </intent>
         <package android:name="com.google.android.googlequicksearchbox" />
         <package android:name="com.chiller3.bcr" />
-        <package android:name="dev.davidv.translator" />
+        <package android:name="org.f25.translate" />
     </queries>
 
     <application
@@ -219,30 +219,10 @@
             </intent-filter>
         </service>
 
-        <!-- the long press on the navigation handle (config_defaultContextualSearchPackageName, F25Fix_Framework) -->
-        <activity
-            android:name=".ScreenSearchActivity"
-            android:exported="true"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|keyboard|keyboardHidden|navigation"
-            android:excludeFromRecents="true"
-            android:label="@string/hold_link_title"
-            android:noHistory="true"
-            android:taskAffinity=""
-            android:theme="@android:style/Theme.Translucent.NoTitleBar">
-            <intent-filter>
-                <action android:name="android.app.contextualsearch.action.LAUNCH_CONTEXTUAL_SEARCH" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
-        </activity>
         <activity
             android:name=".TranslateSettingsActivity"
             android:exported="false"
             android:label="@string/sec_screen" />
-        <provider
-            android:name=".ShotProvider"
-            android:authorities="${applicationId}.shot"
-            android:exported="false"
-            android:grantUriPermissions="true" />
 
         <!-- the phone's app prediction service (framework config_defaultAppPredictionService, F25Fix_Framework).
              Only the system can bind it: BIND_APP_PREDICTION_SERVICE is a signature permission of the framework. -->

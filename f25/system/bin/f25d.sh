@@ -736,7 +736,6 @@ ota_requests() {
     req_new lower_req && { ( ring_lower ) < /dev/null > /dev/null 2>&1 & }
     req_new full_req && { : > "$FULL"; loop charge 0; charge_apply; }
     req_new net_req && net_list
-    req_new translator_req && start_bg translator_install
     req_new reboot_req && do_reboot
     req_new check_req && start_bg ota_check
     req_new auto_req && start_bg ota_check auto
@@ -917,59 +916,9 @@ bcr_ready() {
     rm -f "$TMPD/bcr.txt"
 }
 
-# ---------- translating the screen without internet: the engine ----------
-# Offline Translator (open source, GPL-3.0, github.com/DavidVentura/offline-translator), installed only when the user
-# asks: this exact file, checked by its hash. Its web browser is switched off, translating the screen does not need it.
-TR_PKG=dev.davidv.translator
-TR_VER=0.8.8
-TR_SIZE=45023751
-TR_SHA=988494df830dcf3b8845f05f53227e59759b9cbe3a30a74c60cfa7d60601b434
-TR_URL=https://github.com/DavidVentura/offline-translator/releases/download/v$TR_VER/translator-arm64-noaccessibility-$TR_VER.apk
-tr_set() {
-    ensure_dir || return 0
-    t=$DIR/.translator.tmp
-    printf 'phase=%s\npct=%s\nt=%s\n' "$1" "$2" "$(date +%s)" > "$t"
-    own "$t"; mv -f "$t" "$DIR/translator"
-}
-translator_install() {
-    mkdir -p "$TMPD"; f=$TMPD/translator.apk; rm -f "$f"
-    tr_set downloading 0
-    curl -fL --retry 5 --retry-delay 5 --connect-timeout 30 -s -o "$f" "$TR_URL" & c=$!
-    while kill -0 $c 2> /dev/null; do
-        sleep 1; tr_set downloading "$(pct_of "$(stat -c %s "$f" 2> /dev/null || echo 0)" $TR_SIZE)"
-    done
-    if ! wait $c; then say "translator: download failed"; rm -f "$f"; tr_set error_download 0; return 0; fi
-    if [ "$(sha256sum "$f" | cut -c1-64)" != $TR_SHA ]; then say "translator: wrong hash"; rm -f "$f"; tr_set error_file 0; return 0; fi
-    tr_set installing 100
-    r=$(pm install --user 0 -r -S "$(stat -c %s "$f")" < "$f" 2>&1); rm -f "$f"
-    case "$r" in *Success*) ;; *) say "translator: $r"; tr_set error_install 0; return 0 ;; esac
-    translator_tame
-    translator_hebrew
-    say "translator $TR_VER installed"
-    tr_set done 100
-}
-# It writes every text it translates into the system log; nobody but adb and root can read that, but it does not belong
-# there. The property silences only its tag and is gone after a restart, so "watch" sets it again.
-translator_hush() { setprop log.tag.AidlTranslationService S; }
-# Into Hebrew, for what it translates in its own window ("From the picture"); by itself it would choose English. Only on
-# a new installation, so a choice made in the translator stays.
-translator_hebrew() {
-    d=/data/user/0/$TR_PKG; f=$d/shared_prefs/app_settings.xml
-    [ -d "$d" ] && [ ! -e "$f" ] || return 0
-    mkdir -p "${f%/*}"
-    printf '%s\n' "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>" '<map>' \
-        '    <string name="default_target_language">he</string>' '</map>' > "$f"
-    chown -R "$(stat -c %u:%g "$d")" "${f%/*}"; chmod 0771 "${f%/*}"; chmod 0660 "$f"
-    chcon -R "$(ls -Zd "$d" | cut -d' ' -f1)" "${f%/*}"
-}
-translator_tame() {
-    translator_hush
-    for a in browser.BrowserActivity MainActivityBrowser; do pm disable "$TR_PKG/.$a" > /dev/null 2>&1; done
-}
-
 # ---------- a long press on the navigation handle: Circle to Search, or the translation on the phone ----------
-# Android's own choice stays Google. Only while there is no internet (hold_action 0), or always (2), the app's
-# ScreenSearchActivity takes its place. This cannot be left to the app: the picture of the screen may not be passed on
+# Android's own choice stays Google. Only while there is no internet (hold_action 0), or always (2), our translation
+# (f25/translate) takes its place. This cannot be left to the app: the picture of the screen may not be passed on
 # from one app to another, and Google's screen opens only for the system. Android takes such a choice for 120 seconds
 # at most and drops it by itself, so if this loop ever dies, the long press is Google's again.
 # A VPN calls itself connected also when nothing is under it, so only the networks below it count.
@@ -977,6 +926,7 @@ net_online() {
     dumpsys connectivity networks 2> /dev/null | sed -n 's/^ *NetworkAgentInfo{.*Capabilities: \([A-Z_&]*\).*/\&\1\&/p' \
         | grep '&NOT_VPN&' | grep '&INTERNET&' | grep -q '&VALIDATED&'
 }
+TR_PKG=org.f25.translate
 hold_set() { cmd contextual_search set temporary-package "$@" > /dev/null 2>&1; }
 hold_apply() {
     ran=0; [ -f /dev/f25d.hold ] && ran=1
@@ -985,7 +935,7 @@ hold_apply() {
 hold_loop() {
     hold_set; ours=0; soon=0
     ip -o monitor route 2> /dev/null | while :; do
-        if [ "$1" = 2 ] || { [ -d "/data/data/$TR_PKG" ] && ! net_online; }; then hold_set "$PKG" 120000; ours=1
+        if [ "$1" = 2 ] || ! net_online; then hold_set "$TR_PKG" 120000; ours=1
         elif [ $ours = 1 ]; then hold_set; ours=0; fi
         wait=90; [ $soon -gt 0 ] && { wait=5; soon=$((soon - 1)); }
         read -r -t $wait line; r=$?
@@ -1070,7 +1020,6 @@ case "$1" in
         pm grant "$PKG" android.permission.BLUETOOTH_CONNECT > /dev/null 2>&1
         ring_restore
         bcr_ready
-        translator_hush
         cc_refresh
         ota_boot
         hebdate_refresh

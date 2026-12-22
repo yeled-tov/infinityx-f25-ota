@@ -325,34 +325,8 @@
     <string name="hold_title">מה הלחיצה הארוכה פותחת</string>
     <string name="hold_hint">התרגום נכתב על הטקסטים שבמסך. החזקה על המסך מראה את המקור, ונגיעה בטקסט מאפשרת להעתיק.</string>
     <string name="engine_title">תרגום בלי אינטרנט</string>
-    <string name="engine_none">עוד לא מותקן</string>
-    <string name="engine_sum">את התרגום עושה Offline Translator, אפליקציה חינמית בקוד פתוח. מתקינים אותה פעם אחת, ואז מורידים בה את העברית (כ־30 מגה).</string>
-    <string name="engine_install">התקנת המתרגם</string>
-    <string name="engine_ask">תרד Offline Translator 0.8.8 (45 מגה) מהדף שלה ב־GitHub, תיבדק ותותקן. הדפדפן שבתוכה יכובה.</string>
-    <string name="engine_yes">הורדה והתקנה</string>
-    <string name="engine_downloading">מוריד: %1$s%%</string>
-    <string name="engine_installing">מתקין…</string>
-    <string name="engine_error_download">ההורדה נכשלה. כדאי לבדוק את החיבור לאינטרנט ולנסות שוב.</string>
-    <string name="engine_error">ההתקנה נכשלה</string>
-    <string name="engine_ready">מותקן</string>
-    <string name="engine_ready_sum">עכשיו צריך להוריד את העברית תחת \"שפות\": פותחים את השורה שלה ובוחרים Translation (29 מגה). כך גם כל שפה נוספת שצריך.</string>
-    <string name="tr_reading">קורא את המסך…</string>
-    <string name="tr_progress">מתרגם… %1$d מתוך %2$d</string>
-    <string name="tr_done">החזקה על המסך מראה את המקור</string>
-    <string name="tr_no_picture">אין תמונה של המסך</string>
-    <string name="tr_no_text">האפליקציה הזאת לא מוסרת את הטקסטים שלה. אפשר לקרוא אותם מהתמונה.</string>
-    <string name="tr_all_hebrew">אין כאן טקסט בשפה זרה</string>
-    <string name="tr_no_hebrew">אין כאן טקסט בעברית</string>
-    <string name="tr_missing">השפה %1$s לא מותקנת</string>
-    <string name="tr_failed">התרגום לא הצליח. האם העברית מותקנת במתרגם?</string>
-    <string name="tr_not_installed">תרגום בלי אינטרנט דורש התקנה חד־פעמית</string>
-    <string name="tr_setup">להתקנה</string>
+    <string name="engine_sum">חבילות השפה של Google עצמה, אותן חבילות של Google Translate. עברית ואנגלית מגיעות לבד, ושפות אחרות מוסיפים כאן.</string>
     <string name="tr_languages">שפות</string>
-    <string name="tr_to_english">לאנגלית</string>
-    <string name="tr_to_hebrew">לעברית</string>
-    <string name="tr_picture">מהתמונה</string>
-    <string name="tr_close">סגירה</string>
-    <string name="tr_copy">העתקה</string>
     <string-array name="mode_acts">
         <item>שקט</item>
         <item>שקט מוחלט</item>

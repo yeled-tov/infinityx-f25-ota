@@ -25,6 +25,7 @@ jobs:
           openssl req -x509 -newkey rsa:2048 -nodes -keyout "$K/key.pem" -out "$K/cert.pem" -days 10000 -subj "/CN=F25 test" 2>/dev/null
           openssl pkcs8 -topk8 -inform PEM -outform DER -in "$K/key.pem" -out "$K/key.pk8" -nocrypt
           bash scripts/build_f25app.sh out/F25Settings.apk "$K/key.pk8" "$K/cert.pem"
+          bash scripts/build_translate.sh out/F25Translate.apk "$K/key.pk8" "$K/cert.pem"
           python3 scripts/build_overlays.py --i18n i18n --out out/overlays --key "$K/key.pk8" --cert "$K/cert.pem" --sdk "$ANDROID_HOME"
           python3 scripts/fix_overlays.py --out out/overlays --key "$K/key.pk8" --cert "$K/cert.pem" --sdk "$ANDROID_HOME"
           rm -rf "$K"
