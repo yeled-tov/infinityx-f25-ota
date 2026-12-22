@@ -485,8 +485,12 @@ request() {
             fi ;;
         wifi_scan)
             if allowed || [ -f "$OWN/filter_first" ]; then
-                cmd wifi set-wifi-enabled enabled > /dev/null 2>&1; cmd wifi start-scan > /dev/null 2>&1; sleep 2
-                cmd wifi list-scan-results 2> /dev/null | give wifi
+                cmd wifi set-wifi-enabled enabled > /dev/null 2>&1
+                for n in 1 2 3 4 5; do                       # a Wi-Fi that was just switched on takes a while
+                    cmd wifi start-scan > /dev/null 2>&1; sleep 2
+                    list=$(cmd wifi list-scan-results 2> /dev/null); case "$list" in *:*:*:*:*:*) break ;; esac
+                done
+                printf '%s\n' "$list" | give wifi
             fi ;;
         wifi_join)
             if allowed || [ -f "$OWN/filter_first" ]; then

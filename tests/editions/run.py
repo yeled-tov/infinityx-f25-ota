@@ -213,7 +213,7 @@ def get_filter():
     check('without internet it says so', until(lambda: find('אין אינטרנט', False), 20), [t for t, c, b in nodes() if t])
     shot('f1-offline')
     check('the list of networks', tap('בחירת רשת וויי־פיי'))
-    check('the network of the emulator is in it', until(lambda: find('AndroidWifi', False), 40), sh('cmd wifi list-scan-results | head'))
+    check('the network of the emulator is in it', until(lambda: find('AndroidWifi', False), 60), sh('cmd wifi list-scan-results | head; cmd wifi status'))
     shot('f2-networks')
     tap('AndroidWifi', 0, False)
     check('it downloads, and refuses what another one signed', until(lambda: find('הקובץ הוא לא פילטרפון המקורי', False), 90),
@@ -225,21 +225,43 @@ def get_filter():
     check('try again', tap('לנסות שוב'))
 
 
+server = None
+
+
+def serve():
+    """the download page of the filter"""
+    global server
+    server = subprocess.Popen([sys.executable, '-m', 'http.server', '8098', '--directory', 'filter'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
 def after_reset():
     """a factory reset takes the filter away: the phone asks for it again and nothing else can be done"""
+    server.kill(); server.wait()                         # or it is installed before anybody can look
+    sh('pm enable --user 0 org.f25.settings/.EditionHome; settings put global device_provisioned 0; settings put secure user_setup_complete 0'); time.sleep(12)
+    sh('stop'); time.sleep(3)                            # so that Android does not write again what is taken away
     sh('rm -f /data/system/device_owner_2.xml /data/system/device_policies.xml; touch /data/system/f25/filter_first /data/system/f25/reset;'
-       'pm enable --user 0 org.f25.settings/.EditionHome; settings put global device_provisioned 0; settings put secure user_setup_complete 0; sync')
+       'sync')
     before, other = wait_restart()
     run('reboot', timeout=20); time.sleep(5)
     check('a restart after the reset', until(other, 90, 2) and booted())
-    sh('pm uninstall com.filterphone.app')
-    check('the filter is asked for', until(lambda: find('הטלפון הזה נמכר עם סינון', False) or find('This phone was sold with a filter', False), 60),
+    check('the filter is gone', not owner() and 'Success' in sh('pm uninstall com.filterphone.app 2>&1'), sh('dpm list-owners; pm path com.filterphone.app'))
+    check('the filter is asked for', until(lambda: find('הטלפון הזה נמכר עם סינון', False), 60),
           front() + str([t for t, c, b in nodes() if t]))
     shot('f4-after-reset')
     sh('input keyevent BACK; sleep 1; input keyevent HOME'); time.sleep(2)
     check('there is no way around it', 'EditionActivity' in front(), front())
     before, other = wait_restart()
-    check('it installs it and restarts', until(other, 120, 2) and booted(), sh('logcat -d -s f25ed | tail'))
+    serve()
+
+    def goes_on():
+        """without internet the phone may have left its network: then one is chosen from the list, as a person does"""
+        if other():
+            return True
+        b = find('בחירת רשת וויי־פיי') or find('AndroidWifi', False)
+        if b:
+            sh('input tap %d %d' % ((b[0] + b[2]) // 2, (b[1] + b[3]) // 2))
+        return False
+    check('it installs it and restarts', until(goes_on, 180, 3) and booted(), str([t for t, c, b in nodes() if t]) + sh('logcat -d -s f25ed | tail -4; cmd wifi status | head -5'))
     time.sleep(6)
     check('the filter manages the phone again', owner(), sh('dpm list-owners'))
     check('and the phone can be used', 'EditionActivity' not in front(), front())
@@ -402,7 +424,7 @@ def main():
     ok = until(lambda: 'EditionActivity' in front(), 60)
     check('the choice is on the screen', ok, front())
     if KIND == 'filter':
-        subprocess.Popen([sys.executable, '-m', 'http.server', '8098', '--directory', 'filter'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        serve()
         run('push', 'filter/f25-filter.good', '/data/local/tmp/f25-filter.good')
         if not REAL:
             sh('svc data disable; cmd wifi set-wifi-enabled disabled')

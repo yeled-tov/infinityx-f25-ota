@@ -86,7 +86,7 @@ public class EditionActivity extends CardsActivity {
     /** a new phone speaks Hebrew before anybody chose a language */
     @Override
     protected void attachBaseContext(Context c) {
-        if (fresh(c)) {
+        if (fresh(c) || "1".equals(state(c).get("filter_first"))) {
             Locale hebrew = new Locale("iw", "IL");
             Locale.setDefault(hebrew);                       // decides on which side texts begin
             Configuration k = new Configuration(c.getResources().getConfiguration());
@@ -660,7 +660,7 @@ public class EditionActivity extends CardsActivity {
     // ---------------------------------------------------------------- Wi-Fi, without the settings: there is no way out of here
 
     private static final Pattern NETWORK = Pattern.compile("^\\s*[0-9a-fA-F:]{17}\\s+\\d+\\s+(-?\\d+)\\S*\\s+\\S+\\s+(.*?)\\s+(\\[.*)$");
-    private int networks = -1;
+    private long networks = -1;
 
     private void wifi() {
         heading(R.string.ed_wifi, R.string.ed_no_net_now);
@@ -678,7 +678,7 @@ public class EditionActivity extends CardsActivity {
             strong.put(level, m.group(2));
             kinds.put(m.group(2), f.contains("PSK") ? "wpa2" : f.contains("SAE") ? "wpa3" : f.contains("OWE") ? "owe" : "open");
         }
-        networks = all.length();
+        networks = Conf.file(this, "wifi").lastModified();
         if (strong.isEmpty()) note(getString(R.string.ed_wifi_looking));
         for (final String name : strong.values()) row(name, null, v -> join(name, kinds.get(name)));
         big(buttons(), R.string.ed_back, false, v -> go(PAGE_GET));
@@ -692,7 +692,7 @@ public class EditionActivity extends CardsActivity {
         @Override
         public void run() {
             if (at != PAGE_WIFI) return;
-            if (Conf.file(EditionActivity.this, "wifi").length() != networks) rebuild();     // also asks for the next look
+            if (Conf.file(EditionActivity.this, "wifi").lastModified() != networks) rebuild();     // also asks for the next look
             else {
                 if (++n % 5 == 0) ask("act", "wifi_scan");
                 handler.postDelayed(this, 2000);
