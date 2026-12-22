@@ -137,7 +137,7 @@ def dial(code):
 
 def trace():
     """where a dialled code got lost"""
-    print(sh('logcat -d -v brief | grep -iE "secret|f25ed|EditionRec|BroadcastQueue.*f25|SpecialChar|org.f25" | grep -v "am_\|chatty" | tail -25'))
+    print(sh('logcat -d -v brief | grep -iE "secret|f25ed|EditionRec|BroadcastQueue.*f25|SpecialChar|org.f25" | grep -vE "am_|chatty" | tail -25'))
     print(sh('ls -la /data/user_de/0/org.f25.settings/files; cat /data/user_de/0/org.f25.settings/files/edition; tail -30 /data/local/tmp/ed_request.log; ps -A | grep -c f25test'))
     print(sh('dumpsys package org.f25.settings | grep -A3 android_secret_code; dumpsys package org.f25.settings | grep -m2 "stopped="'))
 
@@ -270,10 +270,13 @@ def rescue():
     p = 'com.google.android.packageinstaller'
     sh('pm hide --user 0 %s; echo "%s strict" >> /data/system/f25/hidden' % (p, p))
     before, other = wait_restart()
-    run('reboot', timeout=20); time.sleep(5)
+    time.sleep(12)                                       # Android writes it down after ten seconds
+    print(sh('dumpsys package %s | grep -m1 "hidden="' % p))
+    run('shell', 'svc power reboot', timeout=20); time.sleep(5)
     check('it restarts', until(other, 90, 2))
     check('it comes up although the installer was hidden', booted(300))
-    print(sh('logcat -d -s f25ed | tail -5; ls /data/system/f25; getprop sys.system_server.start_count'))
+    print(sh('logcat -d -s f25ed | tail -5; ls /data/system/f25'))
+    check('that was a real failure to start', sh('getprop sys.system_server.start_count').strip() not in ('', '1'))
     check('nothing is hidden now, and the blocks are in force', not hidden() and {'no_config_wifi', 'no_safe_boot'} <= restrictions(), (hidden(), restrictions()))
     before, other = wait_restart()
     run('reboot', timeout=20); time.sleep(5)
