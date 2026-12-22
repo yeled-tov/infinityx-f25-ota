@@ -143,9 +143,20 @@ jobs:
           echo "f25/system/etc/init/f25d.rc /system/etc/init/f25d.rc 0644" >> inject.list
           echo "f25/system/etc/init/f25keys.rc /system/etc/init/f25keys.rc 0644" >> inject.list
           cat inject.list
+          bash scripts/test_inject.sh   # replacing a file must not touch files that share blocks with it
           bash scripts/inject_files.sh system.img inject.list
           echo "img_size=$(stat -c %s system.img)" >> "$GITHUB_ENV"
           echo "img_sha256=$(sha256sum system.img | cut -d' ' -f1)" >> "$GITHUB_ENV"
+
+      - name: Take apps back out of the finished image (dry run)
+        # to try on a phone exactly what the image holds: the apps that share blocks with the SystemUI we replace
+        if: steps.go.outputs.run == 'true' && inputs.dry_run
+        run: |
+          mkdir -p from-image
+          for a in AxQuickLook AxSandbox AxThemeStore GameSpace; do
+            debugfs -R "dump /system/system_ext/priv-app/$a/$a.apk from-image/$a.apk" system.img 2>/dev/null
+            python3 -m zipfile -t from-image/$a.apk
+          done
 
       - name: Keep the built APKs (dry run)
         if: steps.go.outputs.run == 'true' && inputs.dry_run
@@ -155,6 +166,7 @@ jobs:
           path: |
             overlays/*.apk
             extra/*.apk
+            from-image/*.apk
           retention-days: 7
 
       - name: Dry run summary

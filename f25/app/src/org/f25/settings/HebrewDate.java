@@ -304,6 +304,51 @@ public final class HebrewDate {
         return first + "\u05be" + PARSHIOT[p + 1];
     }
 
+    /** usual abbreviations, for the few days a year when the whole line would not fit (see fitted) */
+    private static final String[][] ABBREV = {
+            {"\u05d7\u05d5\u05d4\u05f4\u05de \u05e1\u05d5\u05db\u05d5\u05ea", "\u05d7\u05d5\u05d4\u05f4\u05de"},
+            {"\u05d7\u05d5\u05d4\u05f4\u05de \u05e4\u05e1\u05d7", "\u05d7\u05d5\u05d4\u05f4\u05de"},
+            {"\u05e9\u05de\u05d7\u05ea \u05ea\u05d5\u05e8\u05d4", "\u05e9\u05de\u05d7\u05f4\u05ea"},
+            {"\u05e8\u05d0\u05e9 \u05d4\u05e9\u05e0\u05d4", "\u05e8\u05f4\u05d4"},
+            {"\u05d9\u05d5\u05dd \u05db\u05d9\u05e4\u05d5\u05e8", "\u05d9\u05d5\u05f4\u05db"},
+            {"\u05e9\u05d1\u05d9\u05e2\u05d9 \u05e9\u05dc \u05e4\u05e1\u05d7", "\u05d6\u05f3 \u05e4\u05e1\u05d7"},
+            {"\u05d5\u05d9\u05e7\u05d4\u05dc\u05be\u05e4\u05e7\u05d5\u05d3\u05d9", "\u05d5\u05d9\u05e7\u05f4\u05e4"},
+            {"\u05ea\u05d6\u05e8\u05d9\u05e2\u05be\u05de\u05e6\u05d5\u05e8\u05e2", "\u05ea\u05d6\u05d5\u05f4\u05de"},
+            {"\u05d0\u05d7\u05e8\u05d9\u05be\u05e7\u05d3\u05d5\u05e9\u05d9\u05dd", "\u05d0\u05d7\u05d5\u05f4\u05e7"},
+            {"\u05d1\u05d4\u05e8\u05be\u05d1\u05d7\u05e7\u05ea\u05d9", "\u05d1\u05d4\u05f4\u05d1"},
+            {"\u05d7\u05e7\u05ea\u05be\u05d1\u05dc\u05e7", "\u05d7\u05d5\u05f4\u05d1"},
+            {"\u05de\u05d8\u05d5\u05ea\u05be\u05de\u05e1\u05e2\u05d9", "\u05de\u05d8\u05d5\u05f4\u05de"},
+            {"\u05e0\u05e6\u05d1\u05d9\u05dd\u05be\u05d5\u05d9\u05dc\u05da", "\u05e0\u05e6\u05d5\u05f4\u05d9"}};
+
+    private static final String[] GREG_MONTHS = {"\u05d9\u05e0\u05d5\u05d0\u05e8", "\u05e4\u05d1\u05e8\u05d5\u05d0\u05e8", "\u05de\u05e8\u05e5", "\u05d0\u05e4\u05e8\u05d9\u05dc",
+            "\u05de\u05d0\u05d9", "\u05d9\u05d5\u05e0\u05d9", "\u05d9\u05d5\u05dc\u05d9", "\u05d0\u05d5\u05d2\u05d5\u05e1\u05d8",
+            "\u05e1\u05e4\u05d8\u05de\u05d1\u05e8", "\u05d0\u05d5\u05e7\u05d8\u05d5\u05d1\u05e8", "\u05e0\u05d5\u05d1\u05de\u05d1\u05e8", "\u05d3\u05e6\u05de\u05d1\u05e8"};
+    private static final String NARROW = " ,\u00b7\u05be\u05d5\u05d6\u05d9\u05df\u05f3\u05f4";
+    private static final int FITS = 65;
+
+    /** rough width of a text: narrow letters and marks count 1, the others 2 */
+    static int width(String s) {
+        int n = 0;
+        for (int i = 0; i < s.length(); i++) n += NARROW.indexOf(s.charAt(i)) >= 0 ? 1 : 2;
+        return n;
+    }
+
+    /**
+     * date and reading as they go into the strip. The home screen writes them after the full Gregorian date
+     * ("weekday, 22 in-December"), one line that is cut off when it is too long: then the reading is abbreviated.
+     */
+    static String fitted(long millis) {
+        Calendar c = Calendar.getInstance();
+        c.setTimeInMillis(millis);
+        String date = shortDate(millis) + " \u00b7 ", reading = shortParsha(millis);
+        String before = (c.get(Calendar.DAY_OF_WEEK) == Calendar.SATURDAY ? "\u05d9\u05d5\u05dd " : "")   // "yom shabbat" there
+                + weekday(millis) + ", " + c.get(Calendar.DAY_OF_MONTH) + " \u05d1" + GREG_MONTHS[c.get(Calendar.MONTH)] + " \u00b7 ";
+        if (width(before + date + reading) > FITS) {
+            for (String[] a : ABBREV) if (a[0].equals(reading)) reading = a[1];
+        }
+        return date + reading;
+    }
+
     /** "2026-12-22=text;2026-12-23=text;" from yesterday on - what the patched strip looks today up in */
     public static String table(long millis, int days) {
         StringBuilder s = new StringBuilder();
@@ -315,7 +360,7 @@ public final class HebrewDate {
             long t = c.getTimeInMillis();
             s.append(String.format(java.util.Locale.ROOT, "%04d-%02d-%02d=", c.get(Calendar.YEAR),
                     c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH)));
-            s.append(shortDate(t)).append(" \u00b7 ").append(shortParsha(t)).append(';');
+            s.append(fitted(t)).append(';');
         }
         return s.toString();
     }
