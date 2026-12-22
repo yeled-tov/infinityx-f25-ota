@@ -12,6 +12,8 @@ KIND, OUT = sys.argv[1], sys.argv[2]
 os.makedirs(OUT, exist_ok=True)
 MENU, DEV = '45678', '98765'
 TITLES = {'open': 'טלפון רגיל', 'custom': 'מותאם אישית', 'media': 'כשר עם נגן ומצלמה', 'kosher': 'כשר לגמרי'}
+# only the first start speaks Hebrew on this emulator; the menu that the code opens is in its own language
+ENGLISH = {'טלפון רגיל': 'Regular phone', 'כן, להגדיר': 'Yes, set it', 'המשך': 'Next'}
 bad = []
 
 
@@ -69,7 +71,7 @@ def find(text, exact=True):
 
 def tap(text, scrolls=6, exact=True):
     for _ in range(scrolls + 1):
-        b = find(text, exact)
+        b = find(text, exact) or text in ENGLISH and find(ENGLISH[text], exact)
         if b:
             sh('input tap %d %d' % ((b[0] + b[2]) // 2, (b[1] + b[3]) // 2))
             time.sleep(1)
@@ -249,7 +251,11 @@ def player():
     sh('input keyevent HOME')
     sh('am start -n org.f25.settings/.PlayerActivity')
     time.sleep(4)
-    check('the player shows the files', find('First song') and find('Long lecture'), [t for t, c, b in nodes() if t])
+    seen = find('First song') and find('Long lecture')
+    check('the player shows the files', seen, [t for t, c, b in nodes() if t])
+    if not seen:
+        print(sh('dumpsys package org.f25.settings | grep -E "READ_(EXTERNAL|MEDIA)"; appops get org.f25.settings'))
+        print(sh('content query --uri content://media/external/audio/media --projection title:is_ringtone:is_notification:is_alarm:is_music'))
     check('a tap plays', tap('First song', 0) and until(lambda: 'PLAYING' in state() or state() == '3', 10), state())
     time.sleep(2)
     shot('p1-player')
