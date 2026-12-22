@@ -208,7 +208,7 @@ def owner():
 
 def join_network():
     """one step on the way: the button of the page, or the network in its list"""
-    b = find('בחירת רשת וויי־פיי') or find('AndroidWifi', False)
+    b = find('AndroidWifi', False) or find('בחירת רשת וויי־פיי')         # the list has the button's words as its title
     if b:
         sh('input tap %d %d' % ((b[0] + b[2]) // 2, (b[1] + b[3]) // 2))
     return False
