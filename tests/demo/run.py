@@ -76,7 +76,13 @@ def down(n=6):
 
 KINDS = [('open', 'טלפון רגיל'), ('filter', 'מסונן עם פילטרפון'), ('custom', 'מותאם אישית'), ('media', 'כשר עם נגן ומצלמה'), ('kosher', 'כשר לגמרי')]
 STATE = 'dumpsys user | sed -n "/Restrictions:/,/Can have/p"; pm list packages -d | sort; settings list global | grep -E "^(development|adb|wifi_on|mobile_data)"'
-before = sh(STATE)
+def settled():
+    """a phone that has just started still switches off apps for parts it does not have"""
+    a = sh(STATE); time.sleep(12)
+    return a if a == sh(STATE) else None
+
+
+before = until(settled, 150)
 sh('am start -W -n %s/org.f25.settings.EditionActivity' % APP)
 check('it opens', until(lambda: shows('איזה טלפון זה יהיה?'), 20), sh('logcat -d -s AndroidRuntime:E | tail -30'))
 shot('0-choice')
