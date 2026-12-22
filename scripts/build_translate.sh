@@ -1,6 +1,7 @@
 #!/bin/bash
 # Build the "F25 translate" app (f25/translate) with Gradle; ML Kit comes from Google's Maven repository.
-# usage: build_translate.sh OUT.apk KEY.pk8 CERT.pem      F25_TEST_PACKAGE=name builds it under another package name
+# usage: build_translate.sh OUT.apk KEY.pk8 CERT.pem
+# F25_TEST_PACKAGE=name builds it under another package name, F25_EMULATOR=1 for an emulator (x86, with a text reader in it)
 set -euo pipefail
 OUT=$(realpath -m "$1"); KEY=$(realpath "$2"); CERT=$(realpath "$3")
 SDK=${ANDROID_HOME:-$ANDROID_SDK_ROOT}
@@ -22,7 +23,7 @@ javac -nowarn -source 8 -target 8 -bootclasspath "$JAR" -d "$W/stubs" "$ROOT"/f2
 (cd "$W/stubs" && jar cf "$W/stubs.jar" .)
 
 "$W/gradle-$GRADLE/bin/gradle" -p "$ROOT/f25/translate" --no-daemon -q --project-cache-dir "$W/cache" \
-    -PsystemStubs="$W/stubs.jar" ${F25_TEST_PACKAGE:+-PtestPackage="$F25_TEST_PACKAGE"} assembleRelease
+    -PsystemStubs="$W/stubs.jar" ${F25_TEST_PACKAGE:+-PtestPackage="$F25_TEST_PACKAGE"} ${F25_EMULATOR:+-Pabi=x86_64 -PownReader=1} assembleRelease
 A=$(ls "$ROOT"/f25/translate/build/outputs/apk/release/*.apk)
 "$BT/zipalign" -P 16 -f 4 "$A" "$W/aligned.apk"
 "$BT/apksigner" sign --key "$KEY" --cert "$CERT" --out "$OUT" "$W/aligned.apk"

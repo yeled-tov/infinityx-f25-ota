@@ -8,5 +8,5 @@ sed -i 's#^    </application>#<activity android:name=".Page" android:exported="t
 K=$(mktemp -d)
 openssl req -x509 -newkey rsa:2048 -nodes -keyout "$K/key.pem" -out "$K/cert.pem" -days 10000 -subj "/CN=F25 test" 2>/dev/null
 openssl pkcs8 -topk8 -inform PEM -outform DER -in "$K/key.pem" -out "$K/key.pk8" -nocrypt
-F25_TEST_PACKAGE=org.f25.translate.trial bash scripts/build_translate.sh "$1" "$K/key.pk8" "$K/cert.pem"
+F25_EMULATOR=1 F25_TEST_PACKAGE=org.f25.translate.trial bash scripts/build_translate.sh "$1" "$K/key.pk8" "$K/cert.pem"
 rm -rf "$K"
