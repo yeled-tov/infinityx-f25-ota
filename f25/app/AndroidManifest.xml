@@ -227,7 +227,7 @@
             android:exported="false"
             android:label="@string/ed_title"
             android:launchMode="singleTask"
-            android:theme="@android:style/Theme.DeviceDefault.DayNight.NoActionBar" />
+            android:theme="@style/Edition" />
         <activity-alias
             android:name=".EditionHome"
             android:enabled="false"
