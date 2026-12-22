@@ -1,0 +1,254 @@
+package org.f25.settings;
+
+import android.app.Activity;
+import android.appwidget.AppWidgetManager;
+import android.content.Intent;
+import android.content.res.TypedArray;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.CompoundButton;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.SeekBar;
+import android.widget.Switch;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.io.File;
+import java.util.Map;
+
+/**
+ * "Custom settings": everything we added to the home screen on one page - the clock widget and its transparency, the
+ * Hebrew date in the at-a-glance lines, the pinned apps of the app drawer. Opened from the launcher's own settings
+ * ("Home settings") and from the F25 settings.
+ */
+public class HomeSettingsActivity extends Activity {
+    private static final int STEP = 5;         // the slider moves in steps of 5%
+
+    private int accent, secondary;
+    private LinearLayout page, root;
+    private FrameLayout preview;
+    private TextView percent, placed;
+    private Button add;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        accent = attrColor(android.R.attr.colorAccent);
+        secondary = attrColor(android.R.attr.textColorSecondary);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        setContentView(buildUi());
+        showPreview(ClockWidget.transparency(this));
+        if (!GoogleWeather.known(this)) {
+            GoogleWeather.refresh(getApplicationContext(), new Runnable() {
+                @Override
+                public void run() {
+                    if (!isDestroyed()) showPreview(ClockWidget.transparency(HomeSettingsActivity.this));
+                }
+            });
+        }
+        handler.post(watchPlaced);
+    }
+
+    @Override
+    protected void onPause() {
+        handler.removeCallbacks(watchPlaced);
+        super.onPause();
+    }
+
+    /** the launcher adds the widget in its own time, after its own question */
+    private final Runnable watchPlaced = new Runnable() {
+        @Override
+        public void run() {
+            boolean on = ClockWidget.placed(HomeSettingsActivity.this).length > 0;
+            placed.setVisibility(on ? View.VISIBLE : View.GONE);
+            add.setVisibility(on ? View.GONE : View.VISIBLE);
+            handler.postDelayed(this, 1000);
+        }
+    };
+
+    // ---------------------------------------------------------------- UI helpers (same look as DrawerAppsActivity)
+
+    private int dp(int v) {
+        return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics());
+    }
+
+    private int attrColor(int attr) {
+        TypedArray a = obtainStyledAttributes(new int[]{attr});
+        int c = a.getColor(0, 0xFF808080);
+        a.recycle();
+        return c;
+    }
+
+    private TextView text(String s, float sp, boolean bold, int color) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
+        if (color != 0) t.setTextColor(color);
+        return t;
+    }
+
+    private void card(int title) {
+        root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(18), dp(14), dp(18), dp(14));
+        GradientDrawable g = new GradientDrawable();
+        g.setCornerRadius(dp(24));
+        g.setColor((accent & 0x00FFFFFF) | 0x1C000000);
+        root.setBackground(g);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, dp(6), 0, dp(10));
+        page.addView(root, lp);
+        TextView t = text(getString(title), 18, true, accent);
+        t.setPadding(0, 0, 0, dp(8));
+        root.addView(t);
+    }
+
+    private void switchRow(int title, int summary, final String key) {
+        Switch s = new Switch(this);
+        s.setText(getString(title));
+        s.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        s.setChecked(!"0".equals(MainActivity.readKv(confFile()).get(key)));     // on unless switched off, as in f25d
+        s.setPadding(0, dp(6), 0, dp(2));
+        s.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton v, boolean on) {
+                Map<String, String> m = MainActivity.readKv(confFile());
+                m.put(key, on ? "1" : "0");
+                if (!MainActivity.writeKv(confFile(), m)) {
+                    Toast.makeText(HomeSettingsActivity.this, R.string.homeset_no_service, Toast.LENGTH_LONG).show();
+                }
+            }
+        });
+        root.addView(s);
+        TextView t = text(getString(summary), 13, false, secondary);
+        t.setPadding(0, 0, 0, dp(6));
+        root.addView(t);
+    }
+
+    /** read and applied by f25d, see MainActivity */
+    private File confFile() {
+        File dir = createDeviceProtectedStorageContext().getFilesDir();
+        dir.mkdirs();
+        return new File(dir, "f25.conf");
+    }
+
+    // ---------------------------------------------------------------- the page
+
+    private View buildUi() {
+        ScrollView scroll = new ScrollView(this);
+        page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setPadding(dp(16), dp(8), dp(16), dp(32));
+        scroll.addView(page);
+
+        card(R.string.widget_title);
+        FrameLayout wall = new FrameLayout(this);          // a colourful backdrop, to judge the transparency on
+        GradientDrawable sky = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{0xFF4A7FB5, 0xFFD9A66B, 0xFF6E8F5E});
+        sky.setCornerRadius(dp(20));
+        wall.setBackground(sky);
+        wall.setPadding(dp(4), dp(14), dp(4), dp(14));
+        preview = new FrameLayout(this) {
+            @Override
+            public boolean onInterceptTouchEvent(MotionEvent e) {
+                return true;                                // a picture, not buttons
+            }
+        };
+        wall.addView(preview, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(80)));
+        root.addView(wall);
+
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setPadding(0, dp(14), 0, dp(2));
+        head.addView(text(getString(R.string.widget_transparency), 16, false, 0),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        percent = text("", 14, true, accent);
+        head.addView(percent);
+        root.addView(head);
+        SeekBar bar = new SeekBar(this);
+        bar.setMax(100 / STEP);
+        bar.setProgress(ClockWidget.transparency(this) / STEP);
+        bar.setContentDescription(getString(R.string.widget_transparency));
+        bar.setPadding(dp(12), dp(8), dp(12), dp(8));
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar s, int p, boolean user) {
+                showPreview(p * STEP);
+                if (user) ClockWidget.setTransparency(HomeSettingsActivity.this, p * STEP);
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar s) {
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar s) {
+            }
+        });
+        root.addView(bar);
+
+        placed = text(getString(R.string.widget_placed), 13, false, secondary);
+        placed.setPadding(0, dp(6), 0, dp(4));
+        root.addView(placed);
+        add = new Button(this);
+        add.setText(R.string.widget_add);
+        add.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                AppWidgetManager m = AppWidgetManager.getInstance(HomeSettingsActivity.this);
+                if (!m.isRequestPinAppWidgetSupported()
+                        || !m.requestPinAppWidget(ClockWidget.component(HomeSettingsActivity.this), null, null)) {
+                    Toast.makeText(HomeSettingsActivity.this, R.string.widget_add_failed, Toast.LENGTH_LONG).show();
+                }
+            }
+        });
+        root.addView(add);
+        root.addView(text(getString(R.string.widget_hint), 13, false, secondary));
+
+        card(R.string.sec_hebdate);
+        switchRow(R.string.hebdate_home_title, R.string.hebdate_home_summary, "hebdate_home");
+        switchRow(R.string.hebdate_lock_title, R.string.hebdate_lock_summary, "hebdate_lock");
+
+        card(R.string.sec_drawer);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setPadding(0, dp(4), 0, dp(4));
+        TypedValue tv = new TypedValue();
+        getTheme().resolveAttribute(android.R.attr.selectableItemBackground, tv, true);
+        row.setBackgroundResource(tv.resourceId);
+        row.addView(text(getString(R.string.drawer_title) + "  \u203a", 16, false, 0));
+        row.addView(text(getString(R.string.drawer_link_summary), 13, false, secondary));
+        row.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startActivity(new Intent(HomeSettingsActivity.this, DrawerAppsActivity.class));
+            }
+        });
+        root.addView(row);
+        return scroll;
+    }
+
+    private void showPreview(int transparency) {
+        percent.setText(getString(R.string.widget_percent, transparency));
+        preview.removeAllViews();
+        preview.addView(ClockWidget.row(this, transparency).apply(this, preview));
+    }
+}

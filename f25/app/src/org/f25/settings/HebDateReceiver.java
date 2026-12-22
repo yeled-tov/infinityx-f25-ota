@@ -27,5 +27,6 @@ public class HebDateReceiver extends BroadcastReceiver {
         } catch (Exception e) {
             android.util.Log.e("F25HebDate", "cannot publish the Hebrew date table", e);
         }
+        ClockWidget.nudge(c);     // same moments matter to the widget: boot, a changed clock, time zone or language
     }
 }

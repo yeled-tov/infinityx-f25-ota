@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="org.f25.settings"
-    android:versionCode="7"
-    android:versionName="7.0">
+    android:versionCode="8"
+    android:versionName="8.0">
 
     <!-- ring / vibrate / silent switching from the key settings (silent needs Do Not Disturb access, granted by f25d) -->
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
@@ -10,6 +10,10 @@
     <!-- publish the Hebrew date into secure settings for the at-a-glance strip; granted to this
          priv-app by the privapp-permissions allowlist at /system/etc/permissions -->
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
+    <!-- the clock widget: Google's weather data, and our own instance of Google's widget for the tap (GoogleWeather);
+         both granted by the same allowlist -->
+    <uses-permission android:name="android.permission.ACCESS_SMARTSPACE" />
+    <uses-permission android:name="android.permission.BIND_APPWIDGET" />
 
     <!-- the app list for "open an app" -->
     <queries>
@@ -17,6 +21,10 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <intent>
+            <action android:name="android.intent.action.SHOW_ALARMS" />
+        </intent>
+        <package android:name="com.google.android.googlequicksearchbox" />
     </queries>
 
     <application
@@ -96,6 +104,40 @@
             </intent-filter>
         </activity>
 
+        <!-- everything we added to the home screen, on one page. The patched launcher shows it as an entry in its own
+             settings (scripts/strip_patch/P.smali), with this label, icon and summary -->
+        <activity
+            android:name=".HomeSettingsActivity"
+            android:exported="true"
+            android:icon="@drawable/ic_home_custom"
+            android:label="@string/homeset_title">
+            <intent-filter>
+                <action android:name="org.f25.settings.HOME_SETTINGS" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <meta-data android:name="com.android.settings.summary"
+                android:resource="@string/homeset_summary" />
+        </activity>
+
+        <!-- home screen widget: clock, Gregorian + Hebrew date, Google's weather -->
+        <receiver
+            android:name=".ClockWidget"
+            android:exported="false"
+            android:label="@string/widget_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/clock_widget" />
+        </receiver>
+        <activity
+            android:name=".WidgetTapActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
+
         <!-- the phone's app prediction service (framework config_defaultAppPredictionService, F25Fix_Framework).
              Only the system can bind it: BIND_APP_PREDICTION_SERVICE is a signature permission of the framework. -->
         <service
@@ -127,16 +169,17 @@
             </intent-filter>
         </receiver>
         <!-- publishes the coming days' Hebrew date + parasha into secure setting f25_hebtable
-             for the patched at-a-glance strip. Fires at midnight (DATE_CHANGED), on locale/timezone change,
+             for the patched at-a-glance strip. Fires when the clock, time zone or language is changed,
              and when f25d nudges it (HEBDATE_REFRESH, sent with FLAG_INCLUDE_STOPPED_PACKAGES at boot + daily).
              WRITE_SECURE_SETTINGS on the receiver limits who may send HEBDATE_REFRESH; the system still
-             delivers the locale/timezone broadcasts. -->
+             delivers its own broadcasts. It also refreshes the clock widget. -->
         <receiver
             android:name=".HebDateReceiver"
             android:exported="true"
             android:permission="android.permission.WRITE_SECURE_SETTINGS">
             <intent-filter>
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
                 <action android:name="android.intent.action.LOCALE_CHANGED" />
                 <action android:name="org.f25.settings.HEBDATE_REFRESH" />
             </intent-filter>

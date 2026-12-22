@@ -1,0 +1,11 @@
+<!-- shown until Google's own weather picture arrives -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path android:fillColor="#FFFFC107"
+        android:pathData="M9,8.5m-4.5,0a4.5,4.5 0,1 1,9 0a4.5,4.5 0,1 1,-9 0"/>
+    <path android:fillColor="#FFF5F5F5"
+        android:pathData="M18.5,12.6C18,10.5 16.2,9 14,9c-1.8,0 -3.3,1 -4.1,2.5C8,11.7 6.500,13.300 6.500,15.250C6.500,17.300 8.200,19 10.250,19h7.900C20,19 21.500,17.600 21.500,15.800C21.500,14.100 20.200,12.700 18.500,12.600z"/>
+</vector>

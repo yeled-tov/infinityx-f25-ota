@@ -18,6 +18,7 @@ Two steps, with apktool (d / b) run by the caller in between:
 
   apktool d -r APK -> DIR
   patch_strip.py inject DIR TARGET WHICH        # edit smali + drop in H.smali; exit 3 = anchor gone (skip, keep stock)
+  patch_strip.py settings DIR                   # launcher only: our entry in its settings list (P.smali); same exit codes
   apktool b DIR -> BUILT.apk
   patch_strip.py splice ORIG.apk BUILT.apk DEX OUT.apk   # swap the one dex, re-attach the signing block, verify cert
 
@@ -26,7 +27,6 @@ dir name picks the dex, e.g. smali_classes2 -> classes2.dex). WHICH: 0 = home sw
 """
 import os, re, struct, sys, zlib, zipfile
 
-HELPER_REL = "org/f25/heb/H.smali"
 HELPER_CALL = "Lorg/f25/heb/H;->s(Landroid/content/Context;Ljava/lang/String;I)Ljava/lang/String;"
 FORMAT = "Landroid/icu/text/DateFormat;->format(Ljava/lang/Object;)Ljava/lang/String;"
 
@@ -98,14 +98,47 @@ def inject(src_dir, target, which):
             f.write("\n".join(lines))
         print("patch_strip: hooked the date in %s (which=%d)" % (os.path.basename(path), which))
 
-    # drop H.smali into the SAME smali dir (same dex -> no cross-dex reference)
-    dst = os.path.join(src_dir, target.split("/")[0], *HELPER_REL.split("/"))
+    _drop_helper(src_dir, target, "H.smali")
+    return 0
+
+
+def _drop_helper(src_dir, target, name):
+    """Put a helper class into the SAME smali dir as the patched code (same dex -> no cross-dex reference)."""
+    dst = os.path.join(src_dir, target.split("/")[0], "org", "f25", "heb", name)
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     here = os.path.dirname(os.path.abspath(__file__))
-    with open(os.path.join(here, "strip_patch", "H.smali"), encoding="utf-8") as f:
+    with open(os.path.join(here, "strip_patch", name), encoding="utf-8") as f:
         helper = f.read()
     with open(dst, "w", encoding="utf-8", newline="\n") as f:
         f.write(helper)
+
+
+# ---------------------------------------------------------------- settings entry
+
+SETTINGS = "smali_classes2/com/android/launcher3/settings/SettingsActivity$LauncherSettingsFragment.smali"
+
+
+def settings(src_dir):
+    """Launcher settings: hand the finished list to org.f25.heb.P.add, which adds our "Custom settings" entry."""
+    path = os.path.join(src_dir, *SETTINGS.split("/"))
+    if not os.path.isfile(path):
+        print("patch_strip: no launcher settings fragment - skipping the settings entry")
+        return 3
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    text, n = re.subn(
+        r"(->setPreferencesFromResource\(ILjava/lang/String;\)V\n"
+        r"(?:\s*(?:\.line \d+)?\n)*"
+        r"\s*invoke-virtual \{p0\}, [^\n]*->getPreferenceScreen\(\)Landroidx/preference/PreferenceScreen;\n\s*\n?"
+        r"\s*move-result-object ([vp]\d+)\n)",
+        r"\1\n    invoke-static/range {\2 .. \2}, Lorg/f25/heb/P;->add(Landroidx/preference/PreferenceScreen;)V\n", text)
+    if n != 1:
+        print("patch_strip: the launcher settings code changed (%d matches) - skipping the settings entry" % n)
+        return 3
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+    _drop_helper(src_dir, SETTINGS, "P.smali")
+    print("patch_strip: added the custom settings entry to the launcher settings")
     return 0
 
 
@@ -222,6 +255,8 @@ def splice(orig_path, built_path, dexname, out_path):
 def main(argv):
     if len(argv) >= 4 and argv[1] == "inject":
         return inject(argv[2], argv[3].replace("\\", "/"), int(argv[4]) if len(argv) > 4 else 0)
+    if len(argv) == 3 and argv[1] == "settings":
+        return settings(argv[2])
     if len(argv) == 6 and argv[1] == "splice":
         return splice(argv[2], argv[3], argv[4], argv[5])
     print(__doc__)

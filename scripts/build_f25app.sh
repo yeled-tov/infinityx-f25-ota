@@ -1,6 +1,7 @@
 #!/bin/bash
 # Build the "F25 settings" app (f25/app) without Gradle: aapt2 + javac + d8 + zipalign + apksigner.
 # usage: build_f25app.sh OUT.apk KEY.pk8 CERT.pem
+# F25_TEST_PACKAGE=name builds it under another package name, to try it next to the installed system app
 set -euo pipefail
 OUT=$1; KEY=$2; CERT=$3
 SDK=${ANDROID_HOME:-$ANDROID_SDK_ROOT}
@@ -13,7 +14,8 @@ echo "build-tools: $BT"; echo "android.jar: $JAR"
 "$BT/aapt2" compile --dir "$APP/res" -o "$W/res.zip"
 mkdir -p "$W/gen" "$W/classes" "$W/dex" "$W/stubs"
 "$BT/aapt2" link -o "$W/app.apk" -I "$JAR" --manifest "$APP/AndroidManifest.xml" \
-    --min-sdk-version 30 --target-sdk-version 30 --java "$W/gen" "$W/res.zip"
+    --min-sdk-version 30 --target-sdk-version 30 --java "$W/gen" \
+    ${F25_TEST_PACKAGE:+--rename-manifest-package "$F25_TEST_PACKAGE"} "$W/res.zip"
 # compile-only stubs of @SystemApi classes that the public android.jar lacks (the app prediction service);
 # they are never packaged, the framework's real classes are used at run time (see f25/app/stubs)
 javac -nowarn -source 8 -target 8 -bootclasspath "$JAR" -d "$W/stubs" \
@@ -25,6 +27,7 @@ javac -nowarn -source 8 -target 8 -bootclasspath "$JAR" -classpath "$W/stubs" -d
 test -f "$W/classes/org/f25/settings/MainActivity.class"
 test -f "$W/classes/org/f25/settings/PinnedAppsService.class"
 test -f "$W/classes/org/f25/settings/DrawerAppsActivity.class"
+test -f "$W/classes/org/f25/settings/GoogleWeather.class"
 ! find "$W/classes" -path '*/android/*' -name '*.class' | grep -q .   # no stub may end up in the app
 "$BT/d8" --release --min-api 30 --lib "$JAR" --classpath "$W/stubs.jar" --output "$W/dex" $(find "$W/classes" -name '*.class')
 (cd "$W/dex" && zip -q -j "$W/app.apk" classes.dex)

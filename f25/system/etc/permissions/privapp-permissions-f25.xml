@@ -1,11 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Grants the F25 Settings priv-app WRITE_SECURE_SETTINGS so HebDateReceiver can publish the Hebrew date /
-  parasha into secure settings (f25_hebtable) for the patched at-a-glance strip. Needed only
-  where ro.control_privapp_permissions=enforce; harmless otherwise.
+  Privileged permissions of the F25 Settings priv-app. Needed only where ro.control_privapp_permissions=enforce;
+  harmless otherwise.
+    WRITE_SECURE_SETTINGS  HebDateReceiver publishes the Hebrew date table (f25_hebtable) for the at-a-glance strip
+    ACCESS_SMARTSPACE      GoogleWeather reads the weather Google feeds the at-a-glance with, for the clock widget
+    BIND_APPWIDGET         GoogleWeather keeps an instance of Google's widget, the way into Google's weather screen
 -->
 <permissions>
     <privapp-permissions package="org.f25.settings">
         <permission name="android.permission.WRITE_SECURE_SETTINGS" />
+        <permission name="android.permission.ACCESS_SMARTSPACE" />
+        <permission name="android.permission.BIND_APPWIDGET" />
     </privapp-permissions>
 </permissions>

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the clock and the Gregorian date run by themselves (TextClock); ClockWidget sets its own alarms for the rest,
+     updatePeriodMillis is only a safety net -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="300dp"
+    android:minHeight="50dp"
+    android:targetCellWidth="5"
+    android:targetCellHeight="1"
+    android:minResizeWidth="290dp"
+    android:minResizeHeight="50dp"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="21600000"
+    android:initialLayout="@layout/widget_row"
+    android:previewLayout="@layout/widget_row"
+    android:description="@string/widget_description"
+    android:widgetCategory="home_screen" />

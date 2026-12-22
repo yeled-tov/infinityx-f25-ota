@@ -160,9 +160,9 @@
     <string name="drawer_link_summary">האפליקציות בשורה העליונה של מגירת האפליקציות, לפי הבחירה והסדר שלך</string>
     <string name="drawer_hint">האפליקציות שתבחר יופיעו בשורה העליונה של מגירת האפליקציות, בסדר שתקבע, ולא יתחלפו. בלי בחירה השורה מוסתרת. ב-Dock (השורה התחתונה במסך הבית) יופיע רק מה שהנחת בו, בלי הצעות.</string>
     <string name="hebdate_home_title">תאריך עברי במסך הבית</string>
-    <string name="hebdate_home_summary">מוסיף את התאריך העברי המלא ואת פרשת השבוע לשורת המבט המהיר</string>
+    <string name="hebdate_home_summary">מוסיף את התאריך העברי ואת פרשת השבוע לשורת "במבט חטוף" של מסך הבית, כשהיא מופעלת</string>
     <string name="hebdate_lock_title">תאריך עברי במסך הנעילה</string>
-    <string name="hebdate_lock_summary">מציג את התאריך העברי ופרשת השבוע מתחת לשעון מסך הנעילה</string>
+    <string name="hebdate_lock_summary">מוסיף את התאריך העברי ואת פרשת השבוע לשורת התאריך של מסך הנעילה</string>
     <string name="drawer_slots">בשורה העליונה יש מקום ל-%1$d אפליקציות. אפליקציות אחרי המקום הזה לא יוצגו.</string>
     <string name="drawer_empty">עדיין לא נבחרו אפליקציות.</string>
     <string name="drawer_choose">בחירת אפליקציות</string>
@@ -181,4 +181,24 @@
     <string name="banner_avail_title">עדכון מערכת זמין</string>
     <string name="banner_ready_title">העדכון מוכן</string>
     <string name="banner_ready_sub">הפעל מחדש כדי לעבור למערכת החדשה</string>
+
+    <!-- custom home screen settings + the clock widget -->
+    <string name="homeset_title">הגדרות מותאמות אישית</string>
+    <string name="homeset_summary">ווידג\'ט שעון ומזג אוויר, תאריך עברי, אפליקציות קבועות במגירה</string>
+    <string name="widget_title">שעון, תאריכים ומזג אוויר</string>
+    <string name="widget_description">שעון, תאריך לועזי, תאריך עברי ומזג האוויר של Google</string>
+    <string name="widget_date_format">EEEE, d בMMMM</string>
+    <string name="widget_no_temp">–°</string>
+    <string name="widget_weather">מזג אוויר</string>
+    <string name="widget_hint">לחיצה על השעון פותחת את אפליקציית השעון, על התאריך הלועזי את יומן Google, על התאריך העברי את לוח השנה העברי, ועל מזג האוויר את מסך מזג האוויר של Google.</string>
+    <string name="widget_transparency">שקיפות הרקע</string>
+    <string name="widget_percent">%1$d%%</string>
+    <string name="widget_add">הוספה למסך הבית</string>
+    <string name="widget_placed">הווידג\'ט נמצא במסך הבית. לחיצה ארוכה עליו שם מאפשרת להזיז, לשנות גודל או להסיר.</string>
+    <string name="widget_add_failed">אי אפשר להוסיף מכאן במסך הבית הזה. אפשר בלחיצה ארוכה על מקום ריק ואז ווידג\'טים.</string>
+    <string name="widget_weather_none">מזג האוויר של Google לא זמין כרגע</string>
+    <string name="widget_app_none">לא נמצאה אפליקציה מתאימה</string>
+    <string name="sec_hebdate">תאריך עברי</string>
+    <string name="sec_drawer">מגירת האפליקציות</string>
+    <string name="homeset_no_service">השינוי לא נשמר</string>
 </resources>

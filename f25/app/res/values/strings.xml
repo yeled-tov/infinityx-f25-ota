@@ -160,9 +160,9 @@
     <string name="drawer_link_summary">The apps in the top row of the app drawer, chosen and ordered by you</string>
     <string name="drawer_hint">The apps you choose appear in the top row of the app drawer, in your order, and do not change. With nothing chosen the row is hidden. The dock (bottom row of the home screen) shows only what you put there, no suggested apps.</string>
     <string name="hebdate_home_title">Hebrew date on the home screen</string>
-    <string name="hebdate_home_summary">Adds the full Hebrew date and the weekly Torah portion to the at-a-glance line</string>
+    <string name="hebdate_home_summary">Adds the Hebrew date and the weekly Torah portion to the home screen\'s at-a-glance line, while that is on</string>
     <string name="hebdate_lock_title">Hebrew date on the lock screen</string>
-    <string name="hebdate_lock_summary">Shows the Hebrew date and the weekly portion under the lock-screen clock</string>
+    <string name="hebdate_lock_summary">Adds the Hebrew date and the weekly portion to the lock screen\'s date line</string>
     <string name="drawer_slots">The top row has room for %1$d apps. Apps after that are not shown.</string>
     <string name="drawer_empty">No apps chosen yet.</string>
     <string name="drawer_choose">Choose apps</string>
@@ -181,4 +181,24 @@
     <string name="banner_avail_title">System update available</string>
     <string name="banner_ready_title">Update ready</string>
     <string name="banner_ready_sub">Restart to switch to the new system</string>
+
+    <!-- custom home screen settings + the clock widget -->
+    <string name="homeset_title">Custom settings</string>
+    <string name="homeset_summary">Clock and weather widget, Hebrew date, pinned apps in the drawer</string>
+    <string name="widget_title">Clock, dates and weather</string>
+    <string name="widget_description">Clock, Gregorian and Hebrew date, and Google\'s weather</string>
+    <string name="widget_date_format">EEEE, MMMM d</string>
+    <string name="widget_no_temp">–°</string>
+    <string name="widget_weather">Weather</string>
+    <string name="widget_hint">A tap on the clock opens the clock app, the Gregorian date opens Google Calendar, the Hebrew date opens the Hebrew calendar, and the weather opens Google\'s weather screen.</string>
+    <string name="widget_transparency">Background transparency</string>
+    <string name="widget_percent">%1$d%%</string>
+    <string name="widget_add">Add to the home screen</string>
+    <string name="widget_placed">The widget is on the home screen. Touch and hold it there to move, resize or remove it.</string>
+    <string name="widget_add_failed">This home screen cannot add it from here. Touch and hold an empty spot, then Widgets.</string>
+    <string name="widget_weather_none">Google\'s weather is not available right now</string>
+    <string name="widget_app_none">No app was found for this</string>
+    <string name="sec_hebdate">Hebrew date</string>
+    <string name="sec_drawer">App drawer</string>
+    <string name="homeset_no_service">The change was not saved</string>
 </resources>

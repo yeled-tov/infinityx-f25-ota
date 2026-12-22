@@ -100,6 +100,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        readConf();               // HomeSettingsActivity writes to the same file
         autoCheck();
         handler.post(poll);
     }
@@ -141,7 +142,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    private static Map<String, String> readKv(File f) {
+    static Map<String, String> readKv(File f) {
         Map<String, String> m = new LinkedHashMap<>();
         for (String line : readText(f, 16384).split("\n")) {
             int eq = line.indexOf('=');
@@ -196,18 +197,22 @@ public class MainActivity extends Activity {
     }
 
     private boolean writeConf() {
+        return writeKv(confFile, conf);
+    }
+
+    static boolean writeKv(File f, Map<String, ?> values) {
         StringBuilder sb = new StringBuilder();
-        for (Map.Entry<String, Integer> e : conf.entrySet()) {
+        for (Map.Entry<String, ?> e : values.entrySet()) {
             sb.append(e.getKey()).append('=').append(e.getValue()).append('\n');
         }
-        File tmp = new File(confFile.getParentFile(), "f25.conf.tmp");
+        File tmp = new File(f.getParentFile(), f.getName() + ".tmp");
         try (FileOutputStream out = new FileOutputStream(tmp)) {
             out.write(sb.toString().getBytes(StandardCharsets.UTF_8));
             out.getFD().sync();
         } catch (IOException e) {
             return false;
         }
-        return tmp.renameTo(confFile);
+        return tmp.renameTo(f);
     }
 
     private void save() {
@@ -541,9 +546,7 @@ public class MainActivity extends Activity {
                 "android.settings.WIFI_CALLING_SETTINGS", Settings.ACTION_DATA_ROAMING_SETTINGS);
 
         card(R.string.sec_home);
-        linkRow(R.string.drawer_title, R.string.drawer_link_summary, "org.f25.settings.DRAWER_APPS");
-        switchRow(R.string.hebdate_home_title, R.string.hebdate_home_summary, "hebdate_home");
-        switchRow(R.string.hebdate_lock_title, R.string.hebdate_lock_summary, "hebdate_lock");
+        linkRow(R.string.homeset_title, R.string.homeset_summary, "org.f25.settings.HOME_SETTINGS");
 
         card(R.string.sec_other);
         switchRow(R.string.cts_title, R.string.cts_summary, "cts");
