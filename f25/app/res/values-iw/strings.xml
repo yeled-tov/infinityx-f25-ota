@@ -335,7 +335,7 @@
     <string name="engine_error_download">ההורדה נכשלה. כדאי לבדוק את החיבור לאינטרנט ולנסות שוב.</string>
     <string name="engine_error">ההתקנה נכשלה</string>
     <string name="engine_ready">מותקן</string>
-    <string name="engine_ready_sum">עכשיו צריך להוריד את העברית, וכל שפה נוספת שצריך, תחת \"שפות\".</string>
+    <string name="engine_ready_sum">עכשיו צריך להוריד את העברית תחת \"שפות\": פותחים את השורה שלה ובוחרים Translation (29 מגה). כך גם כל שפה נוספת שצריך.</string>
     <string name="tr_reading">קורא את המסך…</string>
     <string name="tr_progress">מתרגם… %1$d מתוך %2$d</string>
     <string name="tr_done">החזקה על המסך מראה את המקור</string>

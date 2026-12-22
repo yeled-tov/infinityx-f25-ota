@@ -946,7 +946,11 @@ translator_install() {
     say "translator $TR_VER installed"
     tr_set done 100
 }
+# It writes every text it translates into the system log; nobody but adb and root can read that, but it does not belong
+# there. The property silences only its tag and is gone after a restart, so "watch" sets it again.
+translator_hush() { setprop log.tag.AidlTranslationService S; }
 translator_tame() {
+    translator_hush
     for a in browser.BrowserActivity MainActivityBrowser; do pm disable "$TR_PKG/.$a" > /dev/null 2>&1; done
 }
 
@@ -1025,6 +1029,7 @@ case "$1" in
         pm grant "$PKG" android.permission.BLUETOOTH_CONNECT > /dev/null 2>&1
         ring_restore
         bcr_ready
+        translator_hush
         cc_refresh
         ota_boot
         hebdate_refresh

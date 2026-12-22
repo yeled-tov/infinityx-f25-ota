@@ -335,7 +335,7 @@
     <string name="engine_error_download">The download failed. Check the internet connection and try again.</string>
     <string name="engine_error">The installation failed</string>
     <string name="engine_ready">Installed</string>
-    <string name="engine_ready_sum">Now download Hebrew, and every other language you need, under Languages.</string>
+    <string name="engine_ready_sum">Now download Hebrew under Languages: open its row and choose Translation (29 MB). The same goes for every other language you need.</string>
     <string name="tr_reading">Reading the screen…</string>
     <string name="tr_progress">Translating… %1$d of %2$d</string>
     <string name="tr_done">Hold the screen to see the original</string>
