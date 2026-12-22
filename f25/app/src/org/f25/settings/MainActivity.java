@@ -772,6 +772,8 @@ public class MainActivity extends Activity {
             if (sub.length() > 0) sub.append("  ·  ");
             sub.append(getString(R.string.upd_android, android));
         }
+        String edition = EditionActivity.chosen(this);
+        if (edition != null) sub.append(sub.length() > 0 ? "  \u00b7  " : "").append(edition);
         updSub.setText(sub);
         updSub.setVisibility(sub.length() > 0 ? View.VISIBLE : View.GONE);
 
