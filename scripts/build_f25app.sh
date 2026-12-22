@@ -26,12 +26,14 @@ javac -nowarn -source 8 -target 8 -bootclasspath "$JAR" -d "$W/stubs" \
     $(find "$APP/stubs" -name '*.java') 2>&1 | grep -v 'bootstrap classpath\|^1 warning\|source value 8\|target value 8\|obsolete' || true
 test -f "$W/stubs/android/service/appprediction/AppPredictionService.class"
 (cd "$W/stubs" && zip -q -r "$W/stubs.jar" .)
-javac -nowarn -source 8 -target 8 -bootclasspath "$JAR" -classpath "$W/stubs" -d "$W/classes" \
+# (core-lambda-stubs.jar: what javac needs for lambdas and android.jar lacks; d8 turns them into plain classes)
+javac -nowarn -source 8 -target 8 -bootclasspath "$BT/core-lambda-stubs.jar:$JAR" -classpath "$W/stubs" -d "$W/classes" \
     $(find "$W/gen" "$APP/src" -name '*.java') 2>&1 | grep -v 'bootstrap classpath\|^1 warning\|source value 8\|target value 8\|obsolete' || true
 test -f "$W/classes/org/f25/settings/MainActivity.class"
 test -f "$W/classes/org/f25/settings/PinnedAppsService.class"
 test -f "$W/classes/org/f25/settings/DrawerAppsActivity.class"
 test -f "$W/classes/org/f25/settings/GoogleWeather.class"
+test -f "$W/classes/org/f25/settings/EditionActivity.class"
 ! find "$W/classes" -path '*/android/*' -name '*.class' | grep -q .   # no stub may end up in the app
 "$BT/d8" --release --min-api 30 --lib "$JAR" --classpath "$W/stubs.jar" --output "$W/dex" $(find "$W/classes" -name '*.class')
 (cd "$W/dex" && zip -q -j "$W/app.apk" classes.dex)
