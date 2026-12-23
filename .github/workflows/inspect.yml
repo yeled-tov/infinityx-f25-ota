@@ -15,25 +15,15 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - name: Find upstream
-        id: up
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/find_upstream.py --tag "" --state ota.json --body-out notes.md | tee -a "$GITHUB_OUTPUT"
-      - name: Take the apps out
+      - name: MediaTek's part for VoLTE
         run: |
-          curl -fL --retry 5 -o u.img.xz "${{ steps.up.outputs.url }}"
-          xz -T0 -d u.img.xz
-          debugfs -R "dump /system/system_ext/priv-app/Settings/Settings.apk Settings.apk" u.img
-          debugfs -R "ls -p /system/system_ext/priv-app/Settings" u.img 2>/dev/null; ls -l Settings.apk; rm u.img
-          curl -fL --retry 5 -o apktool.jar https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar
-          echo "dbf930b076c6b9be08d57c449cacefc3bdd6b71ebd59b3066fc0e1f5b14f9423  apktool.jar" | sha256sum -c -
-          java -Xmx6g -jar apktool.jar d -q -f -r -o Settings Settings.apk
-          mkdir -p out; ls -l Settings
-          unzip -lv Settings.apk | grep -i "dex\|arsc" | tee out/dex.txt
-          (cd Settings; find . \( -path '*androidx/preference/*' -o -path '*settings/dashboard/*' -o -path '*settings/search/*' -o -path '*settings/spa/network/*' \
-             -o -path '*settings/system/*' -o -path '*settings/deviceinfo/*' -o -path '*settings/preferences/*' -o -path '*settingslib/preference/*' -o -path '*settingslib/widget/*' -o -path '*infinity*' \) -name '*.smali' > /tmp/l; wc -l /tmp/l; tar czf ../out/settings-smali.tgz -T /tmp/l)
-          java -version 2>&1 | head -1
+          mkdir -p out
+          for u in stable/ims-mtk-s ims-mtk-u stable/ims-mtk-r; do for r in -resigned.apk .apk; do
+            f=$(echo $u$r | tr / _); curl -fsSL --retry 3 --max-time 120 -o "$f" "https://treble.phh.me/$u$r" || { echo "$u$r: not there"; continue; }
+            echo "$u$r $(sha256sum < "$f" | cut -c1-64) $(stat -c %s "$f")"
+          done; done | tee out/ims.txt
+          B=$(ls -d $ANDROID_HOME/build-tools/* | tail -1)
+          for f in *.apk; do echo "== $f"; "$B/aapt2" dump badging "$f" | head -4; "$B/aapt2" dump xmltree --file AndroidManifest.xml "$f" | grep -A1 -i "sharedUserId\|LAUNCHER\|persistent" | head; "$B/apksigner" verify --print-certs "$f" | grep -i "sha-256" ; done | tee -a out/ims.txt
       - uses: actions/upload-artifact@v4
         with:
           name: look
