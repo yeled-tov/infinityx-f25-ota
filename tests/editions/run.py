@@ -344,7 +344,7 @@ def blocks(kind):
     check('no internet settings', {'no_config_wifi', 'no_config_mobile_networks', 'no_config_tethering', 'no_config_vpn'} <= r, r)
     check('no installing, no accounts, no reset', {'no_install_apps', 'no_modify_accounts', 'no_factory_reset'} <= r, r)
     check('an app has no network', not net())
-    check('Google services are hidden', 'com.google.android.gms' in h, h)
+    check('Google services are asleep', 'suspended=true' in sh('dumpsys package com.google.android.gms | grep -m1 "User 0:"'))
     check('no browser', not re.search('chrome|browser', ' '.join(icons)), icons)
     allowed = 'dialer|contacts|clock|calculator|settings|stk|launcher' + ('|camera|aperture|photos|gallery|glimpse|recorder|messaging|documentsui' if kind == 'media' else '')
     check('only the allowed icons are left', all(re.search(allowed, i) for i in icons), icons)
@@ -577,15 +577,37 @@ def messages():
     sh('input keyevent HOME')
 
 
-def crashes(starting=False):
+def every_app():
+    """everything that has an icon opens, as on the first day of the phone"""
+    for i in sh('cmd package query-activities --brief --user 0 -a android.intent.action.MAIN -c android.intent.category.LAUNCHER').split():
+        if '/' not in i or 'com.android.stk' in i:       # the menu of the SIM card closes itself without a card that has one
+            continue
+        p = i.split('/')[0]
+        sh('am force-stop %s; am start -W -n %s' % (p, i)); time.sleep(6)
+        on = front()
+        check('opens: ' + p, p in on or 'permissioncontroller' in on, on)
+        shot('a-' + p.split('.')[-1])
+    sh('input keyevent HOME')
+
+
+def search_settings():
+    """what is blocked is not found by searching the settings either; the rest is"""
+    for word, there in (('hotspot', False), ('wi-fi', False), ('display', True)):
+        sh('am force-stop com.google.android.settings.intelligence; am start -W -a android.settings.APP_SEARCH_SETTINGS'); time.sleep(4)
+        sh("input text '%s'" % word); time.sleep(5)
+        page = texts()
+        shot('z-search-' + word.replace('-', ''))
+        found = [t for t in page if word in t.lower().replace('\u2011', '-') and t.lower() != word]
+        check('the search %s: %s' % ('finds' if there else 'does not find', word), bool(found) == there, page)
+    sh('input keyevent HOME')
+
+
+def crashes():
     x = sh('logcat -d -b crash -v brief')
     who = {}
     for m in re.finditer(r'Process: ([\w.:]+), PID.*\n.*?: (.*)', x):
         who.setdefault(m.group(1), m.group(2).strip())
     own = re.findall(r'(?:.*\n){1}.*Process: .*\n(?:.*\n){0,24}', x)
-    # Google's messages app may start before its settings can be read, falls and starts again; messages() then sees that it works
-    if starting and 'gsf.gservices' in who.get('com.google.android.apps.messaging', ''):
-        print('     the messages app fell once while the phone was starting:', who.pop('com.google.android.apps.messaging'))
     check('no app crashes', not who, who)
     print('\n'.join(own[:2]))
     sh('logcat -b crash -c')
@@ -639,9 +661,12 @@ def main():
         check('a restart', until(other, 90, 2) and booted())
         time.sleep(3)
         check('after a restart the same is blocked', restrictions() == r and hidden() == h, (sorted(restrictions() ^ r), set(hidden()) ^ set(h)))
-        crashes(starting=True)
+        crashes()
         if KIND == 'media':
             messages()
+        if KIND in ('media', 'kosher'):
+            every_app()
+            search_settings()
 
     crashes()
 
