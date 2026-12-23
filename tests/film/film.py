@@ -124,30 +124,15 @@ def demo(film=0):
     time.sleep(1)
 
 
-def codes(film=False):
-    for i, code in enumerate(('246810', '246810', '135790')):
-        f = [x['box'] for x in nodes() if x['class'].endswith('EditText')]
-        if len(f) < 3:
-            missing.append('three fields')
-            return
-        touch(f[i])
-        sh('input text ' + code + '; input keyevent 111')
-        time.sleep(0.8)
-    if film:
-        shot('codes-full')
-    tap('המשך')
-    until(lambda: find('בטוח?', False), 10)
-
-
 def editions():
     demo()
     shot('choose')
     for kind, title in (('open', 'טלפון רגיל'), ('filter', 'מסונן עם פילטרפון'), ('media', 'כשר עם נגן ומצלמה'), ('kosher', 'כשר לגמרי')):
         demo(2600 if kind == 'filter' else 1)
         tap(title)
-        if kind == 'open':
-            shot('codes')
-        codes(kind == 'open')
+        if kind == 'media':
+            tap('עם הודעות')
+        until(lambda: find('בטוח?', False), 10)
         shot(kind + '-sure')
         b = find('כן, להגדיר') or [0, 0, 2, 2]
         sh('input tap %d %d' % ((b[0] + b[2]) // 2, (b[1] + b[3]) // 2))
@@ -283,19 +268,6 @@ def home():
         shot('home' + page.replace('.', '-'))
 
 
-def dialer():
-    """the secret code, key by key"""
-    sh('pm grant com.google.android.dialer android.permission.READ_CONTACTS; input keyevent HOME'); time.sleep(1)
-    sh('am start -a android.intent.action.DIAL'); time.sleep(4)
-    keys = {x['text'][:1]: x['box'] for x in nodes() if x['text'][:1] in tuple('0123456789*#') and len(x['text']) < 9}
-    print('keys', sorted(keys))
-    shot('dial-0')
-    for i, c in enumerate('*#*#246810#*#'):
-        if c in keys:
-            b = keys[c]; sh('input tap %d %d' % ((b[0] + b[2]) // 2, (b[1] + b[3]) // 2)); time.sleep(0.5)
-            shot('dial-%d' % (i + 1), False)
-
-
 size()
 sh('settings put secure user_setup_complete 1; settings put global device_provisioned 1; settings put global window_animation_scale 0; settings put global transition_animation_scale 0;'
    'settings put global animator_duration_scale 0; settings put system screen_off_timeout 1800000; svc power stayon true; wm dismiss-keyguard; settings put secure show_ime_with_hard_keyboard 0')
@@ -303,7 +275,7 @@ sh('pm disable-user --user 0 com.android.stk; settings put global auto_time 0; s
 sh('date 122210102026; am broadcast -a android.intent.action.TIME_SET')
 print(sh('getprop persist.sys.locale; getprop persist.sys.timezone; date'))
 clean_bar()
-for part in (editions, content, player, pages, home, dialer):
+for part in (editions, content, player, pages, home):
     try:
         clean_bar(); part()
     except Exception as e:
