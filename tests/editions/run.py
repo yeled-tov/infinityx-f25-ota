@@ -757,7 +757,8 @@ def codes():
     check('the app is installed', installed('org.f25.sample'), sh('logcat -d -s f25ed | tail -4'))
     shot('i-2-done'); tap('OK', 0)
     said = put_app('browser.apk', 'Sample browser')
-    check('it says that a browser stays blocked', any('blocked' in t for t in said or []), said)
+    check('it says that a browser stays blocked', any('blocked' in t for t in said or []),
+          str(said) + sh('grep browser /data/system/f25/hidden /data/system/f25/allowed; pm list packages org.f25; grep -nE "sample|f25.browser|why=" /data/local/tmp/ed_request.log | tail -40'))
     tap('OK', 0)
     shot('i-3-page')
     hebrew(PKG); until(lambda: find('סיום וחסימה מחדש'), 10); time.sleep(2); shot('h-install'); hebrew(PKG, False)
