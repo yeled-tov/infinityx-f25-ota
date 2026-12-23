@@ -25,13 +25,20 @@ jobs:
           curl -fL --retry 5 -o u.img.xz "${{ steps.up.outputs.url }}"
           xz -T0 -d u.img.xz
           debugfs -R "dump /system/priv-app/TrebleApp/TrebleApp.apk TrebleApp.apk" u.img
+          for j in services framework; do debugfs -R "dump /system/framework/$j.jar $j.jar" u.img; done
           for f in /system/product/etc/apns-conf.xml /system/etc/apns-conf.xml; do debugfs -R "dump $f apns$(echo $f | tr / _)" u.img || true; done
           for d in /system/priv-app /system/app /system/system_ext/priv-app /system/product/priv-app; do echo "== $d"; debugfs -R "ls -p $d" u.img 2>/dev/null | cut -d/ -f6 | grep -i "ims\|tele\|phone\|mtk\|carrier" || true; done | tee ims-apps.txt
           rm u.img
           curl -fL --retry 5 -o apktool.jar https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar
           echo "dbf930b076c6b9be08d57c449cacefc3bdd6b71ebd59b3066fc0e1f5b14f9423  apktool.jar" | sha256sum -c -
           java -jar apktool.jar d -q -f -r -o Treble TrebleApp.apk
-          mkdir -p out; cp ims-apps.txt out/; cp apns* out/ || true
+          mkdir -p out
+          for j in services framework; do
+            java -Xmx6g -jar apktool.jar d -q -f -r -o jar-$j $j.jar
+            grep -rl "mediatek.ims" jar-$j --include=*.smali | tee -a out/who-knows-ims.txt
+          done
+          tar czf out/ims-smali.tgz -T out/who-knows-ims.txt
+          cp ims-apps.txt out/; cp apns* out/ || true
           (cd Treble; find . -path '*me/phh*' -name '*.smali' | tar czf ../out/treble-smali.tgz -T -)
           grep -rhoE "https?://[^\"]*" Treble/smali* | sort -u > out/urls.txt
           grep -i "ims" out/urls.txt || true
