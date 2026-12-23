@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">F25 settings</string>
     <string name="tile_title">F25 settings</string>
-    <string name="tile_summary">System updates, speakerphone noise filter, VoLTE, Wi-Fi calling</string>
+    <string name="tile_summary">Speakerphone, calls, battery, Hebrew date and more</string>
 
     <string name="sec_speaker">Speakerphone calls</string>
     <string name="speaker_hint">Lower values = less filtering. Changes are saved immediately; try a speakerphone call and adjust until the other side hears you well.</string>

@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">הגדרות F25</string>
     <string name="tile_title">הגדרות F25</string>
-    <string name="tile_summary">עדכוני מערכת, מסנן רעשים ברמקול, VoLTE, שיחות Wi-Fi</string>
+    <string name="tile_summary">רמקול, שיחות, סוללה, תאריך עברי ועוד</string>
 
     <string name="sec_speaker">שיחות ברמקול (דיבורית)</string>
     <string name="speaker_hint">ערך נמוך יותר = פחות סינון. כל שינוי נשמר מיד. אפשר לנסות שיחה ברמקול ולכוונן עד שהצד השני שומע אותך טוב.</string>

@@ -408,7 +408,7 @@ def pages(kind):
         check('without Wi-Fi in it', 'SIMs' in net and not has(net, 'wi-fi', 'wi\u2011fi') and 'Internet' not in net, net)
         check('no tile for Wi-Fi, one for mobile data', not {'internet', 'wifi'} & set(got) and ('cell' in got or 'cell' not in offer), (got, offer))
         return
-    check('no networks at all', not has(home, NETWORK, 'internet', 'hotspot'), home)
+    check('no networks at all', not has(home, NETWORK, 'internet', 'hotspot', 'wi-fi', 'wi\u2011fi'), home)
     check('no way to reset', not has(system, 'Reset'), system)
     check('no accounts, no Google', not has(home, 'accounts', 'google'), home)
     check('no tile for a network', not {'internet', 'wifi', 'cell', 'hotspot', 'vpn', 'saver', 'cast'} & set(got + offer), (got, offer))
