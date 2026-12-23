@@ -344,7 +344,7 @@ def blocks(kind):
     check('no internet settings', {'no_config_wifi', 'no_config_mobile_networks', 'no_config_tethering', 'no_config_vpn'} <= r, r)
     check('no installing, no accounts, no reset', {'no_install_apps', 'no_modify_accounts', 'no_factory_reset'} <= r, r)
     check('an app has no network', not net())
-    check('Google services are asleep', 'suspended=true' in sh('dumpsys package com.google.android.gms | grep -m1 "User 0:"'))
+    check('Google services have no network', not net('com.google.android.gms'))
     check('no browser', not re.search('chrome|browser', ' '.join(icons)), icons)
     allowed = 'dialer|contacts|clock|calculator|settings|stk|launcher' + ('|camera|aperture|photos|gallery|glimpse|recorder|messaging|documentsui' if kind == 'media' else '')
     check('only the allowed icons are left', all(re.search(allowed, i) for i in icons), icons)
@@ -410,7 +410,8 @@ def pages(kind):
         return
     check('no networks at all', not has(home, NETWORK, 'internet', 'hotspot', 'wi-fi', 'wi\u2011fi'), home)
     check('no way to reset', not has(system, 'Reset'), system)
-    check('no accounts, no Google', not has(home, 'accounts', 'google'), home)
+    check('no accounts, no Google', not has(home, 'accounts', 'google'), (home, sh('settings get global f25_hide')))
+    check('no field to search in', not has(home, 'search settings'), home)
     check('no tile for a network', not {'internet', 'wifi', 'cell', 'hotspot', 'vpn', 'saver', 'cast'} & set(got + offer), (got, offer))
     check('and none in the panel', 'Flashlight' in panel and not has(panel, 'internet', 'hotspot', 'mobile data', 'androidwifi'), panel)
     check('no updates from the internet', 'System updates' not in f25, f25)
@@ -591,14 +592,9 @@ def every_app():
 
 
 def search_settings():
-    """what is blocked is not found by searching the settings either; the rest is"""
-    for word, there in (('hotspot', False), ('wi-fi', False), ('display', True)):
-        sh('am force-stop com.google.android.settings.intelligence; am start -W -a android.settings.APP_SEARCH_SETTINGS'); time.sleep(4)
-        sh("input text '%s'" % word); time.sleep(5)
-        page = texts()
-        shot('z-search-' + word.replace('-', ''))
-        found = [t for t in page if word in t.lower().replace('\u2011', '-') and t.lower() != word]
-        check('the search %s: %s' % ('finds' if there else 'does not find', word), bool(found) == there, page)
+    """the search of the settings would find the rows of pages that are gone: there is none"""
+    out = sh('am start -W -a android.settings.APP_SEARCH_SETTINGS 2>&1'); time.sleep(3)
+    check('no search in the settings', 'intelligence' not in front(), (out, front()))
     sh('input keyevent HOME')
 
 
@@ -716,7 +712,7 @@ def main():
         r = restrictions()
         check('back to an open phone', not hidden() and not (r & {'no_config_wifi', 'no_install_apps', 'no_safe_boot'}), (hidden(), r))
         began = time.time()                           # Wi-Fi was only just switched on again and has to connect first
-        again = until(net, 45)
+        again = until(net, 100)
         check('apps have a network again', again)
         pages('open')
         print('   the network came %.0f s after the look at the open phone' % (time.time() - began))

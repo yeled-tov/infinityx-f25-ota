@@ -553,4 +553,5 @@
         <item quantity="one">One thing is not right</item>
         <item quantity="other">%1$d things are not right</item>
     </plurals>
+    <string name="ck_gms">Without any network and not in the settings. They stay in the phone because the messages and the photos need them</string>
 </resources>

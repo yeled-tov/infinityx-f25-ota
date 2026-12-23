@@ -555,4 +555,5 @@
         <item quantity="one">דבר אחד לא תקין</item>
         <item quantity="other">%1$d דברים לא תקינים</item>
     </plurals>
+    <string name="ck_gms">בלי שום רשת, ולא מופיעים בהגדרות. הם נשארים בטלפון כי ההודעות והתמונות צריכות אותם</string>
 </resources>
