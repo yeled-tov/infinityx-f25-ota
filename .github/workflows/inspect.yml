@@ -26,9 +26,12 @@ jobs:
           curl -fL --retry 5 -o u.img.xz "${{ steps.up.outputs.url }}"
           xz -T0 -d u.img.xz
           for a in Settings SystemUI; do debugfs -R "dump /system/system_ext/priv-app/$a/$a.apk $a.apk" u.img; done
+          debugfs -R "ls -p /system/framework" u.img 2>/dev/null | grep -i "res" || true
+          mkdir fw; for f in framework-res.apk org.lineageos.platform-res.apk; do debugfs -R "dump /system/framework/$f fw/$f" u.img || true; done; ls -l fw
           rm u.img
           curl -fL --retry 5 -o apktool.jar https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar
           echo "dbf930b076c6b9be08d57c449cacefc3bdd6b71ebd59b3066fc0e1f5b14f9423  apktool.jar" | sha256sum -c -
+          for f in fw/*.apk; do [ -s "$f" ] && java -jar apktool.jar if "$f"; done
           for a in Settings SystemUI; do java -Xmx6g -jar apktool.jar d -q -f -o $a $a.apk; done
           mkdir -p out/Settings out/SystemUI
           cp -r Settings/res/xml Settings/AndroidManifest.xml out/Settings/
