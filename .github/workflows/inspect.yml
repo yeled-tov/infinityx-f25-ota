@@ -13,27 +13,29 @@ jobs:
   probe:
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        settings: [own, patched]
     steps:
       - uses: actions/checkout@v4
       - run: bash tests/emulator.sh start
-      - if: matrix.settings == 'patched'
-        run: |
-          export PATH=$ANDROID_HOME/platform-tools:$PATH
-          bash tests/emulator.sh writable
+      - run: mkdir -p out; bash tests/probe.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "probe2", path: out, retention-days: 3 }
+  search:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash tests/emulator.sh start
+      - run: |
+          export PATH=$ANDROID_HOME/platform-tools:$PATH; mkdir -p out
           P=$(adb shell pm path com.android.settings | tr -d '\r' | sed -n 's/^package://p;q'); echo "$P"
           adb pull -q "$P" settings-orig.apk
           curl -fL --retry 5 -s -o apktool.jar https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar
           echo "dbf930b076c6b9be08d57c449cacefc3bdd6b71ebd59b3066fc0e1f5b14f9423  apktool.jar" | sha256sum -c -
-          bash scripts/settings_patch.sh "$PWD/apktool.jar" settings-orig.apk settings-new.apk settings-work
-          adb push settings-new.apk "$P"
-          adb shell "ls -lR $(dirname "$P"); rm -rf $(dirname "$P")/oat"
-          adb shell 'settings put global device_provisioned 0; settings put secure user_setup_complete 0; sync'
-          adb reboot; sleep 8; bash tests/emulator.sh up; sleep 10
-      - run: mkdir -p out; bash tests/probe.sh
+          java -Xmx4g -jar apktool.jar d -q -f -o dec settings-orig.apk || java -Xmx4g -jar apktool.jar d -q -f -r -o dec settings-orig.apk
+          grep -n "SEARCH_INDEXABLES\|IndexablesProvider" dec/AndroidManifest.xml | cut -c1-500
+          grep -rl "queryNonIndexableKeys" dec/smali* | tee out/files.txt
+          for f in $(cat out/files.txt); do cp "$f" "out/$(echo $f | tr / _)"; done
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "probe-${{ matrix.settings }}", path: out, retention-days: 3 }
+        with: { name: search, path: out, retention-days: 3 }
