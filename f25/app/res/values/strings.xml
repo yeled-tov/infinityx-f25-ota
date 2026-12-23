@@ -394,7 +394,7 @@
 
     <!-- the editions of the phone (EditionActivity) -->
     <string name="ed_title">Which phone will this be?</string>
-    <string name="ed_title_sum">Choose once. After that it can be changed only with a code.</string>
+    <string name="ed_title_sum">Choose once. After that it cannot be changed from the phone.</string>
     <string name="ed_change_sum">Now it is: %1$s</string>
     <string name="ed_open">Regular phone</string>
     <string name="ed_open_sum">Everything is open, with the Google Play store</string>
@@ -437,28 +437,14 @@
     <string name="ed_nothing">Nothing is blocked. For an open phone go back and choose the regular one.</string>
     <string name="ed_back">Back</string>
     <string name="ed_next">Next</string>
-    <string name="ed_codes">Codes</string>
-    <string name="ed_codes_sum">Only who knows them can change the phone. Write them down: without them nothing can be changed.</string>
-    <string name="ed_code_menu">Code of this menu</string>
-    <string name="ed_code_menu_sum">In the dialer, *#*#code#*#* opens this menu again</string>
-    <string name="ed_code_dev">Code of the developer options</string>
-    <string name="ed_code_dev_sum">They are blocked in every phone. *#*#code#*#* opens them, and once more closes them.</string>
-    <string name="ed_code">Code, 4 to 12 digits</string>
-    <string name="ed_code_again">The same code again</string>
-    <string name="ed_code_short">At least 4 digits</string>
-    <string name="ed_code_differs">This is not the same code</string>
-    <string name="ed_code_same">It has to differ from the first code</string>
-    <string name="ed_code_taken">Android uses this code, choose another</string>
     <string name="ed_sure">%1$s – are you sure?</string>
-    <string name="ed_sure_sum">There is no way back without the code. The phone restarts now.</string>
+    <string name="ed_sure_sum">After this there is no way back from the phone. It restarts now.</string>
     <string name="ed_sure_blocked">The blocks stay also after a factory reset.</string>
     <string name="ed_yes">Yes, set it</string>
     <string name="ed_working">Preparing the phone…</string>
     <string name="ed_working_sum">It restarts by itself in a moment</string>
-    <string name="ed_refused">The time is up. Dial the code again.</string>
+    <string name="ed_refused">The time is up. Start again.</string>
     <string name="ed_failed">It did not work. Try again.</string>
-    <string name="ed_dev_on">The developer options are open</string>
-    <string name="ed_dev_off">The developer options are blocked</string>
     <string name="ed_filter">Filtered by FilterPhone</string>
     <string name="ed_filter_sum">An open phone with an internet filter that cannot be removed. It installs itself, with device management</string>
     <string name="ed_group_filter">Internet filter</string>
@@ -471,7 +457,7 @@
     <string name="ed_no_time">No changing of date and time</string>
     <string name="ed_blocked">Blocked in this phone</string>
     <string name="ed_not_shown">What is blocked does not appear in the settings or the quick settings at all.</string>
-    <string name="ed_nothing_blocked">Only the developer options</string>
+    <string name="ed_nothing_blocked">Nothing is blocked</string>
     <string name="ed_get">Installing the filter</string>
     <string name="ed_get_sum">The newest FilterPhone is downloaded and becomes the manager of this phone</string>
     <string name="ed_get_again">This phone was sold with a filter. After a reset it has to be installed again.</string>
@@ -529,7 +515,7 @@
     <string name="ck_net">A real attempt to reach the internet failed, and the firewall is on</string>
     <string name="ck_always">What protects the choice</string>
     <string name="ck_dev">Developer options and the connection to a computer are closed</string>
-    <string name="ck_dev_open">Developer options are open now. Dial their code again to close them</string>
+    <string name="ck_dev_open">Developer options are open now. They close with the next restart</string>
     <string name="ck_safe">No safe mode and no second user</string>
     <string name="ck_rows">What is blocked is not in the settings or the quick settings</string>
     <string name="ck_rows_sum">%1$d rows were taken out of the settings</string>
@@ -554,4 +540,37 @@
         <item quantity="other">%1$d things are not right</item>
     </plurals>
     <string name="ck_gms">Without any network and not in the settings. They stay in the phone because the messages and the photos need them</string>
+    <string name="ed_say_dev_on">The developer options are open until the next restart</string>
+    <string name="ed_say_dev_off">The developer options are blocked</string>
+    <string name="ed_say_dev_free">The developer options are not blocked in this phone</string>
+    <string name="ed_say_apps_off">Installing apps is blocked again</string>
+    <string name="ed_say_apps_free">Installing apps is not blocked in this phone</string>
+    <string name="ed_say_locked">Too many attempts. Try again in %1$d minutes</string>
+    <string name="in_title">Installing apps</string>
+    <string name="in_sum">Installing is open only as long as this page is</string>
+    <string name="in_how">How to bring a file</string>
+    <string name="in_how_sum">Connect the phone to a computer and copy an APK file to it, or connect a memory card or a USB stick. The file appears here by itself.</string>
+    <string name="in_files">Files to install</string>
+    <string name="in_searching">Looking for files…</string>
+    <string name="in_none">No APK files were found yet</string>
+    <string name="in_phone">In the phone</string>
+    <string name="in_card">On a card or a USB stick</string>
+    <string name="in_looking">Looking at the file…</string>
+    <string name="in_installing">Installing…</string>
+    <string name="in_ask">Version %1$s. Install this app?</string>
+    <string name="in_yes">Install</string>
+    <string name="in_close">Finish and block again</string>
+    <string name="in_done">The app was installed</string>
+    <string name="in_hidden">The app was installed, but its kind is blocked in this phone, so it is not shown</string>
+    <string name="in_failed">It could not be installed</string>
+    <string name="in_not_app">The file is damaged or is not an app</string>
+    <string name="in_newer">The app needs a newer Android</string>
+    <string name="in_other_phone">The app is made for another processor</string>
+    <string name="in_signature">Such an app of another maker is already installed. Remove it first</string>
+    <string name="in_older">A newer version is already installed</string>
+    <string name="in_space">There is not enough room in the phone</string>
+    <string name="in_part">This is only a part of the app. It is needed as one APK file</string>
+    <string name="ck_parts">%1$d pages and shortcuts are closed</string>
+    <string name="ck_parts_sum">A shortcut or another app does not open them either</string>
+    <string name="ck_chip">The Wi-Fi chip is closed</string>
 </resources>

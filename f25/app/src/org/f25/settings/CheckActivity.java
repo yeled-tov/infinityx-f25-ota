@@ -135,10 +135,10 @@ public class CheckActivity extends CardsActivity {
         switch (item) {
             case EditionActivity.FILTER: return says("filter");
             case "no_net": return !reached && says("wall");
-            case "no_wifi": return restricted("no_config_wifi", "no_change_wifi_state") && off(Settings.Global.WIFI_ON) && says("wall");
+            case "no_wifi": return restricted("no_config_wifi", "no_change_wifi_state") && off(Settings.Global.WIFI_ON) && says("wall") && !"0".equals(facts.get("chip"));
             case "no_data": return restricted("no_config_mobile_networks") && off("mobile_data") && says("wall");
             case "no_roaming": return restricted("no_data_roaming");
-            case "no_hotspot": return restricted("no_config_tethering");
+            case "no_hotspot": return restricted("no_config_tethering") && says("through");
             case "no_bluetooth": return restricted("no_bluetooth") && off(Settings.Global.BLUETOOTH_ON);
             case "no_vpn": return restricted("no_config_vpn");
             case "no_play": return gone("com.android.vending");
@@ -195,12 +195,15 @@ public class CheckActivity extends CardsActivity {
 
         card(R.string.ck_always);
         if ("1".equals(chosen.get("dev"))) line(false, getString(R.string.ck_dev_open), "");
-        else line(restricted("no_debugging_features") && off(Settings.Global.DEVELOPMENT_SETTINGS_ENABLED) && off(Settings.Global.ADB_ENABLED),
+        else if (edition >= 2) line(restricted("no_debugging_features") && off(Settings.Global.DEVELOPMENT_SETTINGS_ENABLED) && off(Settings.Global.ADB_ENABLED),
                 getString(R.string.ck_dev), "");
         if (edition >= 2) {
-            line(restricted("no_safe_boot", "no_add_user"), getString(R.string.ck_safe), "");
+            line(restricted("no_safe_boot", "no_add_user", "no_add_managed_profile"), getString(R.string.ck_safe), "");
             int rows = number(facts.get("rows"));
             line(rows > 0 && "0".equals(facts.get("rows_left")) && "0".equals(facts.get("tiles")), getString(R.string.ck_rows), getString(R.string.ck_rows_sum, rows));
+            int parts = number(facts.get("parts"));
+            line(parts > 0 && "0".equals(facts.get("parts_left")), getString(R.string.ck_parts, parts), getString(R.string.ck_parts_sum));
+            if (facts.containsKey("chip") && says("chip")) line(true, getString(R.string.ck_chip), "");
             if (number(facts.get("hidden")) > 0) line("0".equals(facts.get("shown")), getString(R.string.ck_hidden, number(facts.get("hidden"))), "");
         }
         line(says("keep"), getString(R.string.ck_keep), "");

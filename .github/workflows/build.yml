@@ -116,6 +116,9 @@ jobs:
 
       - name: Hebrew overlays + F25 settings app and service
         if: steps.go.outputs.run == 'true'
+        env:
+          F25_CODES: ${{ secrets.F25_CODES }}
+          DRY: ${{ inputs.dry_run }}
         run: |
           sudo apt-get install -y -qq e2fsprogs >/dev/null
           # apktool (bundles smali 3.x) for the at-a-glance Hebrew-date code patch (scripts/strip_patch.sh)
@@ -176,7 +179,14 @@ jobs:
           debugfs -R "dump $SET set-orig.apk" system.img > /dev/null 2>&1
           bash scripts/settings_patch.sh "$PWD/apktool.jar" set-orig.apk extra/Settings.apk set-work
           echo "extra/Settings.apk $SET 0644 replace" >> inject.list
+          # and the pages behind it, which f25ed.sh switches off
+          python3 scripts/settings_parts.py "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/aapt2" set-orig.apk > extra/f25-parts
+          echo "extra/f25-parts /system/etc/f25-parts 0644" >> inject.list
           rm -f set-orig.apk
+          # the codes of the dialer, as slow hashes. They are a secret of the repository: an update without them is not published
+          if [ -n "$F25_CODES" ] || [ "$DRY" != true ]; then python3 scripts/make_codes.py extra/f25-codes
+          else echo "::warning::no secret F25_CODES: nobody knows the codes of this image (dry run)"; python3 scripts/make_codes.py extra/f25-codes --random; fi
+          echo "extra/f25-codes /system/etc/f25-codes 0644" >> inject.list
           # VoLTE for new phones: MediaTek's part, the very file the Treble app offers to download. f25ed.sh installs it.
           [ -s ims-mtk.apk ] || curl -fL --retry 5 -o ims-mtk.apk https://treble.phh.me/ims-mtk-u-resigned.apk || { echo "::error::the VoLTE part cannot be downloaded"; exit 1; }
           echo "2ea638def3891b3105f16ea0151a36b1295f24349ff61ac4ea5929fe3650b04e  ims-mtk.apk" | sha256sum -c -

@@ -12,11 +12,8 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.text.Editable;
-import android.text.InputFilter;
 import android.text.InputType;
 import android.text.TextUtils;
-import android.text.TextWatcher;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -44,7 +41,7 @@ import java.util.regex.Pattern;
 
 /**
  * Which phone this will be: open, filtered, blocked by choice, or kosher. It is the home screen of a new phone until the
- * choice is made; later it opens only by a code in the dialer. It only asks: f25ed.sh, which runs as root, checks the
+ * choice is made; later it opens only by its code in the dialer (EditionReceiver). It only asks: f25ed.sh, which runs as root, checks the
  * code and does the blocking, and tells what is in force in the file "edition".
  *
  * The same page is also built as an app of its own, to show it to people (f25/demo): that one has no
@@ -72,7 +69,7 @@ public class EditionActivity extends CardsActivity {
     private static final String PRESET_3 = "no_net no_wifi no_data no_hotspot no_vpn no_play no_apk no_install no_gms no_browser no_accounts no_uninstall no_reset";
     private static final String PRESET_4 = "no_net no_wifi no_data no_hotspot no_vpn no_play no_apk no_install no_gms no_browser no_sms no_camera no_gallery no_recorder no_files no_usb no_accounts no_uninstall no_reset";
 
-    private static final int PAGE_CHOOSE = 0, PAGE_CUSTOM = 1, PAGE_CODES = 2, PAGE_WORKING = 3, PAGE_SURE = 4, PAGE_GET = 5, PAGE_WIFI = 6,
+    private static final int PAGE_CHOOSE = 0, PAGE_CUSTOM = 1, PAGE_WORKING = 3, PAGE_SURE = 4, PAGE_GET = 5, PAGE_WIFI = 6,
             PAGE_RESULT = 7, PAGE_SMS = 8;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -80,8 +77,6 @@ public class EditionActivity extends CardsActivity {
     private final Map<String, Switch> switches = new HashMap<>();
     private int at = PAGE_CHOOSE, edition;
     private boolean noSms;                                   // the kosher phone with a player: with messages or without
-    private String menuCode = "", devCode = "";
-    private String typedMenu = "", typedAgain = "", typedDev = "";
 
     /** a new phone speaks Hebrew before anybody chose a language */
     @Override
@@ -176,9 +171,6 @@ public class EditionActivity extends CardsActivity {
         switch (at) {
             case PAGE_CUSTOM:
                 custom();
-                break;
-            case PAGE_CODES:
-                codes();
                 break;
             case PAGE_SMS:
                 sms();
@@ -293,7 +285,7 @@ public class EditionActivity extends CardsActivity {
         big(buttons(), R.string.ed_back, false, v -> go(PAGE_CHOOSE));
     }
 
-    /** the page before the codes and before the decision */
+    /** the page before the decision */
     private int before() {
         return edition == CUSTOM ? PAGE_CUSTOM : edition == MEDIA ? PAGE_SMS : PAGE_CHOOSE;
     }
@@ -366,81 +358,11 @@ public class EditionActivity extends CardsActivity {
         return edition == FILTERED || edition == CUSTOM && picked.get(FILTER);
     }
 
-    // ---------------------------------------------------------------- codes
+    // ---------------------------------------------------------------- the decision
 
     private void next() {
-        go("1".equals(state(this).get("code")) ? PAGE_SURE : PAGE_CODES);
+        go(PAGE_SURE);
     }
-
-    private void codes() {
-        heading(R.string.ed_codes, R.string.ed_codes_sum);
-        card(R.string.ed_code_menu);
-        note(getString(R.string.ed_code_menu_sum));
-        final EditText a = digits(R.string.ed_code, typedMenu, s -> typedMenu = s), b = digits(R.string.ed_code_again, typedAgain, s -> typedAgain = s);
-        card(R.string.ed_code_dev);
-        note(getString(R.string.ed_code_dev_sum));
-        final EditText c = digits(R.string.ed_code, typedDev, s -> typedDev = s);
-        LinearLayout bar = buttons();
-        big(bar, R.string.ed_back, false, v -> go(before()));
-        big(bar, R.string.ed_next, true, v -> {
-            String x = a.getText().toString(), y = b.getText().toString(), z = c.getText().toString();
-            if (x.length() < 4) wrong(a, R.string.ed_code_short);
-            else if (!x.equals(y)) wrong(b, R.string.ed_code_differs);
-            else if (taken(x)) wrong(a, R.string.ed_code_taken);
-            else if (z.length() < 4) wrong(c, R.string.ed_code_short);
-            else if (z.equals(x)) wrong(c, R.string.ed_code_same);
-            else if (taken(z)) wrong(c, R.string.ed_code_taken);
-            else {
-                menuCode = x;
-                devCode = z;
-                go(PAGE_SURE);
-            }
-        });
-    }
-
-    /** codes that Android itself answers to */
-    private static boolean taken(String s) {
-        return s.matches("4636|7780|2664|0588|0842|225|426|759|8351|8350|7262626|2432546|3646633");
-    }
-
-    private void wrong(EditText e, int why) {
-        e.setError(getString(why));
-        e.requestFocus();
-    }
-
-    private interface Typed {
-        void now(String s);
-    }
-
-    /** the page is built again whenever it is shown: what was typed is kept */
-    private EditText digits(int hint, String was, Typed typed) {
-        EditText e = new EditText(this);
-        e.setHint(hint);
-        e.setInputType(InputType.TYPE_CLASS_NUMBER);
-        e.setFilters(new InputFilter[]{new InputFilter.LengthFilter(12)});
-        e.setTextDirection(View.TEXT_DIRECTION_LTR);
-        e.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
-        e.setGravity(Gravity.CENTER);
-        e.setText(was);
-        e.addTextChangedListener(new TextWatcher() {
-            @Override
-            public void beforeTextChanged(CharSequence s, int a, int b, int c) {
-            }
-
-            @Override
-            public void onTextChanged(CharSequence s, int a, int b, int c) {
-            }
-
-            @Override
-            public void afterTextChanged(Editable s) {
-                typed.now(s.toString());
-            }
-        });
-        root.addView(e);
-        return e;
-    }
-
-    // ---------------------------------------------------------------- the decision
 
     private void sure() {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(64), dp(64));
@@ -497,8 +419,6 @@ public class EditionActivity extends CardsActivity {
         m.put("want", String.valueOf(edition));
         if (edition == CUSTOM) for (Map.Entry<String, Boolean> e : picked.entrySet()) if (e.getValue()) m.put(e.getKey(), "1");
         if (edition == MEDIA && noSms) m.put("no_sms", "1");
-        if (!menuCode.isEmpty()) m.put("new_menu", menuCode);
-        if (!devCode.isEmpty()) m.put("new_dev", devCode);
         ask(m);
         handler.postDelayed(watch, 500);
     }
@@ -533,7 +453,7 @@ public class EditionActivity extends CardsActivity {
         public void run() {
             Map<String, String> m = state(EditionActivity.this);
             String phase = m.get("phase");
-            boolean no = "refused".equals(phase) || "failed".equals(phase) || "need_code".equals(phase) || "filter_failed".equals(phase)
+            boolean no = "refused".equals(phase) || "failed".equals(phase) || "filter_failed".equals(phase)
                     || "filter_on".equals(phase);
             if (no || ++waited > 120 && !"working".equals(phase) && !"restarting".equals(phase)) {
                 waited = 0;
@@ -833,7 +753,6 @@ public class EditionActivity extends CardsActivity {
         list();
         big(buttons(), R.string.ed_demo_again, true, v -> {
             for (String k : picked.keySet()) picked.put(k, false);
-            typedMenu = typedAgain = typedDev = "";
             go(PAGE_CHOOSE);
         });
     }
@@ -869,7 +788,7 @@ public class EditionActivity extends CardsActivity {
     @Override
     public void onBackPressed() {
         if (at == PAGE_WORKING) return;
-        if (at == PAGE_CODES || at == PAGE_SURE) go(before());
+        if (at == PAGE_SURE) go(before());
         else if (at == PAGE_WIFI) go(PAGE_GET);
         else if (at == PAGE_GET) {
             if (!again()) stop();                            // after a reset the filter comes first

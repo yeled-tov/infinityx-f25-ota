@@ -394,7 +394,7 @@
 
     <!-- the editions of the phone (EditionActivity) -->
     <string name="ed_title">איזה טלפון זה יהיה?</string>
-    <string name="ed_title_sum">בוחרים פעם אחת. אחר כך אפשר לשנות רק עם קוד.</string>
+    <string name="ed_title_sum">בוחרים פעם אחת. אחר כך אי אפשר לשנות את זה מתוך הטלפון.</string>
     <string name="ed_change_sum">עכשיו הוא: %1$s</string>
     <string name="ed_open">טלפון רגיל</string>
     <string name="ed_open_sum">הכול פתוח, עם חנות Google Play</string>
@@ -437,28 +437,14 @@
     <string name="ed_nothing">לא נבחר מה לחסום. לטלפון פתוח חוזרים ובוחרים טלפון רגיל.</string>
     <string name="ed_back">חזרה</string>
     <string name="ed_next">המשך</string>
-    <string name="ed_codes">קודים</string>
-    <string name="ed_codes_sum">רק מי שיודע אותם יכול לשנות את הטלפון. כדאי לרשום אותם: בלעדיהם אי אפשר לשנות כלום.</string>
-    <string name="ed_code_menu">הקוד של התפריט הזה</string>
-    <string name="ed_code_menu_sum">בחייגן, ‎*#*#קוד#*#*‎ פותח את התפריט הזה מחדש</string>
-    <string name="ed_code_dev">הקוד של אפשרויות המפתחים</string>
-    <string name="ed_code_dev_sum">הן חסומות בכל גרסה. ‎*#*#קוד#*#*‎ פותח אותן, ועוד פעם סוגר.</string>
-    <string name="ed_code">קוד, 4 עד 12 ספרות</string>
-    <string name="ed_code_again">אותו קוד שוב</string>
-    <string name="ed_code_short">לפחות 4 ספרות</string>
-    <string name="ed_code_differs">זה לא אותו קוד</string>
-    <string name="ed_code_same">הוא צריך להיות שונה מהקוד הראשון</string>
-    <string name="ed_code_taken">אנדרואיד משתמש בקוד הזה, צריך לבחור אחר</string>
     <string name="ed_sure">%1$s – בטוח?</string>
-    <string name="ed_sure_sum">אי אפשר לחזור אחורה בלי הקוד. הטלפון יופעל מחדש עכשיו.</string>
+    <string name="ed_sure_sum">אחרי זה אין דרך חזרה מתוך הטלפון. הוא מופעל עכשיו מחדש.</string>
     <string name="ed_sure_blocked">החסימות נשארות גם אחרי איפוס להגדרות היצרן.</string>
     <string name="ed_yes">כן, להגדיר</string>
     <string name="ed_working">מכין את הטלפון…</string>
     <string name="ed_working_sum">עוד רגע הוא יופעל מחדש לבד</string>
-    <string name="ed_refused">עבר הזמן. צריך לחייג את הקוד שוב.</string>
+    <string name="ed_refused">הזמן עבר. צריך להתחיל שוב.</string>
     <string name="ed_failed">זה לא הצליח. אפשר לנסות שוב.</string>
-    <string name="ed_dev_on">אפשרויות המפתחים פתוחות</string>
-    <string name="ed_dev_off">אפשרויות המפתחים חסומות</string>
     <string name="ed_filter">מסונן עם פילטרפון</string>
     <string name="ed_filter_sum">טלפון פתוח עם סינון אינטרנט שאי אפשר להסיר. מותקן לבד, עם ניהול מכשיר</string>
     <string name="ed_group_filter">סינון אינטרנט</string>
@@ -471,7 +457,7 @@
     <string name="ed_no_time">בלי שינוי תאריך ושעה</string>
     <string name="ed_blocked">מה חסום בטלפון הזה</string>
     <string name="ed_not_shown">מה שחסום לא מופיע בכלל בהגדרות ובתפריט המהיר.</string>
-    <string name="ed_nothing_blocked">רק אפשרויות המפתחים</string>
+    <string name="ed_nothing_blocked">שום דבר לא חסום</string>
     <string name="ed_get">מתקין את הסינון</string>
     <string name="ed_get_sum">פילטרפון יורד בגרסה האחרונה והופך למנהל של הטלפון</string>
     <string name="ed_get_again">הטלפון הזה נמכר עם סינון. אחרי איפוס צריך להתקין אותו מחדש.</string>
@@ -531,7 +517,7 @@
     <string name="ck_net">ניסיון אמיתי להתחבר לאינטרנט נכשל, וחומת האש פועלת</string>
     <string name="ck_always">ההגנה על הבחירה</string>
     <string name="ck_dev">אפשרויות המפתחים והחיבור למחשב סגורים</string>
-    <string name="ck_dev_open">אפשרויות המפתחים פתוחות עכשיו. מחייגים שוב את הקוד שלהן כדי לסגור</string>
+    <string name="ck_dev_open">אפשרויות המפתחים פתוחות עכשיו. הן נסגרות בהפעלה מחדש</string>
     <string name="ck_safe">אין מצב בטוח ואין משתמש נוסף</string>
     <string name="ck_rows">מה שחסום לא מופיע בהגדרות ובתפריט המהיר</string>
     <string name="ck_rows_sum">%1$d שורות הוסרו מההגדרות</string>
@@ -556,4 +542,37 @@
         <item quantity="other">%1$d דברים לא תקינים</item>
     </plurals>
     <string name="ck_gms">בלי שום רשת, ולא מופיעים בהגדרות. הם נשארים בטלפון כי ההודעות והתמונות צריכות אותם</string>
+    <string name="ed_say_dev_on">אפשרויות המפתחים פתוחות עד ההפעלה מחדש</string>
+    <string name="ed_say_dev_off">אפשרויות המפתחים חסומות</string>
+    <string name="ed_say_dev_free">בטלפון הזה אפשרויות המפתחים לא חסומות</string>
+    <string name="ed_say_apps_off">התקנת האפליקציות חסומה שוב</string>
+    <string name="ed_say_apps_free">בטלפון הזה התקנת אפליקציות לא חסומה</string>
+    <string name="ed_say_locked">יותר מדי ניסיונות. אפשר לנסות שוב בעוד %1$d דקות</string>
+    <string name="in_title">התקנת אפליקציות</string>
+    <string name="in_sum">ההתקנה פתוחה רק כל עוד הדף הזה פתוח</string>
+    <string name="in_how">איך מביאים קובץ</string>
+    <string name="in_how_sum">מחברים את הטלפון למחשב בכבל ומעתיקים אליו קובץ APK, או מחברים כרטיס זיכרון או דיסק און קי. הקובץ מופיע כאן לבד.</string>
+    <string name="in_files">קבצים להתקנה</string>
+    <string name="in_searching">מחפש קבצים…</string>
+    <string name="in_none">עוד לא נמצאו קובצי APK</string>
+    <string name="in_phone">בטלפון</string>
+    <string name="in_card">בכרטיס או בדיסק און קי</string>
+    <string name="in_looking">בודק את הקובץ…</string>
+    <string name="in_installing">מתקין…</string>
+    <string name="in_ask">גרסה %1$s. להתקין את האפליקציה?</string>
+    <string name="in_yes">להתקין</string>
+    <string name="in_close">סיום וחסימה מחדש</string>
+    <string name="in_done">האפליקציה הותקנה</string>
+    <string name="in_hidden">האפליקציה הותקנה, אבל היא מסוג שחסום בטלפון הזה ולכן היא לא מופיעה</string>
+    <string name="in_failed">ההתקנה לא הצליחה</string>
+    <string name="in_not_app">הקובץ פגום או שהוא לא אפליקציה</string>
+    <string name="in_newer">האפליקציה דורשת אנדרואיד חדש יותר</string>
+    <string name="in_other_phone">האפליקציה מיועדת למעבד אחר</string>
+    <string name="in_signature">כבר מותקנת אפליקציה כזאת מיצרן אחר. צריך להסיר אותה קודם</string>
+    <string name="in_older">כבר מותקנת גרסה חדשה יותר</string>
+    <string name="in_space">אין מספיק מקום בטלפון</string>
+    <string name="in_part">זה רק חלק מהאפליקציה. צריך להוריד אותה כקובץ APK אחד</string>
+    <string name="ck_parts">%1$d דפים וקיצורי דרך סגורים</string>
+    <string name="ck_parts_sum">גם קיצור דרך או אפליקציה אחרת לא יפתחו אותם</string>
+    <string name="ck_chip">שבב הוויי־פיי סגור</string>
 </resources>

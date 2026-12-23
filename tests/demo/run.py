@@ -103,20 +103,9 @@ for kind, title in KINDS:
         shot('3-messages')
         check('without', tap('בלי הודעות'))
     time.sleep(1)
-    if kind == 'open':
-        shot('1-codes')
-    for i, code in enumerate(('45678', '45678', '98765')):
-        f = [b for t, c, b, k in nodes() if c.endswith('EditText')]
-        if len(f) < 3:
-            check('three fields', False, f)
-            break
-        b = f[i]
-        sh('input tap %d %d' % ((b[0] + b[2]) // 2, (b[1] + b[3]) // 2)); time.sleep(0.6)
-        sh('input keyevent 123; for i in 1 2 3 4 5 6; do input keyevent 67; done; input text ' + code)
-        sh('input keyevent 111'); time.sleep(0.6)
-    check(kind + ': next after the codes', tap('המשך'))
     check(kind + ': are you sure', until(lambda: shows('בטוח?'), 8))
     shot(kind + '-sure')
+    check(kind + ': no word about a code', not any('קוד' in t for t, c, b, k in nodes()))
     check(kind + ': yes', tap('כן, להגדיר'))
     if kind in ('filter', 'custom'):
         time.sleep(1.2)
