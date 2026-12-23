@@ -712,12 +712,18 @@ def main():
         r = restrictions()
         check('back to an open phone', not hidden() and not (r & {'no_config_wifi', 'no_install_apps', 'no_safe_boot'}), (hidden(), r))
         began = time.time()                           # Wi-Fi was only just switched on again and has to connect first
-        again = until(net, 100)
+        # on the screen: Android itself gives no network to an app in the background (APP_BACKGROUND in dumpsys netpolicy)
+        opened = sh('am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p com.android.chrome 2>&1'); time.sleep(8)
+        shot('10-chrome')
+        check('the browser opens again', 'com.android.chrome' in front(), (opened, front(), sh('pm list packages --user 0 com.android.chrome; pm list packages -d')))
+        again = until(net, 60)
+        if not again:
+            uid = re.search(r'(?:appId|userId)=(\d+)', sh('dumpsys package com.android.chrome')).group(1)
+            print(sh('iptables -w -S f25net; ip6tables -w -S f25net; cat /data/system/f25/off; cmd wifi status | head -2; dumpsys netpolicy | grep "UID=%s"' % uid))
+        sh('input keyevent HOME')
         check('apps have a network again', again)
         pages('open')
         print('   the network came %.0f s after the look at the open phone' % (time.time() - began))
-        if not again:
-            print(sh('iptables -w -S f25net; ip6tables -w -S f25net; cmd wifi status | head -5; cat /data/system/f25/off'))
 
 
 try:

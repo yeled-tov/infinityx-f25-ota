@@ -4,6 +4,8 @@ name: Try the editions on an emulator
 
 on:
   workflow_dispatch:
+    inputs:
+      only: { description: 'some of the editions, like ["kosher","quiet"]', required: false, default: "" }
   push:
     branches: [f25-editions]
 
@@ -40,7 +42,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        edition: [open, filter, custom, media, quiet, kosher, rescue]
+        edition: ${{ fromJSON(inputs.only || '["open","filter","custom","media","quiet","kosher","rescue"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
