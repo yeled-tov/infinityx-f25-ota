@@ -1,6 +1,6 @@
 name: Look into the system's own apps
 
-# what Infinity-X's Settings and SystemUI are made of: their pages, switches and the code that hides an entry
+# how this system accepts the VoLTE part, whose signature is not its own; and the patch of the settings on the real file
 
 on:
   push:
@@ -15,16 +15,44 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - name: MediaTek's part for VoLTE
+      - name: Find upstream
+        id: up
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/find_upstream.py --tag "" --state ota.json --body-out notes.md | tee -a "$GITHUB_OUTPUT"
+      - name: Take the files out
         run: |
+          curl -fL --retry 5 -o u.img.xz "${{ steps.up.outputs.url }}"
+          xz -T0 -d u.img.xz
+          debugfs -R "dump /system/framework/services.jar services.jar" u.img
+          debugfs -R "dump /system/system_ext/priv-app/Settings/Settings.apk Settings.apk" u.img
+          rm u.img
+          curl -fL --retry 5 -o apktool.jar https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar
+          echo "dbf930b076c6b9be08d57c449cacefc3bdd6b71ebd59b3066fc0e1f5b14f9423  apktool.jar" | sha256sum -c -
           mkdir -p out
-          for u in stable/ims-mtk-s ims-mtk-u stable/ims-mtk-r; do for r in -resigned.apk .apk; do
-            f=$(echo $u$r | tr / _); curl -fsSL --retry 3 --max-time 120 -o "$f" "https://treble.phh.me/$u$r" || { echo "$u$r: not there"; continue; }
-            echo "$u$r $(sha256sum < "$f" | cut -c1-64) $(stat -c %s "$f")"
-          done; done | tee out/ims.txt
-          B=$(ls -d $ANDROID_HOME/build-tools/* | tail -1)
-          for f in *.apk; do echo "== $f"; "$B/aapt2" dump badging "$f" | head -4; "$B/aapt2" dump xmltree --file AndroidManifest.xml "$f" | grep -A1 -i "sharedUserId\|LAUNCHER\|persistent" | head; "$B/apksigner" verify --print-certs "$f" | grep -i "sha-256" ; done | tee -a out/ims.txt
+      - name: Who may join the phone's user id
+        run: |
+          java -Xmx6g -jar apktool.jar d -q -f -r -o sv services.jar
+          cd sv; find . -name 'PackageManagerServiceUtils.smali' -o -name 'ReconcilePackageUtils.smali' -o -name 'ScanPackageUtils.smali' | tar czf ../out/pm.tgz -T -
+      - name: The patch of the settings
+        if: always()
+        run: |
+          free -g | head -2
+          time bash scripts/settings_patch.sh "$PWD/apktool.jar" Settings.apk Patched.apk w
+          B=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          unzip -lv Settings.apk | grep "classes.*dex"; unzip -lv Patched.apk | grep "classes.*dex"
+          unzip -o -q Patched.apk 'classes*.dex' -d dex
+          for d in dex/*.dex; do echo "$d $("$B/dexdump" -f "$d" | grep -m1 method_ids_size)"; done
+          "$B/dexdump" -d dex/classes.dex | grep -A14 "androidx.preference.Preference.isVisible:" | head -30
+          "$B/dexdump" -d dex/classes3.dex | grep "heb/X;.rows" | head
+          "$B/zipalign" -c -p 4 Patched.apk && echo aligned
+          python3 - <<'P'
+          import zipfile
+          a, b = zipfile.ZipFile('Settings.apk'), zipfile.ZipFile('Patched.apk')
+          print('entries', len(a.namelist()), len(b.namelist()), 'different:', [n for n in a.namelist() if a.read(n) != b.read(n)])
+          P
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: look
           path: out
