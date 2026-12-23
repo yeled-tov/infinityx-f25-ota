@@ -945,7 +945,8 @@ TR_PKG=org.f25.translate
 hold_set() { cmd contextual_search set temporary-package "$@" > /dev/null 2>&1; }
 hold_apply() {
     ran=0; [ -f /dev/f25d.hold ] && ran=1
-    case "$(get hold_action 0 0 2)" in 1) loop hold 0; [ $ran = 1 ] && hold_set ;; 2) loop hold 2 ;; *) loop hold 1 ;; esac
+    h=$(get hold_action 0 0 2); sh /system/bin/f25ed.sh is no_net no_gms && h=1      # a phone that blocks both has nothing to open
+    case "$h" in 1) loop hold 0; [ $ran = 1 ] && hold_set ;; 2) loop hold 2 ;; *) loop hold 1 ;; esac
 }
 hold_loop() {
     hold_set; ours=0; soon=0
