@@ -6,25 +6,19 @@ a() { echo "--- $*"; timeout 60 adb shell "$@" 2>&1 | head -${N:-20} | cut -c1-$
 pic() { adb exec-out screencap -p > out/$1.png; }
 crash() { echo "--- crashes $1"; adb shell 'logcat -d -b crash -v brief' | head -45 | cut -c1-260; adb shell 'logcat -b crash -c'; }
 a "settings put global device_provisioned 1; settings put secure user_setup_complete 1"
-a "dumpsys package providers | grep -B1 -A3 -E '^ *\[?com.google.android.gsf'"
-a "pm list packages -f | grep -E 'gsf|messaging|android.gms'"
-a "cmd role get-role-holders android.app.role.SMS"
+M=com.google.android.apps.messaging
+top() { a "dumpsys activity activities | grep -m1 topResumed"; pic "$1"; }
+a "pm hide --user 0 com.google.android.gms; pm hide --user 0 com.android.vending; dumpsys package $M | grep -m1 versionName"
 adb emu sms send 5551234 before; sleep 4
-a "content query --uri content://sms --projection address:body"
-crash "with Google"
-a "for p in $G; do pm hide --user 0 \$p; done; sleep 5; dumpsys package providers | grep -A2 -E '^ *\[?com.google.android.gsf'"
-crash "after hiding"
-a "am force-stop com.google.android.apps.messaging; am start -W -n com.google.android.apps.messaging/.ui.ConversationListActivity; sleep 8; dumpsys activity activities | grep -m1 topResumed"
-pic 1
-crash "after opening"
-adb emu sms send 5559876 "hello from the test"; sleep 6
-a "content query --uri content://sms --projection address:body"
-a "cmd statusbar expand-notifications"; sleep 2; pic 2; adb shell cmd statusbar collapse
-a "am start -W -a android.intent.action.SENDTO -d sms:5557777 --es sms_body written; sleep 6; dumpsys activity activities | grep -m1 topResumed"
-pic 3
-crash "after writing"
-adb reboot; sleep 5; bash tests/emulator.sh up; sleep 40
-crash "after a restart"
-a "am start -W -n com.google.android.apps.messaging/.ui.ConversationListActivity; sleep 8; dumpsys activity activities | grep -m1 topResumed"
-pic 4
-crash "after a restart, open"
+a "am start -W -a android.intent.action.MAIN -c android.intent.category.APP_MESSAGING"; sleep 12; top 1
+a "input keyevent BACK"; sleep 3; top 2
+a "am start -W -a android.intent.action.MAIN -c android.intent.category.APP_MESSAGING"; sleep 8; top 3
+crash "as it is"
+a "pm clear --user 0 $M; pm disable --user 0 $M/.gaia.expresssignin.BugleExpressSignInActivity"; sleep 3
+adb emu sms send 5559876 second; sleep 4
+a "am start -W -a android.intent.action.MAIN -c android.intent.category.APP_MESSAGING"; sleep 12; top 4
+crash "without the page of the account"
+a "am start -W -a android.intent.action.SENDTO -d sms:5557777 --es sms_body written"; sleep 5; top 5
+a "input keyevent HOME"; adb emu sms send 5559876 third; sleep 4; a "content query --uri content://sms --projection address:body"
+a "dumpsys role | grep -A3 role.SMS"
+crash "end"

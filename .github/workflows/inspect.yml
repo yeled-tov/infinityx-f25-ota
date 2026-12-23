@@ -19,4 +19,4 @@ jobs:
       - run: mkdir -p out; bash tests/probe.sh
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "probe3", path: out, retention-days: 3 }
+        with: { name: "probe4", path: out, retention-days: 3 }
