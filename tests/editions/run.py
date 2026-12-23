@@ -820,6 +820,8 @@ def wipe():
     dial(RESET)
     check("Android's page of the reset", until(lambda: any('erase' in t.lower() for t in texts()), 20), (front(), texts()))
     sh('touch /data/local/tmp/was-here')
+    kept = sh('grep " /mnt/vendor/nvcfg " /proc/mounts; ls -la /metadata/f25test/f25')
+    check('the choice is kept outside of what is erased', 'nvcfg' in kept and 'edition' in kept, kept + sh('dmesg | grep -iE "f25test|nvcfg" | tail -5'))
     before, other = wait_restart()
     for i in range(2):
         b = until(lambda: find('Erase all data') or find('ERASE ALL DATA'), 10)
