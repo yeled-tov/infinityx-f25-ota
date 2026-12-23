@@ -218,7 +218,8 @@ tiles() {
     [ -n "$now" ] || now=internet,bt,flashlight,dnd,airplane,rotation,battery,screenrecord
     case ",$now," in *,internet,*)
         if ! offline; then
-            if blocked no_wifi; then now=$(instead "$now" cell); elif blocked no_data; then now=$(instead "$now" wifi); fi
+            i=; if blocked no_wifi; then i=cell; elif blocked no_data; then i=wifi; fi
+            case ",$(val stock "$f")," in *",$i,"*) [ -n "$i" ] && now=$(instead "$now" $i) ;; esac      # not every system has the two apart
         fi ;;
     esac
     want=$(without "$now" "$gone")
