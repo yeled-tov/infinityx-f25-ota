@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the smallest app that has an icon, to install it on a phone where installing is blocked -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.f25.sample" android:versionCode="1" android:versionName="1.5">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <application android:label="Sample app" android:hasCode="false" android:icon="@android:drawable/sym_def_app_icon">
+        <activity android:name="android.app.Activity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

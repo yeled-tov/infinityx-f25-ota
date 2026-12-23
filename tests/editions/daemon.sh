@@ -2,6 +2,7 @@
 # stands in for f25d.sh on the emulator: the same two calls of f25ed.sh, and it keeps adb alive, which the blocks turn off
 DIR=/data/user_de/0/org.f25.settings/files
 while [ ! -d "${DIR%/files}" ]; do sleep 1; done
+[ -e /dev/wmtWifi ] || { touch /dev/wmtWifi; chmod 660 /dev/wmtWifi; }       # the emulator has no such chip
 if [ ! -d "$DIR" ]; then
     p=${DIR%/files}; mkdir "$DIR"; chown "$(stat -c '%u:%g' "$p")" "$DIR"; chmod 0771 "$DIR"; chcon "$(stat -c '%C' "$p")" "$DIR"
 fi

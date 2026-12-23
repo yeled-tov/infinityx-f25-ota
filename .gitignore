@@ -1,3 +1,5 @@
 *.img
 *.img.xz
 __pycache__/
+flasher/data/fresh.gz
+flasher/out/

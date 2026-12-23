@@ -20,8 +20,6 @@ sed "s/\${applicationId}/${F25_TEST_PACKAGE:-org.f25.settings}/" "${F25_MANIFEST
 "$BT/aapt2" link -o "$W/app.apk" -I "$JAR" --manifest "$W/AndroidManifest.xml" \
     --min-sdk-version 30 --target-sdk-version 30 --java "$W/gen" \
     ${F25_TEST_PACKAGE:+--rename-manifest-package "$F25_TEST_PACKAGE"} "$W/res.zip"
-# the Offline Translator app's interface (f25/app/aidl, its files, MIT licence)
-"$BT/aidl" --lang=java -I"$APP/aidl" -o "$W/gen" $(find "$APP/aidl" -name '*.aidl')
 # compile-only stubs of @SystemApi classes that the public android.jar lacks (the app prediction service);
 # they are never packaged, the framework's real classes are used at run time (see f25/app/stubs)
 javac -nowarn -source 8 -target 8 -bootclasspath "$JAR" -d "$W/stubs" \
@@ -37,6 +35,8 @@ test -f "$W/classes/org/f25/settings/DrawerAppsActivity.class"
 test -f "$W/classes/org/f25/settings/GoogleWeather.class"
 test -f "$W/classes/org/f25/settings/EditionActivity.class"
 test -f "$W/classes/org/f25/settings/PlayerActivity.class"
+test -f "$W/classes/org/f25/settings/CheckActivity.class"
+test -f "$W/classes/org/f25/settings/InstallActivity.class"
 ! find "$W/classes" -path '*/android/*' -name '*.class' | grep -q .   # no stub may end up in the app
 "$BT/d8" --release --min-api 30 --lib "$JAR" --classpath "$W/stubs.jar" --output "$W/dex" $(find "$W/classes" -name '*.class')
 (cd "$W/dex" && zip -q -j "$W/app.apk" classes.dex)

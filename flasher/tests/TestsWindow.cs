@@ -1,0 +1,116 @@
+// The window itself, pressed as a person presses it, with a picture of every page. It is shown outside the screen.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+
+namespace F25Flasher
+{
+    static partial class Tests
+    {
+        static MainWindow w; static int shot;
+
+        static void Pump(int ms) { DispatcherFrame f = new DispatcherFrame(); DispatcherTimer t = new DispatcherTimer(TimeSpan.FromMilliseconds(ms), DispatcherPriority.Background, delegate { f.Continue = false; }, Dispatcher.CurrentDispatcher); t.Start(); Dispatcher.PushFrame(f); t.Stop(); }
+        static bool Until(Func<bool> f, int seconds) { DateTime t = DateTime.UtcNow.AddSeconds(seconds); while (DateTime.UtcNow < t) { if (f()) return true; Pump(20); } return f(); }
+
+        static IEnumerable<DependencyObject> All(DependencyObject o)
+        {
+            yield return o;
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(o); i++) foreach (DependencyObject x in All(VisualTreeHelper.GetChild(o, i))) yield return x;
+        }
+        static Control Find(string id) { foreach (DependencyObject o in All(w)) { Control c = o as Control; if (c != null && c.IsVisible && AutomationProperties.GetAutomationId(c) == id) return c; } return null; }
+        static string Words()
+        {
+            List<string> r = new List<string>();
+            foreach (DependencyObject o in All(w)) { TextBlock t = o as TextBlock; if (t != null && t.IsVisible) r.Add(t.Inlines.Count > 0 ? string.Concat(t.Inlines.OfType<Run>().Select(x => x.Text)) : t.Text); }
+            return string.Join("\n", r).Replace("\u200E", "");
+        }
+        static bool Says(string s, int seconds = 15) { bool ok = Until(delegate { return Words().Contains(s); }, seconds); Yes("the window says: " + s, ok, ok ? "" : Words().Replace("\n", " | ")); return ok; }
+        static void Press(string id)
+        {
+            Control c = null; bool ok = Until(delegate { c = Find(id); return c != null && c.IsEnabled; }, 15);
+            if (!ok) { Yes("there is a button " + id, false, Words().Replace("\n", " | ")); return; }
+            ButtonBase b = (ButtonBase)c; ToggleButton t = b as ToggleButton;
+            if (t != null) t.IsChecked = true; else b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Pump(40);
+        }
+        static void Shot(string name)
+        {
+            Pump(300); w.UpdateLayout();
+            FrameworkElement c = (FrameworkElement)w.Content; double k = 1.25;
+            RenderTargetBitmap b = new RenderTargetBitmap((int)(c.ActualWidth * k), (int)(c.ActualHeight * k), 96 * k, 96 * k, PixelFormats.Pbgra32);
+            DrawingVisual v = new DrawingVisual(); using (DrawingContext d = v.RenderOpen()) { Rect r = new Rect(0, 0, c.ActualWidth, c.ActualHeight); d.DrawRectangle(Ui.B("Page"), null, r); d.PushTransform(new ScaleTransform(-1, 1, c.ActualWidth / 2, 0)); d.DrawRectangle(new VisualBrush(c), null, r); }
+            b.Render(v);
+            PngBitmapEncoder e = new PngBitmapEncoder(); e.Frames.Add(BitmapFrame.Create(b));
+            using (FileStream f = File.Create(Path.Combine(shots, (++shot).ToString("00") + "-" + name + ".png"))) e.Save(f);
+            // nothing may be cut off: the page fits without scrolling
+            foreach (DependencyObject o in All(w)) { ScrollViewer s = o as ScrollViewer; if (s != null && s.ScrollableHeight > 0.5) Yes("the page " + name + " fits", false, s.ScrollableHeight); }
+        }
+        static void Set(string k, string v) { string f = Path.Combine(fake, "phone.txt"); List<string> l = File.ReadAllLines(f).Where(x => !x.StartsWith(k + "=")).ToList(); l.Add(k + "=" + v); File.WriteAllLines(f, l); }
+
+        static void Window()
+        {
+            Directory.CreateDirectory(shots); Ui.Still = true;
+            foreach (string d in new string[] { "versions", "download" }) App.Remove(Path.Combine(App.Folder, d));
+            Application app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            app.DispatcherUnhandledException += delegate(object s, DispatcherUnhandledExceptionEventArgs e) { Yes("no crash", false, e.Exception); e.Handled = true; };
+            Phone("mode=none");
+            App.Sources = new string[] { web + "none/", web + "slow/" };
+            w = new MainWindow { WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = -20000, ShowInTaskbar = false, ShowActivated = false };
+            w.Show(); w.Begin();
+
+            Says("צריך להוריד פעם אחת"); Shot("version");
+            Press("download"); Says("מוריד את עדכון 23"); Until(delegate { return Words().Contains("MB לשנייה"); }, 5); Shot("downloading");
+            Says("מחברים את הטלפון", 30); Says("מחכה לטלפון"); Shot("connect");
+            Press("tab-old"); Shot("connect-old"); Press("tab-new");
+            string usb = Path.Combine(fake, "usb.txt");
+            File.WriteAllText(usb, "NoDebugging"); Says("עוד לא דולק"); Shot("no-debugging");
+            File.WriteAllText(usb, "NoDriver"); Says("חסר מנהל ההתקן"); Shot("no-driver"); File.Delete(usb);
+            Phone("mode=unauthorized"); Says("מסתכלים על הטלפון"); Shot("ask");
+            Phone("mode=device", "battery=22", "account=1", "props=" + NewPhone.Replace("oem_unlock_allowed=1", "oem_unlock_allowed=0")); Says("עוד לא אפשר להמשיך"); Says("הסוללה חלשה"); Says("יש בטלפון חשבון גוגל"); Shot("not-yet");
+            Yes("then nothing leads on", Find("next") == null, "");
+            Phone("mode=device", "battery=83", "press=2500", "piece=60", "props=" + NewPhone); Press("look-again");
+            Says("הטלפון נמצא"); Says("הקובץ של המערכת שלם"); Shot("found");
+            Press("next"); Says("הצריבה מוחקת את כל מה שיש בטלפון"); Shot("agree");
+            Yes("no flashing before all three", !Find("go").IsEnabled, ""); Press("agree-1"); Press("agree-2"); Yes("nor after two", !Find("go").IsEnabled, ""); Press("agree-3"); Shot("agreed");
+            Press("go"); Says("לוחצים פעם אחת על כפתור הגברת העוצמה"); Shot("press");
+            w.Close(); Pump(50); Yes("it does not close in the middle", w.IsVisible, ""); Says("הצריבה עוד לא הסתיימה"); Shot("close"); Press("stay");
+            Says("נשאר", 30); Shot("flashing");
+            Says("נצרב בהצלחה", 60); Shot("done"); Is("one phone is counted", Store.Settings["flashed"], "1");
+
+            // a phone of ours, only updated
+            Phone("mode=device", "locked=no", "props=" + OurPhone); Press("another"); Says("כבר עם המערכת שלנו, עדכון 22"); Says("מה עושים בטלפון הזה?"); Press("how-keep"); Shot("ours");
+            Press("next"); Says("שום דבר לא נמחק"); Shot("agree-update"); Press("go"); Says("נצרב בהצלחה", 60); Shot("updated");
+            Yes("nothing was erased", !string.Join("\n", Calls).Contains("erase"), string.Join(",", Calls));
+
+            // the cable, and once more
+            Phone("mode=fastboot", "locked=no", "cut=5"); Press("another"); Press("next"); Press("agree-1"); Press("agree-2"); Press("agree-3"); Press("go");
+            Says("החיבור לטלפון נקטע", 40); Says("הטלפון לא התקלקל"); Shot("cut");
+            Set("mode", "fastbootd"); Press("again"); Says("באמצע צריבה קודמת"); Press("next"); Press("agree-1"); Press("agree-2"); Press("agree-3"); Press("go"); Says("נצרב בהצלחה", 60);
+            Phone("mode=device", "props=" + NewPhone, "product=k68v1_64"); Press("another"); Press("next"); Press("agree-1"); Press("agree-2"); Press("agree-3"); Press("go"); Says("הטלפון הזה הוא לא F25", 40); Shot("other-phone");
+
+            // the version: an older one here, and no internet
+            Press("home"); Says("נמצא במחשב ומוכן לצריבה. זו הגרסה האחרונה."); Shot("latest");
+            App.Remove(Path.Combine(App.Folder, "versions")); App.Sources = new string[] { web + "22/" }; w.Begin(); Press("download"); Says("מחברים את הטלפון", 30);
+            App.Sources = new string[] { web + "23/" }; Press("back"); Says("יש עדכון חדש"); Says("יימחק מהמחשב"); Says("יש גרסה חדשה של תוכנת הצריבה"); Shot("update");
+            Press("use-here"); Says("מחברים את הטלפון"); Is("the older one is still here", Store.Here().Update, 22);
+            Press("back"); Press("download"); Says("מחברים את הטלפון", 30); Is("the newer one took its place", Store.Here().Update, 23);
+            App.Sources = new string[] { "http://127.0.0.1:9/" }; Press("back"); Says("אין כרגע חיבור לאינטרנט"); Shot("offline");
+            Press("use-here"); Says("מחברים את הטלפון");
+            App.Remove(Path.Combine(App.Folder, "versions")); Press("back"); Says("אין חיבור לאינטרנט"); Shot("nothing");
+            w.OwnFile(Path.Combine(work, "www", "23", "f25-23.img.xz")); Says("מחברים את הטלפון", 30);
+            // the driver, once
+            File.WriteAllText(Path.Combine(fake, "no-driver"), ""); App.Sources = new string[] { web + "22/" }; Press("back"); Press("download"); Says("פעם אחת במחשב הזה", 30); Shot("driver"); Press("driver"); Says("מחברים את הטלפון", 30);
+            Yes("no code is written anywhere", !Words().Contains("*#"), "");
+            w.Close(); Yes("it closes", !w.IsVisible, "");
+        }
+    }
+}

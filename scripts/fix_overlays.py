@@ -26,6 +26,10 @@ F25Fix_Framework  (android, config_defaultAppPredictionService)
     top row in the app drawer then shows the apps the user pinned (F25 settings > Home screen), in their order,
     instead of machine-learned suggestions that change all the time. See f25/app/src/.../PinnedAppsService.java.
 
+F25Fix_NoShortcuts  (com.android.settings, res/xml/shortcuts.xml)
+    An empty list. A long press on the icon of the settings offers Wi-Fi and the use of data, also on a phone where they are
+    blocked. The only one here that is not always on: f25ed.sh switches it on where an edition blocks one of them.
+
 usage: fix_overlays.py --out DIR --key KEY.pk8 --cert CERT.pem [--sdk SDK]
 """
 import argparse
@@ -71,15 +75,20 @@ FRAMEWORK_VALUES = '''<?xml version="1.0" encoding="utf-8"?>
 '''
 
 
-def manifest(target, pkg):
+NO_SHORTCUTS = '''<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android" />
+'''
+
+
+def manifest(target, pkg, always):
     return ('<?xml version="1.0" encoding="utf-8"?>\n'
             '<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="%s">\n'
-            '    <overlay android:targetPackage="%s" android:isStatic="true" android:priority="998" />\n'
+            '    <overlay android:targetPackage="%s" android:isStatic="%s" android:priority="998" />\n'
             '    <application android:hasCode="false" />\n'
-            '</manifest>\n') % (pkg, target)
+            '</manifest>\n') % (pkg, target, 'true' if always else 'false')
 
 
-def build(tools, jar, key, cert, outdir, name, target, files):
+def build(tools, jar, key, cert, outdir, name, target, files, always=True):
     """files: {relative res path: text}"""
     aapt2, zipalign, apksigner = tools
     with tempfile.TemporaryDirectory() as tmp:
@@ -88,7 +97,7 @@ def build(tools, jar, key, cert, outdir, name, target, files):
             os.makedirs(os.path.dirname(p), exist_ok=True)
             open(p, 'w', encoding='utf-8').write(text)
         open(os.path.join(tmp, 'AndroidManifest.xml'), 'w', encoding='utf-8').write(
-            manifest(target, 'org.f25.fix.' + name.lower()))
+            manifest(target, 'org.f25.fix.' + name.lower(), always))
         flat = os.path.join(tmp, 'res.zip')
         bo.run(aapt2, 'compile', '--dir', os.path.join(tmp, 'res'), '-o', flat)
         unsigned = os.path.join(tmp, 'unsigned.apk')
@@ -115,6 +124,7 @@ def main():
     build(tools, jar, a.key, a.cert, a.out, 'CarrierConfig', 'com.android.carrierconfig', {'xml/vendor.xml': VENDOR_XML})
     build(tools, jar, a.key, a.cert, a.out, 'Launcher', 'com.android.launcher3', {'values/values.xml': LAUNCHER_VALUES})
     build(tools, jar, a.key, a.cert, a.out, 'Framework', 'android', {'values/values.xml': FRAMEWORK_VALUES})
+    build(tools, jar, a.key, a.cert, a.out, 'NoShortcuts', 'com.android.settings', {'xml/shortcuts.xml': NO_SHORTCUTS}, always=False)
 
 
 if __name__ == '__main__':

@@ -4,9 +4,59 @@
 SH=${1:-mksh}; ED=$(cd "$(dirname "$0")/../.." && pwd)/f25/system/bin/f25ed.sh
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; mkdir "$W/bin"
 for c in pm am cmd settings svc log dpm iptables ip6tables chown chcon getprop reboot; do printf '#!/bin/sh\necho "%s $*" >> "%s/calls"\nexit 0\n' $c "$W" > "$W/bin/$c"; done
+# these two remember: what is hidden is written with one and looked up with it again
+export UNIT=$W
+cat > "$W/bin/settings" <<'E'
+#!/bin/sh
+echo "settings $*" >> "$UNIT/calls"; mkdir -p "$UNIT/set"
+case "$1" in put) printf '%s' "$4" > "$UNIT/set/$3" ;; delete) rm -f "$UNIT/set/$3" ;; get) cat "$UNIT/set/$3" 2> /dev/null || echo null ;; esac
+E
+cat > "$W/bin/cmd" <<'E'
+#!/bin/sh
+echo "cmd $*" >> "$UNIT/calls"
+case "$1 $2" in
+    "overlay lookup") cat "$UNIT/set/over" 2> /dev/null || echo internet,wifi,bt,flashlight,cell,hotspot,vpn,location,airplane,dns,sync ;;
+    "overlay fabricate") mkdir -p "$UNIT/set"; echo "$9" > "$UNIT/set/made" ;;
+    "overlay enable") cp "$UNIT/set/made" "$UNIT/set/over" 2> /dev/null ;;
+    "overlay disable") rm -f "$UNIT/set/over" ;;
+    "statusbar set-tiles") mkdir -p "$UNIT/set"; printf '%s' "$3" > "$UNIT/set/sysui_qs_tiles" ;;
+esac
+exit 0
+E
+# Android is up at once
+printf '#!/bin/sh\n[ "$1" = sys.boot_completed ] && echo 1\nexit 0\n' > "$W/bin/getprop"
+# what is switched off is listed as Android lists it
+cat > "$W/bin/pm" <<'E'
+#!/bin/sh
+echo "pm $*" >> "$UNIT/calls"; mkdir -p "$UNIT/set"; touch "$UNIT/set/off"
+case "$1 $4" in
+    disable\ */*) echo "$4" >> "$UNIT/set/off" ;;
+    default-state\ */*) grep -vxF "$4" "$UNIT/set/off" > "$UNIT/set/off.new"; mv "$UNIT/set/off.new" "$UNIT/set/off" ;;
+esac
+exit 0
+E
+cat > "$W/bin/dumpsys" <<'E'
+#!/bin/sh
+case "$*" in "package resolvers receiver") ;; package*)
+    echo '    User 0: installed=true'; echo '      disabledComponents:'
+    sed -n "s|^$2/\\.|$2.|p;s|^$2/||p" "$UNIT/set/off" 2> /dev/null | sort -u | sed 's/^/        /'; echo '      enabledComponents:'; echo '        a.b.C' ;; esac
+case "$*" in "package resolvers receiver")
+    printf '  Schemes:\n      android_secret_code:\n        1a2b3c org.f25.settings/.EditionReceiver filter 1\n        1a2b3d a.maker/.TestCodes filter 2\n          Action: "x"\n      content:\n        1a2b3e not.a/.Code filter 3\n' ;; esac
+E
 chmod +x "$W/bin/"*; export PATH=$W/bin:$PATH F25ED_STAY=1
 bad=0
-new() { rm -rf "$W/sys" "$W/keep" "$W/app" "$W/calls"; mkdir -p "$W/sys" "$W/keep" "$W/app"; export F25ED_SYS=$W/sys F25ED_KEEP=$W/keep/f25 F25ED_DIR=$W/app F25ED_FILTER=$W/filter; }
+# the codes of this test, and what the app makes of a code that was typed
+HERE=$(dirname "$ED")/../../..; MENU=31415 DEV=271 RESET=1618 APPS=5772
+F25_CODES="menu=$MENU dev=$DEV reset=$RESET apps=$APPS" python3 "$HERE/scripts/make_codes.py" "$W/codes" --rounds 100 > /dev/null; export F25ED_CODES=$W/codes
+code() { ask act=dial "key=$(python3 "$HERE/scripts/make_codes.py" --key "$W/codes" "$1")"; }
+printf 'no_wifi com.android.settings/.Wifi\nno_apk com.android.settings/.Sources\nsim com.android.settings/.Sim\noffline com.android.settings/.Net\nlocked com.android.settings/.Shortcut\n' > "$W/parts"; export F25ED_PARTS=$W/parts
+export F25ED_BOOT=$W/boot_id F25ED_UP=$W/up F25ED_WMT=$W/wmt F25ED_FILES=$W/files
+# the phone was switched on: number, seconds ago. The switch of the Wi-Fi chip is a new file then
+started() { echo "start-$1" > "$W/boot_id"; echo "${2:-100}.5 7.0" > "$W/up"; touch "$W/wmt"; chmod 660 "$W/wmt"; }
+off() { for k in "$@"; do if grep -q "\.$k\$" "$W/sys/f25/parts" 2> /dev/null; then printf 1; else printf 0; fi; done; }
+said() { grep -o 'SAY --es what [a-z_]* --ei n [0-9]*' "$W/calls" | tail -1 | sed 's/.*what //;s/ --ei n / /'; }
+last() { grep "set-user-restriction --user 0 $1 " "$W/calls" | tail -1 | grep -o '.$'; }
+new() { rm -rf "$W/sys" "$W/sys."* "$W/keep" "$W/app" "$W/calls" "$W/set" "$W/ims"; mkdir -p "$W/sys" "$W/keep" "$W/app"; started 1; export F25ED_SYS=$W/sys F25ED_KEEP=$W/keep/f25 F25ED_DIR=$W/app F25ED_FILTER=$W/filter F25ED_NEW=$W/none; }
 ed() { $SH "$ED" "$@" 2> /dev/null; }
 is() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: \"$2\" instead of \"$3\""; bad=1; fi; }
 edition() { ed show | sed -n 's/^edition //p'; }
@@ -16,37 +66,151 @@ state() { grep -m1 "^$1=" "$W/app/edition" | cut -d= -f2; }
 new; touch "$W/sys/packages.xml"; ed early; ed boot
 is "a phone in use is left alone" "$(edition)$(ls "$W/sys/f25" | grep fresh)" 0
 is "and nothing is restricted" "$(grep -c "set-user-restriction\|pm hide" "$W/calls")" 0
-ask act=choose want=4 new_menu=45678 new_dev=98765
+ask act=choose want=4
 is "it cannot be locked without the code" "$(edition) $(state phase)" "0 refused"
 is "nothing was kept for after a reset" "$(ls "$W/keep")" ""
+code $DEV; is "and its developer options are nobody's business" "$(state dev) $(said)" " dev_free 0"
+code $MENU; is "but the code opens the choice" "$(state phase)" open
+ask act=close; ask act=choose want=4; is "until it is closed" "$(edition) $(state phase)" "0 refused"
 
 new; ed early; ed boot
 is "a new phone asks" "$(state fresh)" 1
+ask act=choose want=1; is "an open phone" "$(edition)" 1
+is "with nothing blocked, also not the developer options" "$(grep 'set-user-restriction' "$W/calls" | grep -c ' 1$')$(grep -c 'adb_enabled 0' "$W/calls")$(off Wifi Shortcut)" 0000
+
+new; ed early; ed boot
 ask act=choose want=4
-is "not without codes" "$(state phase)" need_code
-ask act=choose want=4 new_menu=45678 new_dev=98765
 is "kosher" "$(edition) $(ls "$W/sys/f25" | grep fresh)" "4 "
-is "the codes are not written anywhere" "$(grep -rlE "45678|98765" "$W/sys" "$W/keep" "$W/app" | wc -l)" 0
 ask act=choose want=1
 is "no other choice without the code" "$(edition) $(state phase)" "4 refused"
-ask act=dial code=11111; is "a wrong code" "$(state phase)" refused
-ask act=dial code=98765; is "the developer code opens" "$(state dev)" 1
-ask act=dial code=98765; is "and closes" "$(state dev)" ""
-ask act=dial code=45678; is "the menu code" "$(state phase)" open
+is "the pages behind it are off, and other codes" "$(off Wifi Sources Sim Net Shortcut TestCodes) $(grep -c 'pm disable --user 0 com.android.settings/.Wifi' "$W/calls")$(grep -c 'pm disable.*EditionReceiver\|pm disable.*not.a' "$W/calls")" "111111 10"
+is "the shortcuts of the settings too" "$(grep -c 'overlay enable --user 0 org.f25.fix.noshortcuts' "$W/calls")" 1
+is "and the Wi-Fi chip" "$(stat -c %a "$W/wmt")" 0
+: > "$W/calls"; started 2; ed early; ed boot
+is "after a restart nothing has to be switched off again" "$(grep 'pm disable\|pm default-state' "$W/calls" | grep -vc PlayerActivity) $(off Wifi TestCodes)" "0 11"
+is "Settings is told which pages to leave alone" "$(cat "$W/set/f25_off")" ",.Net,.Shortcut,.Sim,.Sources,.Wifi,"
+grep -v 'Wifi' "$W/set/off" > "$W/x"; mv "$W/x" "$W/set/off"; : > "$W/calls"; ed boot
+is "a page that Settings opened again is closed at the next start" "$(grep 'pm disable\|pm default-state' "$W/calls" | grep -v PlayerActivity)" "pm disable --user 0 com.android.settings/.Wifi"
+is "the chip closes before Android is up" "$(started 3; ed early; stat -c %a "$W/wmt")" 0
+
+# somebody tries codes
+: > "$W/calls"
+code 11111; is "a wrong code does nothing" "$(state phase)$(said)" ""
+for i in 1 2 3 4; do code 2222$i; done
+code $MENU; is "after five wrong ones also the right one waits" "$(state phase) $(said)" " locked 10"
+echo "400.0 1" > "$W/up"; code $MENU; is "for ten minutes" "$(said)" "locked 5"
+started 4 30; code $MENU; is "a restart does not help" "$(state phase) $(said)" " locked 10"
+echo "700.0 1" > "$W/up"; for i in 1 2 3 4 5; do code 3333$i; done
+is "then one more try, and again a wait" "$(said)" "locked 10"
+sed -i 's/^n=.*/n=10/' "$W/sys/f25/tries"; code $MENU; is "in the end an hour" "$(said)" "locked 60"
+echo "4400.0 1" > "$W/up"; code $MENU; is "the right one opens, and all is forgotten" "$(state phase)$(ls "$W/sys/f25" | grep -c tries)" open0
+echo "5100.0 1" > "$W/up"; ask act=choose want=1; is "after ten minutes the menu is closed again" "$(edition) $(state phase)" "4 refused"
+code $MENU; started 5; ask act=choose want=1; is "and after a restart" "$(edition) $(state phase)" "4 refused"
+hides() { for k in "$@"; do case "$(cat "$W/set/f25_hide" 2> /dev/null)" in *",$k,"*) printf 1 ;; *) printf 0 ;; esac; done; }
+is "a kosher phone shows no network, hotspot, SIM or reset" "$(hides top_level_network internet_settings mobile_network_list tether_settings vpn_settings factory_reset top_level_accounts airplane_mode_on top_level_display)" 111111100
+is "and offers no such tile" "$(cat "$W/set/over") $(cat "$W/set/sysui_qs_tiles")" "bt,flashlight,location,airplane bt,flashlight,dnd,airplane,rotation,battery,screenrecord"
+rm -f "$W/set/over" "$W/set/made"; ed boot
+is "an overlay that got lost is made again" "$(cat "$W/set/over")" "bt,flashlight,location,airplane"
+code $DEV; is "the developer code opens" "$(state dev) $(said)" "1 dev_on 0"
+is "really" "$(last no_debugging_features)$(off Sim Wifi)" 001
+is "and shows the pages of the SIM to the shop, but not Wi-Fi" "$(hides top_level_network mobile_network_list internet_settings tether_settings)" 0011
+code $DEV; is "and closes" "$(state dev) $(said)" " dev_off 0"
+code $DEV; started 6; ed early; ed boot; is "a restart closes them too" "$(state dev)$(last no_debugging_features)" 1
+code $RESET; is "the code of the reset opens Android's page" "$(grep -c 'am start.*FactoryResetActivity' "$W/calls") $(last no_factory_reset)" "1 0"
+echo "2000.0 1" > "$W/up"; ed late; is "for ten minutes" "$(last no_factory_reset)" 1
+
+# installing, by its code
+mkdir -p "$W/files/Download/.x"; printf 'an app' > "$W/files/Download/My app.apk"; echo no > "$W/files/Download/a.txt"; echo no > "$W/files/Download/.x/b.apk"
+ask act=apps_list; is "no installing without the code" "$(ls "$W/app" | grep -c apks)" 0
+code $APPS
+is "the code opens it" "$(state apps)$(last no_install_apps)$(last no_usb_file_transfer)$(last no_config_wifi) $(grep -c 'am start.*InstallActivity' "$W/calls")" "1001 1"
+ask act=apps_list; is "the file is found" "$(cat "$W/app/apks")" "6 $W/files/Download/My app.apk"
+ask act=apps_look "path=/etc/passwd"; is "only a file from the list" "$(ls "$W/app" | grep -c app.apk)" 0
+ask act=apps_look "path=$W/files/Download/My app.apk"; is "it can be looked at" "$(cat "$W/app/app.apk")" "an app"
+cp "$W/bin/pm" "$W/pm.was"; printf '#!/bin/sh\necho "pm $*" >> "%s/calls"\n[ "$1" = install ] && { cat > "%s/put"; echo Success; }\nexit 0\n' "$W" "$W" > "$W/bin/pm"
+ask act=apps_put package=a.good.app; is "and installed" "$(cat "$W/put") $(grep done "$W/app/app") $(cat "$W/sys/f25/allowed")" "an app done=ok a.good.app"
+cp "$W/pm.was" "$W/bin/pm"
+ask act=apps_close; is "then it is closed" "$(state apps)$(last no_install_apps)$(last no_usb_file_transfer) $(said)" "11 apps_off 0"
+code $APPS; echo "6000.0 1" > "$W/up"; ed late; is "also when somebody forgot it" "$(state apps)$(last no_install_apps)" 1
+started 7
+code $MENU; is "the menu code" "$(state phase)" open
+is "the codes are not written anywhere" "$(grep -rlE "=($MENU|$DEV|$RESET|$APPS)$" "$W/sys" "$W/keep" "$W/app" | wc -l)" 0
 ask act=choose want=2 no_wifi=1 no_sms=1
 is "made to measure, by the code" "$(edition) $(state no_wifi)$(state no_sms)$(state no_camera)" "2 11"
+is "and other pages" "$(off Wifi Sources Sim Net Shortcut)" 10001
+is "without Wi-Fi only its rows are gone" "$(hides internet_settings wifi_mac_address top_level_network mobile_network_list tether_settings factory_reset radio_info_settings)" 1100001
+is "and mobile data has a tile again" "$(cat "$W/set/over")" "bt,flashlight,cell,hotspot,vpn,location,airplane,dns,sync"
 is "Wi-Fi stays off, the rest that was off is on again" "$(tr '\n' ' ' < "$W/sys/f25/off")$(grep -c 'svc data enable\|sensor_privacy disable' "$W/calls")" "wifi 2"
-ask act=dial code=45678; ask act=choose want=1
+code $MENU; ask act=choose want=1
+is "a regular phone has all its pages and codes" "$(off Wifi Sources Sim Net Shortcut TestCodes) $(grep -c 'pm default-state --user 0 a.maker/.TestCodes' "$W/calls") $(last no_debugging_features)" "000000 1 0"
+is "a regular phone shows everything" "$(ls "$W/set" | grep -c f25_hide)$(ls "$W/sys/f25" "$W/set" | grep -cE '^(tiles|over)$')" 00
 is "a regular phone gets its Wi-Fi back" "$(edition) $(cat "$W/sys/f25/off")$(grep -c 'set-wifi-enabled enabled' "$W/calls")" "1 1"
 ed boot; ed boot
 is "and nobody turns it on again later" "$(grep -c 'set-wifi-enabled enabled\|svc data enable' "$W/calls")" 2
-ask act=dial code=45678; ask act=choose want=2 no_wifi=1 no_sms=1
+code $MENU; ask act=choose want=2 no_wifi=1 no_sms=1
 
 rm -rf "$W/sys" "$W/app"; mkdir "$W/sys" "$W/app"; ed early; ed boot       # a factory reset
+is "after a factory reset the pages are off again" "$(off Wifi Shortcut) $(stat -c %a "$W/wmt")" "11 0"
 is "after a factory reset the same phone" "$(edition) $(state no_wifi)$(state fresh)" "2 1"
-ask act=dial code=45678; is "with the same code" "$(state phase)" open
+code $MENU; is "with the same code" "$(state phase)" open
 rm -rf "$W/sys" "$W/app"; mkdir "$W/sys" "$W/app"; sed -i '/^end=/d' "$W/keep/f25/edition"; ed early; ed boot
 is "a damaged record is not used" "$(state fresh)" 1
+
+# the program of the shop erased the phone and flashed it: it asks again, once
+new; ed early; ed boot; ask act=choose want=4; export F25ED_NEW=$W/keep/new; touch "$W/keep/new"
+started 2; ed early; ed boot; is "a phone in use is not opened by it" "$(edition) $(ls "$W/keep")" "4 f25"
+touch "$W/keep/new"; mv "$W/sys" "$W/sys.1"; mkdir "$W/sys"; ed early; ed boot
+is "a phone that was flashed asks which edition" "$(state fresh)$(ls "$W/keep/f25")" 1
+ask act=choose want=4; mv "$W/sys" "$W/sys.2"; mkdir "$W/sys"; ed early; ed boot
+is "but a factory reset after it does not" "$(edition)" 4
+
+# without Wi-Fi the tile of the internet makes room for the one of mobile data
+new; mkdir -p "$W/set"; printf internet,bt,flashlight > "$W/set/sysui_qs_tiles"; ed early; ed boot
+ask act=choose want=2 no_wifi=1
+is "mobile data in the place of the internet" "$(cat "$W/set/sysui_qs_tiles")" "cell,bt,flashlight"
+code $MENU; ask act=choose want=1
+is "and an open phone has its own tiles again" "$(cat "$W/set/sysui_qs_tiles")" "internet,bt,flashlight"
+
+# the kosher phone with a player: with text messages, or without
+for t in 0 1; do
+    new; ed early; ed boot; ask act=choose want=3 no_sms=$t no_camera=1
+    is "a player, without messages: $t" "$(edition) $(state no_sms) $(state no_camera)" "3 ${t#0} "
+    is "   its messages app" "$(grep -c 'pm hide --user 0 com.google.android.apps.messaging' "$W/calls")$(grep -c 'set-user-restriction --user 0 no_sms 1' "$W/calls")" $t$t
+done
+is "Google's services stay, the search of the settings goes" "$(grep -c 'pm hide --user 0 com.google.android.gms$' "$W/calls")$(grep -c 'pm hide --user 0 com.android.settings.intelligence' "$W/calls")" 01
+rm -rf "$W/sys" "$W/app"; mkdir "$W/sys" "$W/app"; ed early; ed boot
+is "a factory reset does not bring the messages back" "$(edition) $(state no_sms)" "3 1"
+
+# VoLTE: its part is installed once, before anything is chosen, and never on a phone in use
+printf 'the part' | gzip -c > "$W/ims.gz"; echo mtkradioex > "$W/vintf"; export F25ED_IMS=$W/ims.gz F25ED_VINTF=$W/vintf
+cp "$W/bin/pm" "$W/pm.was"; cp "$W/bin/getprop" "$W/getprop.was"
+cat > "$W/bin/pm" <<'E'
+#!/bin/sh
+echo "pm $*" >> "$UNIT/calls"
+case "$1 $2" in "path com.mediatek.ims") [ -f "$UNIT/ims" ]; exit ;; "install --user") cat > "$UNIT/ims"; echo Success ;; esac
+exit 0
+E
+cat > "$W/bin/getprop" <<'E'
+#!/bin/sh
+case "$1" in gsm.sim.operator.numeric) echo 42508,42503 ;; esac
+E
+cat > "$W/bin/content" <<'E'
+#!/bin/sh
+echo "content $*" >> "$UNIT/calls"
+case "$*" in *query*42503*) echo "Row: 0 _id=1, type=ims" ;; esac
+E
+printf '#!/bin/sh\nexit 0\n' > "$W/bin/setprop"; chmod +x "$W/bin/"*
+new; touch "$W/sys/packages.xml"; ed early; ed boot
+is "a phone in use gets no VoLTE part" "$(ls "$W" | grep -cx ims)$(grep -c 'content insert' "$W/calls")" 00
+new; ed early; ed boot
+is "a new phone gets it" "$(cat "$W/ims")" "the part"
+ask act=choose want=4; : > "$W/calls"; ed boot; sleep 2
+is "once, with an access point only for the network that has none" "$(grep -c 'pm install' "$W/calls") $(grep -c 'content insert' "$W/calls") $(grep -o 'numeric:s:[0-9]* --bind mcc:s:[0-9]* --bind mnc:s:[0-9]*' "$W/calls")" "0 1 numeric:s:42508 --bind mcc:s:425 --bind mnc:s:08"
+is "and it is never hidden" "$(grep -c 'pm hide --user 0 com.mediatek.ims' "$W/calls")" 0
+rm -rf "${W:?}/sys" "${W:?}/app" "${W:?}/ims"; mkdir "$W/sys" "$W/app"; ed early; ed boot
+is "after a factory reset it is installed again, with one restart" "$(cat "$W/ims") $(state phase)" "the part restarting"
+ed boot; is "and not another one" "$(state phase)" ""
+cp "$W/pm.was" "$W/bin/pm"; cp "$W/getprop.was" "$W/bin/getprop"; unset F25ED_IMS
 
 # the app says what a kosher phone blocks, so it has to be what is really blocked
 J=$(dirname "$ED")/../../app/src/org/f25/settings/EditionActivity.java
@@ -65,18 +229,19 @@ step() { grep -m1 "^$1=" "$W/app/filter" | cut -d= -f2; }
 new; ed early; ed boot; list "$(sha256sum < "$W/web/F.apk" | cut -c1-64)"; owner "echo 'a.filter/.Admin' > '$W/owner'"
 ed filter-get
 is "the filter is downloaded" "$(step step) $(cat "$W/app/filter.apk")" "ready the real thing"
-ask act=choose want=5 new_menu=45678 new_dev=98765
+ask act=choose want=5
 is "a filtered phone" "$(edition) $(state filter) $(cat "$W/installed")" "5 1 the real thing"
 is "its manager was set and told" "$(grep -c 'dpm set-device-owner --user 0 a.filter/.Admin\|ADMIN_POLICY_COMPLIANCE' "$W/calls")" 2
-ask act=dial code=45678; ask act=choose want=1
+code $MENU; ask act=choose want=1
 is "the filter does not go by another choice" "$(edition) $(state phase)" "5 filter_on"
 rm -rf "${W:?}/sys" "${W:?}/app" "${W:?}/owner"; mkdir "$W/sys" "$W/app"; ed early; ed boot
 is "after a factory reset the filter comes first" "$(edition) $(state filter_first)" "5 1"
-is "and nothing else has the internet" "$(grep -c 'iptables -w -A f25net -m owner --uid-owner 10000-999999999 -j REJECT' "$W/calls")" 1
+# (once before Android is up, and once after)
+is "and nothing else has the internet" "$(grep -c '^iptables -w -A f25net -m owner --uid-owner 10000-999999999 -j REJECT' "$W/calls")" 2
 ed filter-get; ask act=filter_again
 is "then the phone goes on" "$(state filter_first)$(state phase) $(cat "$W/owner")" "restarting a.filter/.Admin"
 new; rm -f "${W:?}/owner"; ed early; ed boot; owner "echo 'there are already some accounts on the device'"; ed filter-get
-ask act=choose want=5 new_menu=45678 new_dev=98765
+ask act=choose want=5
 is "with accounts there is no manager and nothing changes" "$(state fresh) $(state phase) $(state why)" "1 filter_failed accounts"
 list "$(printf '%064d' 1)"; ed filter-get
 is "a damaged file is thrown away" "$(step step) $(step why) $(ls "$W/sys/f25" | grep -c apk)" "error sum 0"

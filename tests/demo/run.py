@@ -98,21 +98,14 @@ for kind, title in KINDS:
             check('switch "%s"' % t, tap(t))
         shot('2-custom-end')
         check('next', tap('המשך'))
+    if kind == 'media':
+        check('with messages or without', until(lambda: shows('עם הודעות') and shows('בלי הודעות'), 8))
+        shot('3-messages')
+        check('without', tap('בלי הודעות'))
     time.sleep(1)
-    if kind == 'open':
-        shot('1-codes')
-    for i, code in enumerate(('45678', '45678', '98765')):
-        f = [b for t, c, b, k in nodes() if c.endswith('EditText')]
-        if len(f) < 3:
-            check('three fields', False, f)
-            break
-        b = f[i]
-        sh('input tap %d %d' % ((b[0] + b[2]) // 2, (b[1] + b[3]) // 2)); time.sleep(0.6)
-        sh('input keyevent 123; for i in 1 2 3 4 5 6; do input keyevent 67; done; input text ' + code)
-        sh('input keyevent 111'); time.sleep(0.6)
-    check(kind + ': next after the codes', tap('המשך'))
     check(kind + ': are you sure', until(lambda: shows('בטוח?'), 8))
     shot(kind + '-sure')
+    check(kind + ': no word about a code', not any('קוד' in t for t, c, b, k in nodes()))
     check(kind + ': yes', tap('כן, להגדיר'))
     if kind in ('filter', 'custom'):
         time.sleep(1.2)
@@ -120,11 +113,17 @@ for kind, title in KINDS:
     ok = until(lambda: shows('כך הטלפון ייראה'), 40)
     check(kind + ': the phone that comes out', ok, [t for t, c, b, k in nodes() if t])
     shot(kind + '-result')
+    if kind == 'media':
+        check('the block of messages is listed', tap('בלי הודעות SMS'))
     down()
     shot(kind + '-result-end')
     check(kind + ': again', tap('להתחיל מחדש'))
 after = sh(STATE)
-check('nothing on the phone changed', before == after, [x for x in (before + after).split('\n') if (x in before) != (x in after)])
+changed = [x for x in (before + after).split('\n') if (x in before) != (x in after)]
+who = {x: sh('dumpsys package %s | grep -m1 -o "lastDisabledCaller: .*"' % x[8:]).strip() for x in changed if x.startswith('package:')}
+print('changed meanwhile:', changed, who)
+# the phone itself switches some of its parts off in its first minutes, and writes down who did it
+check('nothing on the phone changed', not [x for x in changed if 'f25' in who.get(x, 'f25')], (changed, who))
 perms = sh('dumpsys package %s | grep -A30 "requested permissions:"' % APP)
 asked = set(re.findall(r'^\s+([\w.]+\.permission\.\w+)', perms, re.M)) - {'android.permission.POST_NOTIFICATIONS'}    # Android adds this one itself
 check('it has no permission', not asked, asked)

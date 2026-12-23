@@ -1,0 +1,174 @@
+// The program without a phone and without the internet: Tests.exe files|flash|cuts|window|google WORK_DIR FAKE_DIR HTTP_BASE [SHOTS_DIR]
+// HTTP_BASE is served by tests/server.py. The stand-in phone is described in FAKE_DIR/phone.txt.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+
+namespace F25Flasher
+{
+    static partial class Tests
+    {
+        static int bad; static string work, fake, web, shots;
+        static void Is(string what, object got, object want) { bool ok = Equals(got, want); if (!ok) bad++; Console.WriteLine((ok ? "ok   " : "FAIL ") + what + (ok ? "" : ": \"" + got + "\" instead of \"" + want + "\"")); }
+        static void Yes(string what, bool ok, object more) { if (!ok) bad++; Console.WriteLine((ok ? "ok   " : "FAIL ") + what + (ok ? "" : ": " + more)); }
+        static string TroubleOf(Action a) { try { a(); return ""; } catch (Trouble t) { return t.Title; } }
+
+        const string NewPhone = "ro.product.vendor.model=F22Pro;ro.product.model=F22Pro;ro.product.vendor.device=F22Pro;odm.agn.bt_model=F25;ro.board.platform=mt6768;ro.build.version.release=14;ro.build.display.id=F25_v2.0.7;sys.oem_unlock_allowed=1;ro.boot.flash.locked=1;ro.boot.verifiedbootstate=green;ro.boot.slot_suffix=_a";
+        const string OurPhone = "ro.product.vendor.model=F22Pro;odm.agn.bt_model=F25;ro.board.platform=mt6768;ro.build.version.release=17;ro.f25.update=22;ro.boot.flash.locked=0;ro.boot.verifiedbootstate=orange;ro.boot.slot_suffix=_a";
+
+        static void Phone(params string[] lines) { File.WriteAllLines(Path.Combine(fake, "phone.txt"), lines); App.Remove(Path.Combine(fake, "calls.txt")); }
+        static string[] Calls { get { string f = Path.Combine(fake, "calls.txt"); return File.Exists(f) ? File.ReadAllLines(f).Where(x => !x.Contains("getvar") && !x.StartsWith("adb shell")).ToArray() : new string[0]; } }
+        static string Phones(string k) { foreach (string l in File.ReadAllLines(Path.Combine(fake, "phone.txt"))) if (l.StartsWith(k + "=")) return l.Substring(k.Length + 1); return ""; }
+
+        [STAThread]
+        static int Main(string[] a)
+        {
+            Console.OutputEncoding = System.Text.Encoding.UTF8;
+            work = Path.GetFullPath(a[1]); fake = Path.GetFullPath(a[2]); web = a[3]; shots = a.Length > 4 ? Path.GetFullPath(a[4]) : null;
+            App.Folder = Path.Combine(work, "program"); Tools.Fixed = fake; Net.Pause = 100; Store.Testing = true;
+            App.Sources = new string[] { web + "none/", web + "22/" };
+            Store.Open(); App.StartLog();
+            if (a[0] == "files") Files(); else if (a[0] == "flash") Engine(); else if (a[0] == "cuts") Cuts(); else if (a[0] == "google") Google(); else Window();
+            Console.WriteLine(bad + " failed");
+            return bad == 0 ? 0 : 1;
+        }
+
+        static void Files()
+        {
+            foreach (string l in File.ReadAllLines(Path.Combine(work, "xz", "files.txt")))
+            {
+                string[] p = l.Split(' '); string got;
+                using (System.Security.Cryptography.SHA256 h = System.Security.Cryptography.SHA256.Create())
+                    try { XzReader.Unpack(Path.Combine(work, "xz", p[0]), delegate(byte[] b, int n) { h.TransformBlock(b, 0, n, b, 0); }, delegate(long at) { return true; }); h.TransformFinalBlock(new byte[0], 0, 0); got = App.Hex(h.Hash); }
+                    catch (InvalidDataException) { got = "bad"; } catch (EndOfStreamException) { got = "bad"; }
+                Is("unpacking " + p[0], got, p[1]);
+            }
+            Store.Step quiet = delegate { return true; };
+            Is("nothing is here at first", Store.Here(), null);
+            SystemVersion v = Store.Newest();
+            Is("the version that was published", v == null ? 0 : v.Update, 22);
+            // the server cuts the first download in the middle, and the second one goes on from there
+            double most = 0; bool back = false;
+            Store.Fetch(v, delegate(string w, double part, string m) { if (part < most - 0.001) back = true; most = Math.Max(most, part); return true; });
+            Yes("the bar only grows", !back && most > 0.99, most);
+            SystemVersion h22 = Store.Here();
+            Is("it is here", h22 == null ? 0 : h22.Update, 22);
+            Is("whole", App.Hash(h22.Image, null), v.ImageSha);
+            Yes("the server was asked to go on from the middle", Net.Text(web + "log").Contains("bytes="), Net.Text(web + "log"));
+            Is("the packed file is gone", Directory.GetFiles(Path.Combine(App.Folder, "download")).Length, 0);
+            // stopping, and going on
+            App.Sources = new string[] { web + "none/", web + "23/" };
+            SystemVersion v23 = Store.Newest(); int steps = 0;
+            try { Store.Fetch(v23, delegate(string w, double part, string m) { return ++steps < 2; }); Is("it stops", 1, 0); } catch (OperationCanceledException) { Is("it stops", 0, 0); }
+            Is("the version before is still here", Store.Here().Update, 22);
+            Store.Fetch(v23, quiet);
+            Is("the new one replaces it", Store.Here().Update + " " + Directory.GetDirectories(Path.Combine(App.Folder, "versions")).Length, "23 1");
+            // damaged on the server, damaged on the disk
+            App.Sources = new string[] { web + "bad/" };
+            Is("a damaged download is refused", TroubleOf(delegate { Store.Fetch(Store.Newest(), quiet); }), "הקובץ שירד לא תקין");
+            Is("and the good version stays", Store.Here().Update, 23);
+            Store.Checked = null; SystemVersion here = Store.Here(); Store.Check(here, quiet); Is("the check of a good file", Store.Checked, here.Image);
+            using (FileStream f = new FileStream(here.Image, FileMode.Open)) { f.Position = 700000; f.WriteByte(77); }
+            Store.Checked = null; Is("a file that changed on the disk is found", TroubleOf(delegate { Store.Check(here, quiet); }), "הקובץ במחשב נפגם");
+            Is("and is not used any more", Store.Here(), null);
+            // a file of the person
+            SystemVersion own = Store.Own(Path.Combine(work, "www", "23", "f25-23.img.xz"), v23, quiet);
+            Is("a file that was published is known", own.Update + " " + (own.ImageSha == v23.ImageSha), "23 True");
+            Is("another file is not taken for a system", TroubleOf(delegate { Store.Own(Path.Combine(work, "xz", "mixed-6.xz"), v23, quiet); }), "זה לא קובץ של המערכת");
+            // no internet
+            App.Sources = new string[] { "http://127.0.0.1:9/" };
+            Is("without the internet", TroubleOf(delegate { Store.Newest(); }), "אין חיבור לאינטרנט");
+            App.Sources = new string[] { web + "none/", web + "22/" };
+        }
+
+        // the real tools and the real driver, from Google's address
+        static void Google()
+        {
+            Tools.Fixed = null;
+            Is("no tools yet", Tools.Ready, false);
+            Tools.Fetch(delegate { return true; });
+            Is("Google's tools are here", Tools.Ready, true);
+            Yes("they run", Cli.Adb(20, "version").Text.Contains("Android Debug Bridge") && Cli.Fastboot(20, "--version").Text.Contains("fastboot version"), "");
+            Is("no phone", Look.Now().Mode, Mode.None);
+            Is("the driver is accepted by Windows", Tools.InstallDriver() && Tools.DriverHere, true);
+            Cli.Quiet();
+        }
+
+        static SystemVersion Version()
+        {
+            string f = Path.Combine(work, "flash.img"); if (!File.Exists(f)) File.WriteAllBytes(f, new byte[4096]);
+            return new SystemVersion { Update = 23, Image = f, ImageSize = 4096 };
+        }
+
+        static string Flash(bool erase, out string seen)
+        {
+            Phone p = Look.Now(); Look.Details(p); List<string> s = new List<string>(); string r;
+            Flasher f = new Flasher(p, Version(), erase, null); double last = 0; int at = -1;
+            f.Say = delegate(int i, double part, string t) { if (i < at) s.Add("back"); if (i == at && part < last - 0.001 && part != 0) s.Add("less"); at = i; last = part; };
+            f.Wants = delegate(Need n) { s.Add(n.ToString()); };
+            try { f.Work(); r = "done"; } catch (Trouble t) { r = t.Title + (f.Touched ? " (touched)" : ""); }
+            seen = string.Join(",", s); return r;
+        }
+
+        static void Engine()
+        {
+            string seen, wipe = "fastboot --disable-verity --disable-verification flash vbmeta";
+            Phone("mode=device", "props=" + NewPhone);
+            Phone p = Look.Now(); Look.Details(p);
+            Is("a new phone", p.Mode + " " + p.Looks + " " + p.Ours + " " + p.Release + " " + p.Battery + " " + p.Unlocked + " " + p.UnlockAllowed + " " + p.Accounts, "Android True False 14 80 False True 0");
+            Is("is flashed", Flash(true, out seen), "done");
+            Is("after one press", seen, "VolumeUp,Nothing");
+            string calls = string.Join("\n", Calls); Console.WriteLine(calls);
+            string[] order = { "adb reboot bootloader", "fastboot flashing get_unlock_ability", "fastboot flashing unlock", wipe, "  8388608 41-56-42-30", "fastboot erase userdata", "fastboot erase md_udc", "fastboot flash md_udc", "  23699456 ", "fastboot reboot fastboot",
+                               "fastboot delete-logical-partition product_a", "fastboot delete-logical-partition system_ext_a", "fastboot flash system ", "fastboot resize-logical-partition system_a 6442450944", "fastboot resize-logical-partition system_a 5905580032", "fastboot reboot" };
+            int from = 0; string missing = "";
+            foreach (string o in order) { int i = calls.IndexOf(o, from, StringComparison.Ordinal); if (i < 0) { missing = o; break; } from = i + 1; }
+            Is("in this order", missing, "");
+            Is("and nothing else", Calls.Length, order.Length);
+
+            Phone("mode=device", "props=" + OurPhone, "locked=no", "slot=b", "parts=system_b,vendor_b");
+            Is("a phone of ours is updated", Flash(false, out seen), "done");
+            calls = string.Join("\n", Calls);
+            Yes("and keeps everything", !calls.Contains("erase") && !calls.Contains("vbmeta") && !calls.Contains("md_udc") && !calls.Contains("unlock") && !calls.Contains("delete"), calls);
+            Yes("in the partition it runs from", calls.Contains("system_b 6442450944"), calls);
+
+            Phone("mode=device", "props=" + NewPhone, "product=k68v1_64");
+            Is("another phone is refused", Flash(true, out seen), "הטלפון הזה הוא לא F25");
+            Is("and nothing was written to it", string.Join(",", Calls), "adb reboot bootloader,fastboot reboot");
+            Phone("mode=device", "props=" + NewPhone, "allowed=no");
+            Is("a phone that does not allow it", Flash(true, out seen), "צריך להרשות את הפתיחה בטלפון");
+            Yes("is started again as it was", Calls.Last() == "fastboot reboot" && seen == "", string.Join(",", Calls));
+            Phone("mode=device", "props=" + NewPhone, "answer=no");
+            Is("somebody pressed no", Flash(true, out seen), "הפתיחה לא אושרה בטלפון");
+            Yes("and nothing was erased", !string.Join("\n", Calls).Contains("erase"), string.Join(",", Calls));
+            Phone("mode=device", "props=" + NewPhone);
+            Is("a locked phone cannot only be updated", Flash(false, out seen), "הטלפון נעול");
+            Phone("mode=fastboot", "locked=no", "soc=no");
+            Is("a weak battery", Flash(true, out seen), "הסוללה חלשה מדי");
+
+        }
+
+        static void Cuts()
+        {
+            string seen;
+            Phone("mode=fastboot", "locked=no", "cut=7");
+            Is("the cable was pulled out in the middle", Flash(true, out seen), "החיבור לטלפון נקטע (touched)");
+            Phone(File.ReadAllLines(Path.Combine(fake, "phone.txt")).Select(x => x.StartsWith("mode=") ? "mode=fastbootd" : x).ToArray());
+            Is("connected again it goes from the beginning", Flash(true, out seen), "done");
+            Yes("with the check of the phone", Calls[0] == "fastboot reboot bootloader" && string.Join("\n", Calls).Contains("erase userdata"), string.Join(",", Calls));
+            Phone("mode=fastboot", "locked=no", "fail=md_udc", "times=9");
+            Is("a phone that refuses the small word is flashed too", Flash(true, out seen), "done");
+            Phone("mode=fastboot", "locked=no", "fail=erase userdata");
+            Is("a phone that does not erase", Flash(true, out seen), "המחיקה נכשלה (touched)");
+            Phone("mode=fastboot", "locked=no", "fail=flash system", "text=FAILED (remote: 'Not enough space to resize partition')");
+            Is("no room", Flash(true, out seen), "אין בטלפון מקום למערכת (touched)");
+            Phone("mode=device", "two=1", "props=" + NewPhone); Is("two phones", Look.Now().Mode, Mode.Many);
+            Phone("mode=unauthorized"); Is("a phone that asks", Look.Now().Mode, Mode.Unauthorized);
+            Phone("mode=none"); File.WriteAllText(Path.Combine(fake, "usb.txt"), "NoDebugging"); Is("a phone without debugging", Look.Now().Mode, Mode.NoDebugging); File.Delete(Path.Combine(fake, "usb.txt"));
+            Is("the report has no serial number", File.ReadAllText(App.LogFile).Contains("F25TEST00001"), false);
+            Is("and no account", File.ReadAllText(App.LogFile).Contains("somebody"), false);
+        }
+    }
+}

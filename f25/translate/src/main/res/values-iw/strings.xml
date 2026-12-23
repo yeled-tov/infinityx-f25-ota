@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">תרגום המסך</string>
+    <string name="close">סגירה</string>
+    <string name="original">הצגת המקור</string>
+    <string name="copy">העתקה</string>
+    <string name="open_translate">Google Translate</string>
+    <string name="download">הורדה</string>
+    <string name="delete">מחיקה</string>
+    <string name="detecting">מזהה שפה…</string>
+    <string name="auto">זיהוי השפה</string>
+    <string name="from">תרגום משפה</string>
+    <string name="to">תרגום לשפה</string>
+    <string name="not_here">%1$s (להורדה)</string>
+    <string name="no_picture">אין תמונה של המסך</string>
+    <string name="no_text">לא נמצא טקסט במסך הזה</string>
+    <string name="no_reader">קורא הטקסט של שירותי Google Play עוד לא נמצא בטלפון. הוא יורד לבד כשיש אינטרנט.</string>
+    <string name="nothing">אין כאן מה לתרגם ל%1$s</string>
+    <string name="failed">התרגום לא הצליח</string>
+    <string name="need_pack">צריך להוריד פעם אחת את חבילת השפה של Google: %1$s (כ־%2$d MB)</string>
+    <string name="need_pack_offline">חסרה חבילת השפה של Google: %1$s. מורידים אותה פעם אחת, כשיש אינטרנט.</string>
+    <string name="downloading">מוריד מ־Google: %1$s…</string>
+    <string name="download_failed">ההורדה לא הצליחה. יש אינטרנט?</string>
+    <string name="packs">שפות לתרגום</string>
+    <string name="packs_about">חבילות השפה של Google Translate, לתרגום המסך בלי אינטרנט. כל חבילה שוקלת בערך 30 MB. את התרגום עושה המנוע של Google, בתוך הטלפון.</string>
+    <string name="here">בטלפון</string>
+    <string name="get">הורדה</string>
+    <string name="coming">מוריד…</string>
+    <string name="built_in">מובנית</string>
+    <string name="delete_ask">למחוק את החבילה %1$s?</string>
+</resources>

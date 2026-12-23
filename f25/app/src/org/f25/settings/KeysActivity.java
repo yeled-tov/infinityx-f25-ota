@@ -385,18 +385,36 @@ public class KeysActivity extends Activity {
                 .show();
     }
 
+    /** an action for something that is blocked in this phone is not offered */
+    private boolean offered(String act) {
+        switch (act) {
+            case "wifi": return !EditionActivity.isBlocked(this, "no_wifi", "no_net");
+            case "data": return !EditionActivity.isBlocked(this, "no_data", "no_net");
+            case "bluetooth": return !EditionActivity.isBlocked(this, "no_bluetooth");
+            case "camera": return !EditionActivity.isBlocked(this, "no_camera");
+            case "assistant": return !EditionActivity.isBlocked(this, "no_gms", "no_search");
+            default: return true;
+        }
+    }
+
     private void chooseAction(final int code, final int press) {
-        String[] items = new String[ACTIONS.length];
-        for (int i = 0; i < ACTIONS.length; i++) items[i] = getString(ACTION_LABELS[i]);
+        final List<String> acts = new ArrayList<>();
+        List<String> names = new ArrayList<>();
+        for (int i = 0; i < ACTIONS.length; i++) {
+            if (!offered(ACTIONS[i])) continue;
+            acts.add(ACTIONS[i]);
+            names.add(getString(ACTION_LABELS[i]));
+        }
+        String[] items = names.toArray(new String[0]);
         String cur = slots(code)[press];
-        int checked = cur == null ? 0 : Math.max(0, indexOf(ACTIONS, cur.split(" ", 2)[0]));
+        int checked = cur == null ? 0 : Math.max(0, acts.indexOf(cur.split(" ", 2)[0]));
         new AlertDialog.Builder(this)
                 .setTitle(keyLabel(code) + " · " + getString(PRESS_LABELS[press]))
                 .setSingleChoiceItems(items, checked, new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface d, int which) {
                         d.dismiss();
-                        String act = ACTIONS[which];
+                        String act = acts.get(which);
                         if (act.equals("app")) chooseApp(code, press);
                         else if (act.equals("call")) chooseNumber(code, press);
                         else set(code, press, act);

@@ -247,8 +247,10 @@ pif_apply() {
 # phone, so a hardware attestation must never be attempted - that is exactly what pinned it at Labels: []).
 fp_of() { echo "$1" | tr -d '\\\r\n ' | sed -n 's/.*"FINGERPRINT":"\([^"]*\)".*/\1/p'; }
 pif_sync() {
-    base=$(ota_base); [ -n "$base" ] || return 0
-    new=$(curl -fsSL --connect-timeout 20 --max-time 60 "$base/f25-pif.json") || return 0
+    new=""
+    for base in $(ota_base); do
+        new=$(curl -fsSL --connect-timeout 20 --max-time 60 "$base/f25-pif.json") && [ -n "$new" ] && break
+    done
     case "$new" in *caiman_beta*FINGERPRINT*|*FINGERPRINT*caiman_beta*) ;; *) return 0 ;; esac
     nf=$(fp_of "$new"); [ -n "$nf" ] || return 0
     cur=$(settings get secure spoof_pif_config 2>/dev/null)
@@ -376,32 +378,36 @@ start_bg() {
     return 0
 }
 
-# ---------- copy the running update image into system_a ----------
+# ---------- copy the running update image into the system partition ----------
+# system_a, or system_b on a phone that starts from its second set of partitions
+SYSPART=system$(getprop ro.boot.slot_suffix); [ "$SYSPART" = system ] && SYSPART=system_a
+# only a phone with Magisk has a root that has to come back
+if [ -d /data/adb/magisk ]; then BACK=" כדי שהרוט יחזור"; NOROOT=" בלי רוט"; else BACK=; NOROOT=; fi
 ota_commit() {
     on_slot || return 0
     src=/dev/root-otaphh
-    sys=/dev/block/mapper/system_a
+    sys=/dev/block/mapper/$SYSPART
     O_TARGET=$(getprop ro.f25.update)
     E="השלמת העדכון נכשלה"
     if ! [ -b "$src" ] || ! [ -b "$sys" ]; then ota_fail "commit: devices missing" "התקני המערכת לא נמצאו." "$E"; return 0; fi
     sysdev=$(readlink -f "$sys")
-    if grep -q -E "^($sys|$sysdev) " /proc/mounts; then ota_fail "commit: system_a mounted" "מחיצת המערכת בשימוש." "$E"; return 0; fi
+    if grep -q -E "^($sys|$sysdev) " /proc/mounts; then ota_fail "commit: $SYSPART mounted" "מחיצת המערכת בשימוש." "$E"; return 0; fi
     [ "$(u16_at "$src" 1080)" = 61267 ] || { ota_fail "commit: no ext4 on $src" "קובץ העדכון לא תקין." "$E"; return 0; }
     blocks=$(u32_at "$src" 1028); lbs=$(u32_at "$src" 1048)
     case "$blocks$lbs" in ''|*[!0-9]*) ota_fail "commit: bad superblock" "קובץ העדכון לא תקין." "$E"; return 0 ;; esac
     bs=$((1024 << lbs)); spb=$((bs / 512))
     secs=$(blockdev --getsz "$sys")              # system_a size in 512-byte sectors (fits 32 bits)
-    say "commit: image $blocks blocks of $bs, system_a $secs sectors"
+    say "commit: image $blocks blocks of $bs, $SYSPART $secs sectors"
     if [ "$blocks" -le 0 ] || [ -z "$secs" ] || [ $((blocks * spb)) -gt "$secs" ]; then
-        M="המערכת החדשה גדולה ממחיצת המערכת, ולכן היא פועלת מתוך קובץ העדכון (בלי רוט). צריבה אחת מהמחשב (FLASH.bat) מגדילה את המחיצה."
-        ota_fail "commit: image larger than system_a" "$M" "העדכון הותקן בלי רוט"; return 0
+        M="המערכת החדשה גדולה ממחיצת המערכת, ולכן היא פועלת מתוך קובץ העדכון$NOROOT. צריבה אחת מהמחשב מגדילה את המחיצה."
+        ota_fail "commit: image larger than $SYSPART" "$M" "העדכון הותקן$NOROOT"; return 0
     fi
-    ota_set committing 0 "משלים את העדכון: מעתיק את המערכת החדשה למחיצה הרגילה כדי שהרוט יחזור…"
-    notify "משלים את העדכון…" "מעתיק את המערכת החדשה למחיצה הרגילה כדי שהרוט יחזור. זה לוקח כמה דקות; אפשר להמשיך להשתמש בטלפון."
+    ota_set committing 0 "משלים את העדכון: מעתיק את המערכת החדשה למחיצה הרגילה$BACK…"
+    notify "משלים את העדכון…" "מעתיק את המערכת החדשה למחיצה הרגילה$BACK. זה לוקח כמה דקות; אפשר להמשיך להשתמש בטלפון."
     # system_a is mapped read-only: make a writable view of exactly its extents in super
     dst=$sys; rw=""
     if [ "$(blockdev --getro "$sys")" != 0 ]; then
-        tbl=$(dmctl table system_a 2>&1)
+        tbl=$(dmctl table $SYSPART 2>&1)
         args=""; total=0; ok=1
         lines=$(echo "$tbl" | grep -E '^[0-9]+-[0-9]+: ')
         oifs=$IFS; IFS='
@@ -418,17 +424,17 @@ ota_commit() {
         done
         IFS=$oifs
         if [ $ok != 1 ] || [ -z "$lines" ] || [ "$total" != "$secs" ]; then
-            ota_fail "commit: unexpected system_a table: $(echo $tbl)" "מבנה מחיצת המערכת לא צפוי." "$E"; return 0
+            ota_fail "commit: unexpected $SYSPART table: $(echo $tbl)" "מבנה מחיצת המערכת לא צפוי." "$E"; return 0
         fi
-        dmctl delete f25_system_a_w > /dev/null 2>&1
-        if ! err=$(dmctl create f25_system_a_w $args 2>&1); then
+        dmctl delete f25_system_w > /dev/null 2>&1
+        if ! err=$(dmctl create f25_system_w $args 2>&1); then
             ota_fail "commit: dmctl create: $err" "לא ניתן לפתוח את מחיצת המערכת לכתיבה." "$E"; return 0
         fi
-        rw=$(dmctl getpath f25_system_a_w 2> /dev/null | tr -d ' \n')
+        rw=$(dmctl getpath f25_system_w 2> /dev/null | tr -d ' \n')
         i=0
         while ! [ -b "$rw" ] && [ $i -lt 50 ]; do sleep 0.2; i=$((i + 1)); done     # ueventd makes the node
         if ! [ -b "$rw" ] || [ "$(blockdev --getsz "$rw")" != "$secs" ] || [ "$(blockdev --getro "$rw")" != 0 ]; then
-            dmctl delete f25_system_a_w > /dev/null 2>&1
+            dmctl delete f25_system_w > /dev/null 2>&1
             ota_fail "commit: no writable view ($rw)" "לא ניתן לפתוח את מחיצת המערכת לכתיבה." "$E"; return 0
         fi
         dst=$rw
@@ -438,7 +444,7 @@ ota_commit() {
     while [ $done_b -lt $blocks ]; do
         c=$step; [ $((done_b + c)) -gt $blocks ] && c=$((blocks - done_b))
         if ! dd if="$src" of="$dst" bs=$bs skip=$done_b seek=$done_b count=$c conv=notrunc,fsync 2> /dev/null; then
-            [ -n "$rw" ] && dmctl delete f25_system_a_w > /dev/null 2>&1
+            [ -n "$rw" ] && dmctl delete f25_system_w > /dev/null 2>&1
             ota_fail "commit: write failed at block $done_b" "הכתיבה למחיצת המערכת נכשלה. הטלפון ממשיך לפעול מתוך קובץ העדכון." "$E"; return 0
         fi
         done_b=$((done_b + c))
@@ -449,18 +455,18 @@ ota_commit() {
     a=$(dd if="$src" bs=$bs count=$blocks 2> /dev/null | sha256sum | cut -c1-64)
     ota_set committing 91 "משלים את העדכון: בודק את ההעתקה…"
     b=$(dd if="$dst" bs=$bs count=$blocks 2> /dev/null | sha256sum | cut -c1-64)
-    [ -n "$rw" ] && dmctl delete f25_system_a_w > /dev/null 2>&1
+    [ -n "$rw" ] && dmctl delete f25_system_w > /dev/null 2>&1
     if [ ${#a} = 64 ] && [ "$a" = "$b" ]; then
         rm -f /metadata/phh/img
         sync
         say "commit: done ($a)"
         if [ "${AUTO_REBOOT:-0}" = 1 ]; then
-            ota_set commit_done 100 "העדכון הושלם ונבדק. הטלפון מופעל מחדש לבד כדי שהרוט (Magisk) יחזור…"
-            notify "העדכון הושלם ✓" "הטלפון יופעל מחדש לבד בעוד כמה שניות כדי לסיים (הרוט חוזר)."
+            ota_set commit_done 100 "העדכון הושלם ונבדק. הטלפון מופעל מחדש לבד$BACK…"
+            notify "העדכון הושלם ✓" "הטלפון יופעל מחדש לבד בעוד כמה שניות כדי לסיים."
             auto_reboot
         else
-            ota_set commit_done 100 "העדכון הושלם ונבדק. הפעל מחדש את הטלפון כדי שהרוט (Magisk) יחזור."
-            notify "העדכון הושלם ✓" "הפעל מחדש את הטלפון כדי שהרוט (Magisk) יחזור (אפשר מהגדרות ← הגדרות F25)."
+            ota_set commit_done 100 "העדכון הושלם ונבדק. הפעל מחדש את הטלפון$BACK."
+            notify "העדכון הושלם ✓" "הפעל מחדש את הטלפון$BACK (אפשר מהגדרות ← הגדרות F25)."
         fi
     else
         ota_fail "commit: verify failed ($a / $b)" "בדיקת ההעתקה נכשלה. הטלפון ממשיך לפעול מתוך קובץ העדכון; אפשר לנסות שוב מהגדרות F25." "$E"
@@ -471,16 +477,28 @@ ota_commit() {
 ota_base() {
     b=$(getprop ro.f25.ota_url)                  # since update 9 (the Treble updater gets no URL any more)
     [ -n "$b" ] || b=$(getprop ro.system.ota.json_url)
-    case "$b" in https://*/ota.json) echo "${b%/ota.json}" ;; esac
+    b=${b%/ota.json}
+    # first the public repository that holds only updates, so the source can become private at any time: it is not there
+    # until its owner makes it, and then the phones find it by themselves
+    case "$b" in https://github.com/*/*/releases/latest/download)
+        o=${b#https://github.com/}; o="https://github.com/${o%%/*}/f25-updates/releases/latest/download"
+        [ "$o" = "$b" ] || echo "$o" ;;
+    esac
+    case "$b" in https://*) echo "$b" ;; esac
 }
 
 kv() { echo "$INFO" | grep -m1 "^$1=" | cut -d= -f2- | tr -d '\r'; }
 
 # fetch f25-update.txt into INFO and check it; $1 = quiet (no error state shown)
 ota_fetch() {
-    base=$(ota_base)
+    INFO=""; base=""
+    for base in $(ota_base); do
+        INFO=$(curl -fsSL --connect-timeout 20 --max-time 60 "$base/f25-update.txt")
+        [ -n "$(kv update)" ] && break
+        INFO=""
+    done
     [ -n "$base" ] || { [ "$1" = quiet ] || ota_fail "no json_url" "כתובת העדכונים לא מוגדרת." ""; return 1; }
-    if ! INFO=$(curl -fsSL --connect-timeout 20 --max-time 60 "$base/f25-update.txt"); then
+    if [ -z "$INFO" ]; then
         [ "$1" = quiet ] || ota_fail "cannot fetch f25-update.txt" "אין חיבור לשרת העדכונים. בדוק את החיבור לאינטרנט ונסה שוב." ""
         return 1
     fi
@@ -503,6 +521,7 @@ ota_fetch() {
     {
         echo "$INFO" | grep -E '^(update|version|date|size)='
         [ -n "$DFROM" ] && [ "$DFROM" = "$(getprop ro.f25.update)" ] && echo "delta_size=$DSIZE"
+        case "$base" in https://github.com/*/releases/latest/download) echo "page=${base%/latest/download}" ;; esac
         echo "checked=$(date +%s)"
     } > "$t"
     own "$t"; mv -f "$t" "$AVAIL"
@@ -599,7 +618,7 @@ ota_install() {
     if ! [ -s /metadata/phh/img ]; then ota_fail "switch-slot failed" "הפעלת העדכון נכשלה." "$E"; return 0; fi
     rm -f "$f"
     say "ota: update $N installed into $(cat /metadata/phh/img)"
-    ota_set ready_reboot 100 "עדכון $N הותקן ונבדק. הפעל מחדש פעם אחת: הטלפון יעלה עם המערכת החדשה, ישלים את העדכון לבד (כשתי דקות) ויופעל מחדש לבד, ואז הרוט חוזר."
+    ota_set ready_reboot 100 "עדכון $N הותקן ונבדק. הפעל מחדש פעם אחת: הטלפון יעלה עם המערכת החדשה, ישלים את העדכון לבד (כשתי דקות) ויופעל מחדש לבד."
     notify "עדכון $N מוכן" "הפעל מחדש כדי לעבור למערכת החדשה (אפשר מהגדרות ← הגדרות F25)."
 }
 
@@ -612,7 +631,7 @@ new_slot() {
 }
 
 ota_delta() {
-    if on_slot; then base=/dev/root-otaphh; else base=/dev/block/mapper/system_a; fi
+    if on_slot; then base=/dev/root-otaphh; else base=/dev/block/mapper/$SYSPART; fi
     [ -b "$base" ] || return 1
     bb=$(u32_at "$base" 1028)
     if [ "$bb" != "$DBB" ]; then say "delta: base has $bb blocks, delta needs $DBB"; return 1; fi
@@ -664,7 +683,7 @@ ota_delta() {
     [ -s /metadata/phh/img ] || { ota_fail "switch-slot failed" "הפעלת העדכון נכשלה." "העדכון נכשל"; return 2; }
     rm -f "$x" "$r"
     say "ota: update $N (delta from $DFROM) installed into $(cat /metadata/phh/img)"
-    ota_set ready_reboot 100 "עדכון $N הותקן ונבדק (הורדו רק השינויים). הפעל מחדש פעם אחת: הטלפון יעלה עם המערכת החדשה, ישלים את העדכון לבד (כשתי דקות) ויופעל מחדש לבד, ואז הרוט חוזר."
+    ota_set ready_reboot 100 "עדכון $N הותקן ונבדק (הורדו רק השינויים). הפעל מחדש פעם אחת: הטלפון יעלה עם המערכת החדשה, ישלים את העדכון לבד (כשתי דקות) ויופעל מחדש לבד."
     notify "עדכון $N מוכן" "הפעל מחדש כדי לעבור למערכת החדשה (אפשר מהגדרות ← הגדרות F25)."
     return 0
 }
@@ -736,7 +755,6 @@ ota_requests() {
     req_new lower_req && { ( ring_lower ) < /dev/null > /dev/null 2>&1 & }
     req_new full_req && { : > "$FULL"; loop charge 0; charge_apply; }
     req_new net_req && net_list
-    req_new translator_req && start_bg translator_install
     req_new reboot_req && do_reboot
     req_new check_req && start_bg ota_check
     req_new auto_req && start_bg ota_check auto
@@ -917,59 +935,9 @@ bcr_ready() {
     rm -f "$TMPD/bcr.txt"
 }
 
-# ---------- translating the screen without internet: the engine ----------
-# Offline Translator (open source, GPL-3.0, github.com/DavidVentura/offline-translator), installed only when the user
-# asks: this exact file, checked by its hash. Its web browser is switched off, translating the screen does not need it.
-TR_PKG=dev.davidv.translator
-TR_VER=0.8.8
-TR_SIZE=45023751
-TR_SHA=988494df830dcf3b8845f05f53227e59759b9cbe3a30a74c60cfa7d60601b434
-TR_URL=https://github.com/DavidVentura/offline-translator/releases/download/v$TR_VER/translator-arm64-noaccessibility-$TR_VER.apk
-tr_set() {
-    ensure_dir || return 0
-    t=$DIR/.translator.tmp
-    printf 'phase=%s\npct=%s\nt=%s\n' "$1" "$2" "$(date +%s)" > "$t"
-    own "$t"; mv -f "$t" "$DIR/translator"
-}
-translator_install() {
-    mkdir -p "$TMPD"; f=$TMPD/translator.apk; rm -f "$f"
-    tr_set downloading 0
-    curl -fL --retry 5 --retry-delay 5 --connect-timeout 30 -s -o "$f" "$TR_URL" & c=$!
-    while kill -0 $c 2> /dev/null; do
-        sleep 1; tr_set downloading "$(pct_of "$(stat -c %s "$f" 2> /dev/null || echo 0)" $TR_SIZE)"
-    done
-    if ! wait $c; then say "translator: download failed"; rm -f "$f"; tr_set error_download 0; return 0; fi
-    if [ "$(sha256sum "$f" | cut -c1-64)" != $TR_SHA ]; then say "translator: wrong hash"; rm -f "$f"; tr_set error_file 0; return 0; fi
-    tr_set installing 100
-    r=$(pm install --user 0 -r -S "$(stat -c %s "$f")" < "$f" 2>&1); rm -f "$f"
-    case "$r" in *Success*) ;; *) say "translator: $r"; tr_set error_install 0; return 0 ;; esac
-    translator_tame
-    translator_hebrew
-    say "translator $TR_VER installed"
-    tr_set done 100
-}
-# It writes every text it translates into the system log; nobody but adb and root can read that, but it does not belong
-# there. The property silences only its tag and is gone after a restart, so "watch" sets it again.
-translator_hush() { setprop log.tag.AidlTranslationService S; }
-# Into Hebrew, for what it translates in its own window ("From the picture"); by itself it would choose English. Only on
-# a new installation, so a choice made in the translator stays.
-translator_hebrew() {
-    d=/data/user/0/$TR_PKG; f=$d/shared_prefs/app_settings.xml
-    [ -d "$d" ] && [ ! -e "$f" ] || return 0
-    mkdir -p "${f%/*}"
-    printf '%s\n' "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>" '<map>' \
-        '    <string name="default_target_language">he</string>' '</map>' > "$f"
-    chown -R "$(stat -c %u:%g "$d")" "${f%/*}"; chmod 0771 "${f%/*}"; chmod 0660 "$f"
-    chcon -R "$(ls -Zd "$d" | cut -d' ' -f1)" "${f%/*}"
-}
-translator_tame() {
-    translator_hush
-    for a in browser.BrowserActivity MainActivityBrowser; do pm disable "$TR_PKG/.$a" > /dev/null 2>&1; done
-}
-
 # ---------- a long press on the navigation handle: Circle to Search, or the translation on the phone ----------
-# Android's own choice stays Google. Only while there is no internet (hold_action 0), or always (2), the app's
-# ScreenSearchActivity takes its place. This cannot be left to the app: the picture of the screen may not be passed on
+# Android's own choice stays Google. Only while there is no internet (hold_action 0), or always (2), our translation
+# (f25/translate) takes its place. This cannot be left to the app: the picture of the screen may not be passed on
 # from one app to another, and Google's screen opens only for the system. Android takes such a choice for 120 seconds
 # at most and drops it by itself, so if this loop ever dies, the long press is Google's again.
 # A VPN calls itself connected also when nothing is under it, so only the networks below it count.
@@ -977,15 +945,17 @@ net_online() {
     dumpsys connectivity networks 2> /dev/null | sed -n 's/^ *NetworkAgentInfo{.*Capabilities: \([A-Z_&]*\).*/\&\1\&/p' \
         | grep '&NOT_VPN&' | grep '&INTERNET&' | grep -q '&VALIDATED&'
 }
+TR_PKG=org.f25.translate
 hold_set() { cmd contextual_search set temporary-package "$@" > /dev/null 2>&1; }
 hold_apply() {
     ran=0; [ -f /dev/f25d.hold ] && ran=1
-    case "$(get hold_action 0 0 2)" in 1) loop hold 0; [ $ran = 1 ] && hold_set ;; 2) loop hold 2 ;; *) loop hold 1 ;; esac
+    h=$(get hold_action 0 0 2); sh /system/bin/f25ed.sh is no_net no_gms && h=1      # a phone that blocks both has nothing to open
+    case "$h" in 1) loop hold 0; [ $ran = 1 ] && hold_set ;; 2) loop hold 2 ;; *) loop hold 1 ;; esac
 }
 hold_loop() {
     hold_set; ours=0; soon=0
     ip -o monitor route 2> /dev/null | while :; do
-        if [ "$1" = 2 ] || { [ -d "/data/data/$TR_PKG" ] && ! net_online; }; then hold_set "$PKG" 120000; ours=1
+        if [ "$1" = 2 ] || ! net_online; then hold_set "$TR_PKG" 120000; ours=1
         elif [ $ours = 1 ]; then hold_set; ours=0; fi
         wait=90; [ $soon -gt 0 ] && { wait=5; soon=$((soon - 1)); }
         read -r -t $wait line; r=$?
@@ -1048,11 +1018,15 @@ key_action() {
         quick_settings) cmd statusbar expand-settings ;;
         dnd)
             if [ "$(settings get global zen_mode)" = 0 ]; then cmd notification set_dnd priority; else cmd notification set_dnd off; fi ;;
+        # not where it is blocked, also when the key got its job before that
         wifi)
+            sh /system/bin/f25ed.sh is no_wifi no_net && return
             if [ "$(settings get global wifi_on)" = 0 ]; then cmd wifi set-wifi-enabled enabled; else cmd wifi set-wifi-enabled disabled; fi ;;
         bluetooth)
+            sh /system/bin/f25ed.sh is no_bluetooth && return
             if [ "$(settings get global bluetooth_on)" = 0 ]; then cmd bluetooth_manager enable; else cmd bluetooth_manager disable; fi ;;
         data)
+            sh /system/bin/f25ed.sh is no_data no_net && return
             if [ "$(settings get global mobile_data)" = 1 ]; then svc data disable; else svc data enable; fi ;;
     esac
 }
@@ -1072,7 +1046,6 @@ case "$1" in
         pm grant "$PKG" android.permission.BLUETOOTH_CONNECT > /dev/null 2>&1
         ring_restore
         bcr_ready
-        translator_hush
         cc_refresh
         ota_boot
         hebdate_refresh

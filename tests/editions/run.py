@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Tries one edition from start to end on an emulator: the first start, the choice on the screen, the restart, what is
-really blocked, the codes in the dialer, and the way back to an open phone. usage: run.py open|filter|custom|media|kosher|rescue OUT_DIR
-"filter" gets a stand-in filter from this computer (stand-in/build.sh, folder "filter"), "rescue" hides something Android cannot start without, and the phone has to help itself."""
+really blocked, the codes in the dialer, and the way back to an open phone. usage: run.py open|filter|custom|media|quiet|kosher|rescue|break|codes|wipe OUT_DIR
+"media" is the kosher phone with a player and with text messages, "quiet" the same without them.
+"filter" gets a stand-in filter from this computer (stand-in/build.sh, folder "filter"), "rescue" hides something Android cannot start without, and the phone has to help itself.
+"break" looks for every way around the blocks of the kosher phone, "codes" tries the codes on it, "wipe" is its factory reset by the code."""
+import html
 import os
 import re
 import subprocess
@@ -9,9 +12,16 @@ import sys
 import time
 
 KIND, OUT = sys.argv[1], sys.argv[2]
+QUIET = KIND == 'quiet'
+if QUIET:
+    KIND = 'media'
 REAL = os.environ.get('F25_REAL') == '1'                 # the real filter instead of the stand-in (filter-real.yml)
 os.makedirs(OUT, exist_ok=True)
-MENU, DEV = '45678', '98765'
+MENU, DEV, RESET, APPS = '31415', '271', '1618', '5772'      # only of this test: editions.yml puts them into the system
+MORE = KIND if KIND in ('break', 'codes', 'wipe') else ''
+if MORE:
+    KIND = 'kosher'
+PKG = 'org.f25.settings'
 TITLES = {'open': 'טלפון רגיל', 'filter': 'מסונן עם פילטרפון', 'custom': 'מותאם אישית', 'media': 'כשר עם נגן ומצלמה', 'kosher': 'כשר לגמרי'}
 # only the first start speaks Hebrew on this emulator; the menu that the code opens is in its own language
 ENGLISH = {'טלפון רגיל': 'Regular phone', 'כן, להגדיר': 'Yes, set it', 'המשך': 'Next', 'תיקיות': 'Folders'}
@@ -47,7 +57,7 @@ def until(f, seconds=60, step=1.0):
 
 def shot(name):
     b = subprocess.run(['adb', 'exec-out', 'screencap', '-p'], capture_output=True, timeout=60).stdout
-    open('%s/%s-%s.png' % (OUT, KIND, name), 'wb').write(b)
+    open('%s/%s-%s.png' % (OUT, 'quiet' if QUIET else MORE or KIND, name), 'wb').write(b)
 
 
 def nodes():
@@ -59,7 +69,7 @@ def nodes():
     out = []
     for m in re.finditer(r'<node [^>]*>', x):
         n = m.group(0)
-        g = lambda k: (re.search(r' %s="([^"]*)"' % k, n) or [0, ''])[1]
+        g = lambda k: html.unescape((re.search(r' %s="([^"]*)"' % k, n) or [0, ''])[1])
         b = [int(v) for v in re.findall(r'\d+', g('bounds'))]
         if len(b) == 4:
             out.append((g('text'), g('class'), b))
@@ -71,6 +81,28 @@ def find(text, exact=True):
         if (t == text if exact else text in t) and b[3] - b[1] > 8:
             return b
     return None
+
+
+def texts():
+    return [t for t, c, b in nodes() if t]
+
+
+def walk(start='', most=9):
+    """every text on a page, from its top to its end. start: how to open it"""
+    for _ in range(3 if start else 0):                    # the first page of the settings after a start may take its time
+        sh('am force-stop com.android.settings; am start -W ' + start)
+        if until(lambda: 'settings' in front(), 12) and until(lambda: len(texts()) > 3, 15):
+            break
+    all_, last = [], None
+    for _ in range(most):
+        now = texts()
+        if now == last:
+            break
+        all_ += [t for t in now if t not in all_]
+        last = now
+        sh('input swipe 320 760 320 330 400')
+        time.sleep(0.8)
+    return all_
 
 
 def tap(text, scrolls=6, exact=True):
@@ -133,8 +165,9 @@ def net(package='com.android.chrome'):
     return 'hello from outside' in got
 
 
-def dial(code):
-    """as a person does it: with the keys on the dialer's screen (typed text does not reach its field)"""
+def dial(code, called=False):
+    """as a person does it: with the keys on the dialer's screen (typed text does not reach its field). called: written from
+    the other side, as it looks in a Hebrew text, and then called"""
     sh('am force-stop com.google.android.dialer; input keyevent HOME')
     time.sleep(2)                                        # or the home screen comes after the dialer, and covers it
     sh('am start -a android.intent.action.DIAL')
@@ -145,10 +178,21 @@ def dial(code):
         if len(keys) == 12:
             break
     check('the keys of the dialer', len(keys) == 12, sorted(keys))
-    for c in '*#*#%s#*#*' % code:
+    taps = []
+    for c in ('#*#*%s*#*#' if called else '*#*#%s#*#*') % code:
         if c in keys:
             b = keys[c]
-            sh('input tap %d %d' % ((b[0] + b[2]) // 2, (b[1] + b[3]) // 2))
+            taps.append('input tap %d %d' % ((b[0] + b[2]) // 2, (b[1] + b[3]) // 2))
+    sh('; '.join(taps))
+    if called:
+        time.sleep(1)
+        shot('d-called')
+        x = sh('uiautomator dump /data/local/tmp/ui.xml > /dev/null 2>&1; cat /data/local/tmp/ui.xml')
+        b = re.search(r'content-desc="(?:dial|Dial|Call)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x) or re.search(r'resource-id="[^"]*(?:dialpad_(?:voice_)?call|floating_action|call_button)[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x)
+        check('the button that calls', b, re.findall(r'content-desc="([^"]+)"', x))
+        if b:
+            v = [int(n) for n in b.groups()]
+            sh('input tap %d %d' % ((v[0] + v[2]) // 2, (v[1] + v[3]) // 2))
     time.sleep(3)
 
 
@@ -159,7 +203,7 @@ def trace():
     print(sh('dumpsys package org.f25.settings | grep -A3 android_secret_code; dumpsys package org.f25.settings | grep -m2 "stopped="'))
 
 
-def choose(kind, codes):
+def choose(kind):
     check('card "%s" is there' % TITLES[kind], tap(TITLES[kind]))
     if kind == 'custom':
         shot('2-custom')
@@ -167,25 +211,15 @@ def choose(kind, codes):
             check('switch "%s"' % t, tap(t))
         shot('3-custom-end')
         check('next', tap('המשך'))
-    if codes:
-        shot('4-codes')
-        fields = [b for t, c, b in nodes() if c.endswith('EditText')]
-        check('fields for the codes', len(fields) >= 2, fields)
-        for i, code in enumerate((MENU, MENU, DEV)):
-            f = [b for t, c, b in nodes() if c.endswith('EditText')]
-            if i >= len(f):
-                sh('input swipe 320 600 320 300 300')
-                time.sleep(1)
-                f = [b for t, c, b in nodes() if c.endswith('EditText')]
-            b = f[min(i, len(f) - 1)]
-            sh('input tap %d %d' % ((b[0] + b[2]) // 2, (b[1] + b[3]) // 2))
-            time.sleep(0.7)
-            sh('input text ' + code)
-            time.sleep(0.5)
-            sh('input keyevent 111')                 # closes the keyboard
-            time.sleep(0.7)
-        shot('5-codes-typed')
-        check('next', tap('המשך'))
+    if kind == 'media':
+        shot('2-messages')
+        check('with messages or without', find('עם הודעות') and find('בלי הודעות'), texts())
+        sh('input keyevent BACK'); time.sleep(1)
+        check('back goes to the choice', find('עם הודעות') is None and find('כשר', False), texts())
+        tap(TITLES['media'])
+        check('the choice of messages', tap('בלי הודעות' if QUIET else 'עם הודעות'))
+    check('it asks once more', until(lambda: find('בטוח?', False) or find('are you sure', False), 8), texts())
+    check('and says nothing about a code', not any('קוד' in t or 'code' in t.lower() for t in texts()), texts())
     shot('6-sure')
     before, other = wait_restart()
     check('yes', tap('כן, להגדיר'))
@@ -206,16 +240,28 @@ def owner():
     return 'com.filterphone.app/' in sh('dpm list-owners')
 
 
+def join_network():
+    """one step on the way: the button of the page, or the network in its list"""
+    b = find('AndroidWifi', False) or find('בחירת רשת וויי־פיי')         # the list has the button's words as its title
+    if b:
+        sh('input tap %d %d' % ((b[0] + b[2]) // 2, (b[1] + b[3]) // 2))
+    return False
+
+
 def get_filter():
     """from "yes" to the filter being installed: first without internet, then with a file that somebody else signed"""
     if REAL:
+        # this emulator is cut off from the internet, so it leaves the network by itself: a person chooses it from the list
+        check('a network chosen from the list is used', until(lambda: join_network() or 'step=offline' not in sh('cat /data/user_de/0/org.f25.settings/files/filter'), 120, 2),
+              str([t for t, c, b in nodes() if t]) + sh('cmd wifi status | head -5; cmd wifi list-scan-results | head -4'))
+        shot('f2-joined')
         return
     check('without internet it says so', until(lambda: find('אין אינטרנט', False), 20), [t for t, c, b in nodes() if t])
     shot('f1-offline')
     check('the list of networks', tap('בחירת רשת וויי־פיי'))
-    check('the network of the emulator is in it', until(lambda: find('AndroidWifi', False), 40), sh('cmd wifi list-scan-results | head'))
+    check('the network of the emulator is in it', until(lambda: find('AndroidWifi', False), 60), sh('cmd wifi list-scan-results | head; cmd wifi status'))
     shot('f2-networks')
-    tap('AndroidWifi', 0, False)
+    until(lambda: join_network() or find('הקובץ הוא לא', False), 60)
     check('it downloads, and refuses what another one signed', until(lambda: find('הקובץ הוא לא פילטרפון המקורי', False), 90),
           [t for t, c, b in nodes() if t] + [sh('cat /data/user_de/0/org.f25.settings/files/filter; logcat -d -s f25ed | tail -5; curl -fsSL http://10.0.2.2:8098/FilterPhone.json 2>&1 | head -c 300')])
     shot('f3-not-genuine')
@@ -225,21 +271,39 @@ def get_filter():
     check('try again', tap('לנסות שוב'))
 
 
+server = None
+
+
+def serve():
+    """the download page of the filter"""
+    global server
+    server = subprocess.Popen([sys.executable, '-m', 'http.server', '8098', '--directory', 'filter'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
 def after_reset():
     """a factory reset takes the filter away: the phone asks for it again and nothing else can be done"""
-    sh('rm -f /data/system/device_owner_2.xml /data/system/device_policies.xml; touch /data/system/f25/filter_first /data/system/f25/reset;'
-       'pm enable --user 0 org.f25.settings/.EditionHome; settings put global device_provisioned 0; settings put secure user_setup_complete 0; sync')
+    server.kill(); server.wait()                         # or it is installed before anybody can look
+    sh('pm enable --user 0 org.f25.settings/.EditionHome; settings put global device_provisioned 0; settings put secure user_setup_complete 0'); time.sleep(12)
+    sh('stop'); time.sleep(3)                            # so that Android does not write again what is taken away
+    sh('rm -f /data/system/device_owner_2.xml /data/system/device_policies.xml /data/system/device_policy_state.xml;'
+       'rm -rf /data/app/*/com.filterphone.app-* /data/data/com.filterphone.app /data/user_de/0/com.filterphone.app; touch /data/system/f25/filter_first /data/system/f25/reset;'
+       'sync')
     before, other = wait_restart()
     run('reboot', timeout=20); time.sleep(5)
     check('a restart after the reset', until(other, 90, 2) and booted())
-    sh('pm uninstall com.filterphone.app')
-    check('the filter is asked for', until(lambda: find('הטלפון הזה נמכר עם סינון', False) or find('This phone was sold with a filter', False), 60),
+    check('the filter is gone', not owner() and not sh('pm path com.filterphone.app').strip(), sh('dpm list-owners; pm path com.filterphone.app'))
+    check('the filter is asked for', until(lambda: find('הטלפון הזה נמכר עם סינון', False), 60),
           front() + str([t for t, c, b in nodes() if t]))
     shot('f4-after-reset')
     sh('input keyevent BACK; sleep 1; input keyevent HOME'); time.sleep(2)
     check('there is no way around it', 'EditionActivity' in front(), front())
     before, other = wait_restart()
-    check('it installs it and restarts', until(other, 120, 2) and booted(), sh('logcat -d -s f25ed | tail'))
+    serve()
+
+    def goes_on():
+        """without internet the phone may have left its network: then one is chosen from the list, as a person does"""
+        return other() or join_network()
+    check('it installs it and restarts', until(goes_on, 180, 3) and booted(), str([t for t, c, b in nodes() if t]) + sh('logcat -d -s f25ed | tail -4; cmd wifi status | head -5'))
     time.sleep(6)
     check('the filter manages the phone again', owner(), sh('dpm list-owners'))
     check('and the phone can be used', 'EditionActivity' not in front(), front())
@@ -250,7 +314,7 @@ def blocks(kind):
     print('restrictions:', sorted(r))
     print('hidden:', h)
     print(sh('/system/bin/f25ed.sh show | tr "\\n" " "'))
-    check('developer options are blocked', 'no_debugging_features' in r)
+    check('developer options are ' + ('free' if kind == 'open' else 'blocked'), ('no_debugging_features' in r) == (kind != 'open'), r)
     icons = sh('cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER | grep / ').split()
     print('icons:', icons)
     if kind == 'filter':
@@ -260,14 +324,14 @@ def blocks(kind):
         sh('settings put secure user_setup_complete 1; settings put global device_provisioned 1')
         check('its page opens by itself, once', until(lambda: 'com.filterphone.app' in front(), 30), front())
         shot('f5-filter-page')
-        check('nothing else is blocked', not (r & {'no_config_wifi', 'no_install_apps'}) and not h, (r, h))
+        check('nothing else is blocked', not (r & {'no_config_wifi', 'no_install_apps'}) and set(h[1::2]) <= {'locked'}, (r, h))
         return
     if kind == 'open':
         check('nothing else is blocked', not (r & {'no_config_wifi', 'no_install_unknown_sources', 'no_install_apps', 'no_factory_reset', 'no_safe_boot'}), r)
         check('nothing is hidden', not h, h)
-        check('apps have a network', net())
+        check('apps have a network', until(net, 60))             # Wi-Fi may still be connecting
         return
-    check('no safe mode, no second user', {'no_safe_boot', 'no_add_user'} <= r, r)
+    check('no safe mode, no second user of any kind', {'no_safe_boot', 'no_add_user', 'no_add_managed_profile', 'no_add_clone_profile', 'no_add_private_profile'} <= r, r)
     check('no APK files', 'no_install_unknown_sources' in r, r)
     if kind == 'custom':
         check('no Wi-Fi settings', {'no_config_wifi', 'no_change_wifi_state'} <= r, r)
@@ -279,13 +343,127 @@ def blocks(kind):
     check('no internet settings', {'no_config_wifi', 'no_config_mobile_networks', 'no_config_tethering', 'no_config_vpn'} <= r, r)
     check('no installing, no accounts, no reset', {'no_install_apps', 'no_modify_accounts', 'no_factory_reset'} <= r, r)
     check('an app has no network', not net())
-    check('Google services are hidden', 'com.google.android.gms' in h, h)
+    check('Google services have no network', not net('com.google.android.gms'))
     check('no browser', not re.search('chrome|browser', ' '.join(icons)), icons)
     allowed = 'dialer|contacts|clock|calculator|settings|stk|launcher' + ('|camera|aperture|photos|gallery|glimpse|recorder|messaging|documentsui' if kind == 'media' else '')
     check('only the allowed icons are left', all(re.search(allowed, i) for i in icons), icons)
+    if kind == 'media':
+        check('messages as they were chosen', ('no_sms' in r) == QUIET and bool(re.search('messaging', ' '.join(icons))) != QUIET, (icons, r))
+        check('the camera stayed', re.search('camera|aperture', ' '.join(icons)), icons)
     if kind == 'kosher':
         check('no messages, no camera', 'no_sms' in r and not re.search('messaging|camera|photos', ' '.join(icons)), icons)
     check('the phone does not ask the first questions', sh('settings get global device_provisioned').strip() == '1')
+
+
+NETWORK = 'Network & internet'
+
+
+def pages(kind):
+    """what is blocked is not on any page of the settings, in their search, or in the quick settings"""
+    if kind in ('open', 'custom'):                        # the questions of a new phone are over; until then no settings open
+        sh('settings put global device_provisioned 1; settings put secure user_setup_complete 1')
+    n = 's' if kind == KIND else 'o'                      # o: the phone was opened again
+    home = walk('-a android.settings.SETTINGS')
+    sh('am force-stop com.android.settings; am start -W -a android.settings.SETTINGS'); time.sleep(3)
+    shot(n + '1-settings')
+    check('the settings open', {'Display', 'Battery'} & set(home) and len(home) > 8, home)
+    system = walk("-n 'com.android.settings/.Settings$SystemDashboardActivity'")
+    sh('am force-stop com.android.settings; am start -W -a android.settings.DEVICE_INFO_SETTINGS'); time.sleep(2)
+    for i in range(3):                                    # this page counts the seconds, so its texts cannot be read: pictures
+        shot('%s4-about-%d' % (n, i))
+        sh('input swipe 320 760 320 200 400'); time.sleep(0.8)
+    keys = sh('content query --uri content://com.android.settings/settings/non_indexables_key')
+    ours = [k for k in sh('settings get global f25_hide').strip().split(',') if k and k != 'null']
+    got = sh('settings get secure sysui_qs_tiles').strip().split(',')
+    offer = sh('cmd overlay lookup --user 0 com.android.systemui com.android.systemui:string/quick_settings_tiles_stock').strip().split(',')
+    sh('input keyevent HOME'); time.sleep(1)              # away from the page that counts the seconds
+    sh('cmd statusbar expand-settings'); time.sleep(3)
+    shot(n + '2-tiles')
+    panel = [d for d in re.findall(r' content-desc="([^"]+)"', sh('cat /data/local/tmp/ui.xml'))] if texts() else []
+    sh('cmd statusbar collapse'); time.sleep(1)
+    print('system:', system, '\nhidden rows:', len(ours), '\ntiles:', got, '\noffered:', offer, '\npanel:', panel)
+    has = lambda page, *words: [t for t in page if any(w.lower() in t.lower() for w in words)]
+    if kind == 'open':
+        check('an open phone shows its networks', NETWORK in home and has(system, 'Reset'), (home, system))
+        check('and nothing was taken away', not ours and 'internet' in offer and 'internet' in got, (ours, got))
+        return
+    check('the search leaves the same rows out', ours and all('=' + k in keys.replace('\r', '') for k in ours), [k for k in ours if '=' + k not in keys])
+    check('the tiles stayed, without the blocked ones', 'flashlight' in got and 'flashlight' in offer, (got, offer))
+    hebrew('com.android.settings')
+    sh('am force-stop com.android.settings; am start -W -a android.settings.SETTINGS'); time.sleep(4)
+    for i in range(3):
+        shot('h-settings-%d' % i)
+        sh('input swipe 320 760 320 160 400'); time.sleep(1)
+    hebrew('com.android.settings', False)
+    # the page of our own settings
+    f25 = walk('-n org.f25.settings/.MainActivity', 14)
+    shot('s3-f25')
+    check('our settings open', has(f25, 'Speakerphone'), f25)
+    check('no calls over Wi-Fi there', 'Wi-Fi calling' not in ' '.join(f25), f25)
+    if kind == 'custom':
+        net = walk('-a android.settings.WIRELESS_SETTINGS')
+        shot('s5-network')
+        check('the page of networks is there', NETWORK in home, home)
+        check('without Wi-Fi in it', 'SIMs' in net and not has(net, 'wi-fi', 'wi\u2011fi') and 'Internet' not in net, net)
+        check('no tile for Wi-Fi, one for mobile data', not {'internet', 'wifi'} & set(got) and ('cell' in got or 'cell' not in offer), (got, offer))
+        return
+    check('no networks at all', not has(home, NETWORK, 'internet', 'hotspot', 'wi-fi', 'wi\u2011fi'), home)
+    check('no way to reset', not has(system, 'Reset'), system)
+    check('no accounts, no Google', not has(home, 'accounts', 'google'), (home, sh('settings get global f25_hide')))
+    check('no field to search in', not has(home, 'search settings'), home)
+    check('no tile for a network', not {'internet', 'wifi', 'cell', 'hotspot', 'vpn', 'saver', 'cast'} & set(got + offer), (got, offer))
+    check('and none in the panel', 'Flashlight' in panel and not has(panel, 'internet', 'hotspot', 'mobile data', 'androidwifi'), panel)
+    check('no updates from the internet', 'System updates' not in f25, f25)
+
+
+def hebrew(package, on=True):
+    sh("cmd locale set-app-locales %s --user 0 --locales '%s'" % (package, 'he-IL' if on else '')); time.sleep(3)
+
+
+def self_check(kind):
+    """the page that shows whether all of it is in force, and that it does not say so when it is not"""
+    good = 'The phone is open, and all is well' if kind == 'open' else 'Everything is blocked as it should be'
+
+    def result(again):
+        if again:
+            check('check again', tap('Check again', 9))
+        until(lambda: 'Checking\u2026' not in texts() and find('Self-check'), 50)
+        time.sleep(1)
+    check('the card of the self-check', tap('Self-check', 6))
+    result(False)
+    shot('c1-check')
+    page = walk()
+    shot('c2-check-end')
+    print('self-check:', page)
+    hebrew(PKG)                                           # the same page as the owner of the shop sees it
+    until(lambda: find('בדיקה עצמית') and 'Self-check' not in texts(), 20); time.sleep(6)
+    shot('h-check'); print('in Hebrew:', texts())
+    sh('input swipe 320 760 320 160 400'); time.sleep(1); shot('h-check-end')
+    hebrew(PKG, False)
+    result(False)
+    check('all is as it should be', good in page and 'Not blocked!' not in page, page + [sh('sh /system/bin/f25ed.sh check')])
+    check('it says that the service is root, without Magisk', any('runs as root' in t for t in page) and any('Without Magisk' in t for t in page), page)
+    if kind in ('open', 'filter'):
+        sh('input keyevent BACK'); time.sleep(1)
+        return
+    # somebody opens three blocks: the page has to see each of them
+    sh('pm unhide --user 0 com.android.vending; pm set-user-restriction --user 0 no_config_wifi 0; iptables -w -F f25net')
+    result(True)
+    shot('c3-tampered')
+    page = walk()
+    print('after opening three blocks:', page)
+    check('it sees what is not blocked', good not in page and 'Not blocked!' in page and any('things are not right' in t for t in page), page)
+    sh('sh /system/bin/f25ed.sh boot', 90)
+    # a settings app without our change, or a list of tiles that has all of them, is no less a hole
+    sh('cmd overlay disable --user 0 com.android.shell:f25_tiles')
+    result(True)
+    page = walk()
+    check('it sees tiles that came back', good not in page, page)
+    sh('sh /system/bin/f25ed.sh boot', 90)
+    result(True)
+    page = walk()
+    check('and that it is blocked again', good in page and 'Not blocked!' not in page, page)
+    sh('input keyevent BACK'); time.sleep(1)
 
 
 def wave_file(path, seconds, hz):
@@ -382,12 +560,284 @@ def rescue():
     check('it comes up again', until(other, 90, 2) and booted())
 
 
+def messages():
+    """a real message comes in, and is there - or does not come in at all"""
+    run('emu', 'sms', 'send', '5559876', 'hello from the test')
+    came = until(lambda: 'hello from the test' in sh('content query --uri content://sms --projection address:body'), 15)
+    if QUIET:
+        check('no message comes in', not came)
+        return
+    check('a message comes in', came)
+    sh('am start -W -a android.intent.action.MAIN -c android.intent.category.APP_MESSAGING'); time.sleep(8)
+    shot('m1-messages')
+    check('the messages app stays open', 'messaging' in front(), front())
+    sh('am start -W -a android.intent.action.SENDTO -d sms:5557777 --es sms_body written'); time.sleep(5)
+    shot('m2-write')
+    check('and a message can be written', 'messaging' in front(), front())
+    sh('input keyevent HOME')
+
+
+def every_app():
+    """everything that has an icon opens, as on the first day of the phone"""
+    for i in sh('cmd package query-activities --brief --user 0 -a android.intent.action.MAIN -c android.intent.category.LAUNCHER').split():
+        if '/' not in i or 'com.android.stk' in i:       # the menu of the SIM card closes itself without a card that has one
+            continue
+        p = i.split('/')[0]
+        sh('am force-stop %s; am start -W -n %s' % (p, i)); time.sleep(6)
+        on = front()
+        check('opens: ' + p, p in on or 'permissioncontroller' in on, on)
+        shot('a-' + p.split('.')[-1])
+    sh('input keyevent HOME')
+
+
+def search_settings():
+    """the search of the settings would find the rows of pages that are gone: there is none"""
+    out = sh('am start -W -a android.settings.APP_SEARCH_SETTINGS 2>&1'); time.sleep(3)
+    check('no search in the settings', 'intelligence' not in front(), (out, front()))
+    sh('input keyevent HOME')
+
+
+LISTED = 1                                               # ShortcutManager.FLAG_MATCH_MANIFEST: the shortcuts an app has from the start
+
+
+def shortcuts():
+    return re.findall(r'manifest-shortcut-[\w-]+', sh('cmd shortcut get-shortcuts --user 0 --flags %d com.android.settings' % LISTED))
+
+
+def build_number():
+    """taps the build number twelve times, as everybody knows"""
+    sh('settings put global device_provisioned 1; settings put secure user_setup_complete 1')
+    sh('am force-stop com.android.settings; am start -W -a android.settings.DEVICE_INFO_SETTINGS'); time.sleep(3)
+    # it is the last row of the page. The row above it counts the seconds, so this page can never be read, only seen
+    sh('for i in 1 2 3 4 5 6 7 8; do input swipe 320 700 320 250 200; done'); time.sleep(2)
+    check('the page with the build number', 'DeviceInfo' in front(), front())
+    shot('b-build-number')
+    sh('for i in 1 2 3 4 5 6 7 8 9 10 11 12; do input tap 300 845; done'); time.sleep(2)
+    shot('b-build-tapped')
+    on = sh('settings get global development_settings_enabled').strip() == '1'
+    check('twelve taps on the build number ' + ('open' if KIND == 'open' else 'do not open') + ' the developer options', on == (KIND == 'open'), texts())
+    sh('input keyevent HOME')
+    if KIND == 'open':
+        got = shortcuts()
+        check('the icon of the settings has its shortcuts', any('wifi' in x for x in got), (got, sh('cmd shortcut get-shortcuts --user 0 --flags 8 com.android.settings | head -20')))
+
+
+BLOCKED = re.compile(r"wi[-\u2011\u2010]?fi|hotspot|tether|mobile data|data (usage|saver|warning)|cellular|\bvpn\b|private dns|\bapn\b|access point name|developer options"
+                     r"|usb debugging|wireless debugging|erase all|factory reset|unknown apps|add account|add a user|guest|private space|google play(?! services| protect)|chrome|youtube|browser|internet", re.I)
+# "this is blocked" is what they may say
+SAYS_NO = re.compile(r"blocked by|not allowed|isn.t available|not available|unavailable|can.t (use|change)|restricted|don.t have permission|contact your", re.I)
+
+
+def look_at(starts):
+    """opens each of these as root (which may open anything) and says what is on the screen then: {start: (front, texts)}"""
+    open('starts', 'w', newline='\n').write('\n'.join(starts) + '\n')
+    run('push', 'starts', '/data/local/tmp/starts'); run('push', 'tests/editions/doors.sh', '/data/local/tmp/doors.sh')
+    out = {}
+    for b in sh('sh /data/local/tmp/doors.sh /data/local/tmp/starts', 1500).split('@@@ ')[1:]:
+        head, _, rest = b.partition('\n')
+        out[head.strip()] = ((re.search(r'topResumedActivity.*', rest) or [''])[0], [html.unescape(t) for t in re.findall(r' text="([^"]+)"', rest)])
+    check('all of them were tried', len(out) == len(set(starts)), (len(out), len(set(starts))))
+    return out
+
+
+ACTIONS = """android.settings.WIFI_SETTINGS android.settings.WIFI_IP_SETTINGS android.settings.WIRELESS_SETTINGS android.settings.DATA_ROAMING_SETTINGS
+android.settings.NETWORK_OPERATOR_SETTINGS android.settings.APN_SETTINGS android.settings.DATA_USAGE_SETTINGS android.settings.MOBILE_DATA_USAGE android.settings.VPN_SETTINGS
+android.settings.TETHER_SETTINGS android.settings.AIRPLANE_MODE_SETTINGS android.settings.PRIVATE_DNS_SETTINGS android.settings.CAST_SETTINGS android.settings.WIFI_ADD_NETWORKS
+android.settings.panel.action.INTERNET_CONNECTIVITY android.settings.panel.action.WIFI android.settings.NETWORK_PROVIDER_SETTINGS android.net.wifi.PICK_WIFI_NETWORK
+android.settings.APPLICATION_DEVELOPMENT_SETTINGS android.settings.ADD_ACCOUNT_SETTINGS android.settings.SYNC_SETTINGS android.settings.MANAGE_UNKNOWN_APP_SOURCES
+android.settings.USER_SETTINGS android.settings.PRIVACY_SETTINGS android.settings.BACKUP_AND_RESET_SETTINGS android.settings.SYSTEM_UPDATE_SETTINGS com.android.settings.TETHER_PROVISIONING_UI
+android.settings.MANAGE_ALL_SIM_PROFILES_SETTINGS android.settings.ADVANCED_MEMORY_PROTECTION_SETTINGS android.intent.action.SAFETY_CENTER android.settings.SECURITY_SETTINGS
+android.settings.APP_SEARCH_SETTINGS android.settings.CONDITION_PROVIDER_SETTINGS android.settings.WEBVIEW_SETTINGS android.settings.BLUETOOTH_SETTINGS
+android.intent.action.MANAGE_NETWORK_USAGE android.intent.action.CREATE_SHORTCUT android.intent.action.SET_WALLPAPER android.intent.action.ASSIST android.intent.action.WEB_SEARCH
+android.settings.LOCALE_SETTINGS android.settings.MANAGE_DEFAULT_APPS_SETTINGS android.settings.NOTIFICATION_SETTINGS""".split()
+
+
+def break_out():
+    """every way around the blocks of the kosher phone that a person, a shortcut or another app could take"""
+    build_number()
+    check('no shortcut on the icon of the settings', not shortcuts(), shortcuts())
+    makers = sh('cmd package query-activities --brief --user 0 -a android.intent.action.CREATE_SHORTCUT | grep /').split()
+    check('no widget that is a shortcut into the settings', not [m for m in makers if 'com.android.settings/' in m], makers)
+    others = sh("dumpsys package resolvers receiver | sed -n '/android_secret_code:/,/^      [a-z_]*:$/p' | grep /")
+    left = {m for m in re.findall(r'[\w.]+/[\w.$]+', others)}
+    for p in {m.split('/')[0] for m in left}:                 # a receiver that is switched off is still in that list
+        off = set(re.findall(r'^ +([\w.$]+)$', ''.join(re.findall(r'disabledComponents:\n((?: +[\w.$]+\n)+)', sh('dumpsys package ' + p))), re.M))
+        left = {m for m in left if m.split('/')[0] != p or (p if m.split('/')[1][0] == '.' else '') + m.split('/')[1] not in off}
+    check('no other code of the dialer', left == {PKG + '/.EditionReceiver'}, left)
+    check('the switch of the Wi-Fi chip is closed', sh('stat -c %a /dev/wmtWifi').strip() == '0', sh('ls -l /dev/wmtWifi'))
+    check('nothing goes through the phone to another one', '-j REJECT' in sh('iptables -w -S f25fwd') and 'f25fwd' in sh('iptables -w -S oem_fwd; iptables -w -S FORWARD'))
+    check('a new SIM begins without mobile data', sh('getprop ro.com.android.mobiledata').strip() == 'false')
+    # apps that are hidden must not be in the list of all apps either
+    apps = walk('-a android.settings.MANAGE_ALL_APPLICATIONS_SETTINGS', 14)
+    shot('x-all-apps')
+    print('all apps:', apps)
+    print(sh('grep chrome /data/system/f25/hidden; pm list packages --user 0 | grep -i chrome; pm list packages -u --user 0 | grep -i chrome;'
+             ' dumpsys package com.android.chrome | grep -E "User 0|versionName|codePath|hidden"; dumpsys webviewupdate | head -20'))
+    check('no hidden app in the list of apps', not {'Google Play Store', 'Chrome', 'YouTube', 'Google', 'Play Store'} & set(apps), apps)
+    # every page of the settings that has a door to the outside
+    sys.path.insert(0, 'scripts')
+    import glob
+    import settings_parts
+    aapt = sorted(glob.glob(os.environ['ANDROID_HOME'] + '/build-tools/*/aapt2'))[-1]
+    tree = subprocess.run([aapt, 'dump', 'xmltree', 'settings-orig.apk', '--file', 'AndroidManifest.xml'], capture_output=True).stdout.decode('utf-8', 'replace')
+    doors = ["-n 'com.android.settings/%s'" % n for n, out in settings_parts.activities(tree) if out]
+    half = os.environ.get('F25_HALF')
+    if half:
+        doors = doors[int(half)::2]
+    asks = [] if half == '1' else ['-a ' + a for a in ACTIONS] + ['-a android.intent.action.VIEW -d https://www.example.com', '-a android.intent.action.VIEW -d market://details?id=x']
+    print(len(doors), 'doors,', len(asks), 'requests')
+    crashes()
+    bad_pages = []
+    seen = look_at(asks + doors)
+    sh('logcat -b crash -c')                                  # many pages expect more than their name, and stop
+    for start, (on, said) in seen.items():
+        if 'NetworkTransparencyActivity' in on:               # of Google's services: tells how much they used, and leads nowhere
+            continue
+        hits = [t for t in said if BLOCKED.search(t)]
+        no = [t for t in said if SAYS_NO.search(t)]
+        where = (re.search(r'[\w.]+/[\w.$]+', on) or [''])[0]
+        if hits:
+            print('  ', 'says no' if no else 'LOOK', start, '|', where, '|', hits[:8], '|', said[:12])
+            if not no and 'launcher' not in where:
+                bad_pages.append((start, where, hits[:4]))
+    check('no page shows anything that is blocked', not bad_pages, bad_pages)
+    for i, (start, where, hits) in enumerate(bad_pages[:25]):
+        sh('input keyevent HOME; am start ' + start); time.sleep(2.5)
+        shot('x-page-%02d' % i)
+        print('picture %02d: %s' % (i, start))
+    r = restrictions()
+    check('all of it is still in force', {'no_config_wifi', 'no_debugging_features', 'no_install_apps'} <= r and not net(), r)
+
+
+def installed(p):
+    return bool(sh('pm path ' + p).strip())
+
+
+def put_app(file, name):
+    """installs a file on the page for it: what the page says in the end"""
+    check('the file is found: ' + file, until(lambda: find(file, False), 25), texts())
+    tap(file, 2, False)
+    check('it says which app it is: ' + name, until(lambda: find(name, False), 25), texts())
+    shot('i-ask-' + name.split()[-1])
+    tap('Install', 0)
+    return until(lambda: [t for t in texts() if 'was installed' in t or 'could not' in t], 60)
+
+
+def codes():
+    """all four codes on the kosher phone, wrong ones, and a code that is called"""
+    lock = lambda: sh('cat /data/system/f25/tries')
+    # installing
+    for f in ('sample', 'browser'):
+        run('push', 'sample/%s.apk' % f, '/sdcard/Download/%s.apk' % f)
+    sh('am start -W -a android.intent.action.VIEW -t application/vnd.android.package-archive -d file:///sdcard/Download/sample.apk 2>&1'); time.sleep(3)
+    shot('i-0-blocked')
+    check('no file can be installed without the code', not installed('org.f25.sample'), front())
+    dial(APPS)
+    check('the code opens the page for installing', until(lambda: 'InstallActivity' in front(), 15), front() + sh('logcat -d -s f25ed | tail -5; tail -20 /data/local/tmp/ed_request.log'))
+    print(sh('logcat -d -s f25ed | grep "looked at" | tail -2'))
+    time.sleep(2); shot('i-1-page')
+    print('installing:', put_app('sample.apk', 'Sample app'))
+    check('the app is installed', installed('org.f25.sample'), sh('logcat -d -s f25ed | tail -4'))
+    shot('i-2-done'); tap('OK', 0)
+    said = put_app('browser.apk', 'Sample browser')
+    check('it says that a browser stays blocked', any('blocked' in t for t in said or []), said)
+    tap('OK', 0)
+    shot('i-3-page')
+    hebrew(PKG); until(lambda: find('סיום וחסימה מחדש'), 10); time.sleep(2); shot('h-install'); hebrew(PKG, False)
+    check('the button that ends it', tap('Finish and block again', 6))
+    check('then installing is blocked again', until(lambda: {'no_install_apps', 'no_usb_file_transfer', 'no_physical_media'} <= restrictions(), 20), restrictions())
+    icons = sh('cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER | grep / ')
+    check('the new app has an icon, the browser has none', 'org.f25.sample' in icons and 'org.f25.browser' not in icons, icons)
+    check('and it has no network', not net('org.f25.sample'))
+    before, other = wait_restart()
+    run('reboot', timeout=20); time.sleep(5)
+    check('a restart', until(other, 90, 2) and booted()); time.sleep(3)
+    icons = sh('cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER | grep / ')
+    check('it stays', 'org.f25.sample' in icons and 'org.f25.browser' not in icons, icons)
+    crashes()
+    # the developer options: until the next start
+    dial(DEV)
+    check('the code opens the developer options', until(lambda: 'no_debugging_features' not in restrictions(), 20))
+    sh('am start -W -a android.settings.APPLICATION_DEVELOPMENT_SETTINGS'); time.sleep(3); shot('v-developer')
+    check('their page opens', any('USB debugging' in t or 'developer options' in t.lower() for t in texts()), texts())
+    before, other = wait_restart()
+    run('reboot', timeout=20); time.sleep(5)
+    check('one more restart', until(other, 90, 2) and booted()); time.sleep(5)
+    check('they are closed again', 'no_debugging_features' in restrictions() and sh('settings get global development_settings_enabled').strip() == '0')
+    # the reset: Android's page
+    dial(RESET)
+    check("the code of the reset opens Android's page", until(lambda: any('erase' in t.lower() for t in texts()), 20), (front(), texts()))
+    shot('r-reset')
+    sh('input keyevent BACK; input keyevent HOME')
+    # written from the other side, and called
+    dial(MENU, called=True)
+    check('a code that is called opens the menu', until(lambda: 'EditionActivity' in front(), 20), front() + sh('dumpsys package org.f25.settings | grep OUTGOING; logcat -d -s f25ed Telecom:I | tail -12'))
+    shot('d-menu')
+    check('and there is no call', 'mCallState=0' in sh('dumpsys telephony.registry | grep -m1 mCallState'), sh('dumpsys telephony.registry | grep mCallState'))
+    calls = sh('content query --uri content://call_log/calls --projection number')
+    check('and it is not in the list of calls', MENU not in calls, calls)
+    sh('input keyevent BACK'); time.sleep(2)
+    # somebody guesses
+    for i in range(5):
+        dial('90%d' % i)
+    check('five wrong codes are counted', 'n=5' in lock(), lock())
+    dial(MENU)
+    time.sleep(2); shot('l-locked')
+    check('then the right one waits too', 'EditionActivity' not in front(), front())
+    sh('mv /data/system/f25/tries /data/local/tmp/')
+    dial(MENU)
+    check('and later it opens the menu', until(lambda: 'EditionActivity' in front(), 20), front())
+
+
+def erase(before, other):
+    """what the recovery of a real phone does (the emulator has none): everything in the phone goes, except what is not in /data"""
+    sh('stop; for d in /data/* /data/.[a-z]*; do case "$d" in /data/gsi|/data/lost+found) ;; *) rm -rf "$d" 2> /dev/null ;; esac; done; ls -A /data; sync', 90)
+    sh('(sleep 1; echo b > /proc/sysrq-trigger) > /dev/null 2>&1 &'); time.sleep(8)
+    check('it comes up', until(other, 200, 3) and booted(300))
+    check('everything was erased', not sh('ls /data/local/tmp/was-here 2> /dev/null').strip(), sh('ls -la /data/local/tmp'))
+    time.sleep(10)
+
+
+def wipe():
+    """a real factory reset, by its code: the phone comes back as the same kosher phone"""
+    dial(RESET)
+    check("Android's page of the reset", until(lambda: any('erase' in t.lower() for t in texts()), 20), (front(), texts()))
+    sh('touch /data/local/tmp/was-here')
+    before, other = wait_restart()
+    for i in range(2):
+        b = until(lambda: find('Erase all data') or find('ERASE ALL DATA'), 10)
+        shot('w-%d' % i)
+        last = [x for t, c, x in nodes() if t.lower() == 'erase all data']
+        if last:
+            b = max(last, key=lambda x: x[1])
+            sh('input tap %d %d' % ((b[0] + b[2]) // 2, (b[1] + b[3]) // 2)); time.sleep(3)
+    shot('w-pressed')
+    print(sh('logcat -d | grep -iE "MasterClear|RecoverySystem|FactoryReset|rebootWipe" | tail -12'))
+    check('Android begins to erase the phone', until(lambda: 'FACTORY RESET' in sh('logcat -d -s MasterClear'), 20))
+    erase(before, other)
+    print(sh('logcat -d -s f25ed | tail -12; ls -la /data/system/f25 /mnt/vendor/nvcfg/f25'))
+    shot('w-after')
+    check('it is the same kosher phone', 'edition 4' in sh('sh /system/bin/f25ed.sh show') and {'no_config_wifi', 'no_install_apps', 'no_debugging_features'} <= restrictions() and hidden(), (restrictions(), hidden()))
+    check('and it has no network', not net())
+    # flashed by the computer: erased as well, but with the word that this is a new phone (flasher/data/make_fresh.sh)
+    run('push', 'fresh.img', '/data/local/tmp/fresh.img')
+    look = sh('mkdir -p /mnt/fresh; mount -t ext4 -o loop,ro /data/local/tmp/fresh.img /mnt/fresh; ls -laZR /mnt/fresh; umount /mnt/fresh')
+    print(look)
+    check('the word is in the image that the computer writes', re.search(r'metadata_file:s0 +\d+ .*new', look) and look.count('metadata_file') >= 5, look)
+    sh('mkdir -p /metadata/f25; touch /metadata/f25/new')
+    erase(*wait_restart())
+    shot('w-new')
+    check('a phone that was flashed asks which phone it will be', until(lambda: 'EditionActivity' in front(), 60), front())
+    check('and nothing is blocked yet', 'no_config_wifi' not in restrictions(), restrictions())
+    check('the word is used once', not sh('ls /metadata/f25/new 2> /dev/null').strip())
+
+
 def crashes():
     x = sh('logcat -d -b crash -v brief')
     who = {}
     for m in re.finditer(r'Process: ([\w.:]+), PID.*\n.*?: (.*)', x):
         who.setdefault(m.group(1), m.group(2).strip())
-    own = re.findall(r'(?:.*\n){1}.*Process: org\.f25.*\n(?:.*\n){0,14}', x)
+    own = re.findall(r'(?:.*\n){1}.*Process: .*\n(?:.*\n){0,24}', x)
     check('no app crashes', not who, who)
     print('\n'.join(own[:2]))
     sh('logcat -b crash -c')
@@ -402,15 +852,17 @@ def main():
     ok = until(lambda: 'EditionActivity' in front(), 60)
     check('the choice is on the screen', ok, front())
     if KIND == 'filter':
-        subprocess.Popen([sys.executable, '-m', 'http.server', '8098', '--directory', 'filter'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        serve()
         run('push', 'filter/f25-filter.good', '/data/local/tmp/f25-filter.good')
         if not REAL:
-            sh('svc data disable; cmd wifi set-wifi-enabled disabled')
+            # a new phone knows no network; this one would join its own as soon as Wi-Fi is on
+            sh('cmd wifi list-networks | while read -r id rest; do case "$id" in [0-9]*) cmd wifi forget-network $id < /dev/null ;; esac; done;'
+               'svc data disable; cmd wifi set-wifi-enabled disabled')
     time.sleep(3)
     shot('1-first')
     sh('input keyevent HOME'); time.sleep(2); sh('input keyevent BACK'); time.sleep(2)
     check('home and back do not leave it', 'Edition' in front(), front())
-    if not choose(KIND, True):
+    if not choose(KIND):
         return
     time.sleep(8)
     shot('8-after')
@@ -423,8 +875,15 @@ def main():
         rescue()
         return
     blocks(KIND)
+    if MORE:
+        {'break': break_out, 'codes': codes, 'wipe': wipe}[MORE]()
+        crashes()
+        return
+    if KIND != 'filter':
+        pages(KIND)
     if KIND == 'media':
-        player()
+        if not QUIET:
+            player()
         crashes()
     elif KIND in ('open', 'kosher'):
         check('no player here', 'PlayerActivity' not in sh('cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER'))
@@ -436,31 +895,43 @@ def main():
         check('a restart', until(other, 90, 2) and booted())
         time.sleep(3)
         check('after a restart the same is blocked', restrictions() == r and hidden() == h, (sorted(restrictions() ^ r), set(hidden()) ^ set(h)))
+        crashes()
+        if KIND == 'media':
+            messages()
+        if KIND in ('media', 'kosher'):
+            every_app()
+            search_settings()
 
     crashes()
 
+    if KIND == 'open':
+        build_number()
     # the codes, typed in the dialer
     dial('13579')
     check('a wrong code opens nothing', 'Edition' not in front(), front())
-    dial(DEV)
-    ok = until(lambda: 'no_debugging_features' not in restrictions(), 15)
-    check('the second code opens the developer options', ok)
-    if not ok:
-        shot('9-dialled')
-        trace()
-        print('sent by hand:', sh('am broadcast --user 0 -a android.telephony.action.SECRET_CODE -d android_secret_code://' + DEV))
-        time.sleep(4)
-        check('   the same code sent by hand', 'no_debugging_features' not in restrictions())
-        trace()
-    dial(DEV)
-    check('and closes them', until(lambda: 'no_debugging_features' in restrictions(), 15))
+    if KIND not in ('open', 'filter'):
+        dial('4636')
+        check("Android's own page with a switch for mobile data is closed", not re.search('RadioInfo|Testing', front()), front())
+    if KIND != 'open':
+        dial(DEV)
+        ok = until(lambda: 'no_debugging_features' not in restrictions(), 15)
+        check('the second code opens the developer options', ok)
+        if not ok:
+            shot('9-dialled')
+            trace()
+        dial(DEV)
+        check('and closes them', until(lambda: 'no_debugging_features' in restrictions(), 15))
     dial(MENU)
     opened = until(lambda: 'EditionActivity' in front(), 15)
     check('the first code opens the menu', opened, front() + sh('logcat -d -s f25ed | tail -5'))
     time.sleep(2)
     shot('9-menu-again')
     crashes()
-    if not opened or KIND == 'open':
+    if not opened:
+        return
+    self_check(KIND)
+    crashes()
+    if KIND == 'open':
         return
     if KIND == 'filter':
         check('the card of the open phone', tap(TITLES['open']))
@@ -472,17 +943,26 @@ def main():
         after_reset()
         crashes()
         return
-    if choose('open', False):
+    dial(MENU)                                        # its ten minutes may be over by now
+    check('the menu once more', until(lambda: 'EditionActivity' in front(), 15), front())
+    if choose('open'):
         time.sleep(5)
         shot('10-open-again')
         r = restrictions()
         check('back to an open phone', not hidden() and not (r & {'no_config_wifi', 'no_install_apps', 'no_safe_boot'}), (hidden(), r))
         began = time.time()                           # Wi-Fi was only just switched on again and has to connect first
-        again = until(net, 45)
-        check('apps have a network again', again)
-        print('   the network came %.0f s after the look at the open phone' % (time.time() - began))
+        # on the screen: Android itself gives no network to an app in the background (APP_BACKGROUND in dumpsys netpolicy)
+        opened = sh('am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p com.android.chrome 2>&1'); time.sleep(8)
+        shot('10-chrome')
+        check('the browser opens again', 'com.android.chrome' in front(), (opened, front(), sh('pm list packages --user 0 com.android.chrome; pm list packages -d')))
+        again = until(net, 60)
         if not again:
-            print(sh('iptables -w -S f25net; ip6tables -w -S f25net; cmd wifi status | head -5; cat /data/system/f25/off'))
+            uid = re.search(r'(?:appId|userId)=(\d+)', sh('dumpsys package com.android.chrome')).group(1)
+            print(sh('iptables -w -S f25net; ip6tables -w -S f25net; cat /data/system/f25/off; cmd wifi status | head -2; dumpsys netpolicy | grep "UID=%s"' % uid))
+        sh('input keyevent HOME')
+        check('apps have a network again', again)
+        pages('open')
+        print('   the network came %.0f s after the look at the open phone' % (time.time() - began))
 
 
 try:

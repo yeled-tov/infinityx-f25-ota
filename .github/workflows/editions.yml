@@ -4,8 +4,11 @@ name: Try the editions on an emulator
 
 on:
   workflow_dispatch:
+    inputs:
+      only: { description: 'some of the editions, like ["kosher","quiet"]', required: false, default: "" }
   push:
     branches: [f25-editions]
+    paths-ignore: ["flash/**", "**.md"]
 
 permissions:
   contents: read
@@ -17,30 +20,39 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          bash scripts/check_sh.sh f25/system/bin/*.sh tests/editions/daemon.sh
+          bash scripts/check_sh.sh f25/system/bin/*.sh tests/editions/daemon.sh tests/editions/doors.sh
           sudo apt-get install -qq -y mksh > /dev/null
-          bash tests/editions/unit.sh mksh
+          timeout 240 bash tests/editions/unit.sh mksh
           K=$(mktemp -d)
           openssl req -x509 -newkey rsa:2048 -nodes -keyout "$K/key.pem" -out "$K/cert.pem" -days 10000 -subj "/CN=F25 test" 2>/dev/null
           openssl pkcs8 -topk8 -inform PEM -outform DER -in "$K/key.pem" -out "$K/key.pk8" -nocrypt
           bash scripts/build_f25app.sh F25Settings.apk "$K/key.pk8" "$K/cert.pem"
           bash tests/editions/stand-in/build.sh filter "$K/key.pk8" "$K/cert.pem"
+          bash tests/editions/sample/build.sh sample "$K/key.pk8" "$K/cert.pem"
+          # codes for the test only (tests/editions/run.py), and the overlays
+          F25_CODES="menu=31415 dev=271 reset=1618 apps=5772" python3 scripts/make_codes.py f25-codes
+          python3 scripts/fix_overlays.py --out overlays --key "$K/key.pk8" --cert "$K/cert.pem" --sdk "$ANDROID_HOME"
+          bash flasher/data/make_fresh.sh fresh.img             # what the computer writes to a phone it flashed
       - uses: actions/upload-artifact@v4
         with:
           name: app
           path: |
             F25Settings.apk
+            f25-codes
+            overlays/F25Fix_NoShortcuts.apk
+            fresh.img
             filter
+            sample
           retention-days: 1
 
   try:
     needs: app
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        edition: [open, filter, custom, media, kosher, rescue]
+        edition: ${{ fromJSON(inputs.only || '["open","filter","custom","media","quiet","kosher","rescue","break","break-2","codes","wipe"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -51,6 +63,17 @@ jobs:
         run: |
           export PATH=$ANDROID_HOME/platform-tools:$PATH
           bash tests/emulator.sh writable
+          # the emulator's own settings get the same change as the phone's (scripts/settings_patch.sh)
+          P=$(adb shell pm path com.android.settings | tr -d '\r' | sed -n 's/^package://p;q'); echo "$P"
+          adb pull -q "$P" settings-orig.apk
+          curl -fL --retry 5 -s -o apktool.jar https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar
+          echo "dbf930b076c6b9be08d57c449cacefc3bdd6b71ebd59b3066fc0e1f5b14f9423  apktool.jar" | sha256sum -c -
+          bash scripts/settings_patch.sh "$PWD/apktool.jar" settings-orig.apk settings-new.apk settings-work
+          python3 scripts/settings_parts.py "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/aapt2" settings-orig.apk > f25-parts; sort f25-parts
+          adb push f25-parts f25-codes /system/etc/
+          adb push overlays/F25Fix_NoShortcuts.apk /product/overlay/ || adb push overlays/F25Fix_NoShortcuts.apk /system/overlay/
+          adb push settings-new.apk "$P"
+          adb shell "rm -rf $(dirname "$P")/oat; ls -lR $(dirname "$P")"
           adb shell mkdir -p /system/priv-app/F25Settings
           adb push F25Settings.apk /system/priv-app/F25Settings/
           adb push f25/system/etc/permissions/privapp-permissions-f25.xml /system/etc/permissions/
@@ -66,7 +89,9 @@ jobs:
       - name: Try it
         run: |
           export PATH=$ANDROID_HOME/platform-tools:$PATH
-          python3 tests/editions/run.py ${{ matrix.edition }} shots
+          E=${{ matrix.edition }}
+          case "$E" in break) export F25_HALF=0 ;; break-2) export F25_HALF=1 ;; esac        # two halves of the pages
+          python3 tests/editions/run.py "${E%-2}" shots
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "shots-${{ matrix.edition }}", path: "shots", retention-days: 3 }

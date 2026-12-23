@@ -3,15 +3,18 @@ package org.f25.settings;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
+import android.content.res.ColorStateList;
 import android.content.res.TypedArray;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.CompoundButton;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
@@ -187,6 +190,59 @@ abstract class CardsActivity extends Activity {
         });
         root.addView(g);
         return g;
+    }
+
+    // ---------------------------------------------------------------- the pages of the editions
+
+    protected final GradientDrawable round(int colour, int corner) {
+        GradientDrawable g = new GradientDrawable();
+        g.setCornerRadius(dp(corner));
+        g.setColor(colour);
+        return g;
+    }
+
+    /** a white icon on a coloured square */
+    protected final ImageView badge(int icon, int colour, int size) {
+        ImageView v = new ImageView(this);
+        v.setImageResource(icon);
+        v.setImageTintList(ColorStateList.valueOf(0xFFFFFFFF));
+        int pad = dp(size) * 27 / 100;
+        v.setPadding(pad, pad, pad, pad);
+        v.setBackground(round(colour, size / 3));
+        return v;
+    }
+
+    protected final void heading(int title, int summary) {
+        TextView t = text(getString(title), 24, true, primary);
+        t.setPadding(dp(4), dp(16), dp(4), dp(4));
+        page.addView(t);
+        if (summary == 0) return;
+        TextView s = text(getString(summary), 14, false, secondary);
+        s.setPadding(dp(4), 0, dp(4), dp(8));
+        page.addView(s);
+    }
+
+    protected final LinearLayout buttons() {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.END);
+        bar.setPadding(0, dp(10), 0, 0);
+        page.addView(bar);
+        return bar;
+    }
+
+    protected final void big(LinearLayout bar, int label, boolean main, View.OnClickListener tap) {
+        TextView t = text(getString(label), 17, true, main ? 0xFFFFFFFF : accent);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(dp(26), dp(12), dp(26), dp(12));
+        t.setFocusable(true);
+        t.setBackground(round(main ? 0xFF1A73E8 : 0, 26));
+        TypedValue tv = new TypedValue();
+        getTheme().resolveAttribute(android.R.attr.selectableItemBackground, tv, true);
+        t.setForeground(getDrawable(tv.resourceId));
+        t.setOnClickListener(tap);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMarginStart(dp(8));
+        bar.addView(t, lp);
     }
 
     protected final Button button(int label, View.OnClickListener tap) {

@@ -1,0 +1,72 @@
+name: The program that flashes phones
+
+# flasher/: a Windows program for shops. Built and tried on a real Windows: against a phone that is only a file (tests/Fake.cs),
+# against Google's real tools, and as a person installs, updates and removes it.
+
+on:
+  workflow_dispatch:
+  workflow_call:
+  push:
+    branches: [f25-all]
+    paths: ["flasher/**", ".github/workflows/flasher.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  pieces:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          bash flasher/data/make_fresh.sh fresh.img fresh.gz
+          gzip -dc flasher/data/vbmeta.gz | python3 -c "
+          import struct, sys
+          b = sys.stdin.buffer.read()
+          assert b[:4] == b'AVB0' and len(b) == 8388608 and struct.unpack('>I', b[120:124])[0] == 3, 'the vbmeta is not as expected'
+          print('vbmeta: flags 3,', len(b), 'bytes')"
+          for f in platform-tools_r36.0.0-win.zip usb_driver_r13-windows.zip; do
+              curl -fsSL --retry 4 -o "$f" "https://dl.google.com/android/repository/$f"; echo "$(stat -c %s "$f") $(sha256sum "$f")"
+          done
+      - uses: actions/upload-artifact@v4
+        with: { name: fresh, path: fresh.gz, retention-days: 3 }
+
+  windows:
+    needs: pieces
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults:
+      run: { shell: pwsh }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: fresh, path: flasher/data }
+      - name: Build
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File flasher/build.ps1 out
+          if ($LASTEXITCODE) { exit 1 }
+          Get-ChildItem out -Recurse -File | Select-Object Length, FullName
+      - name: Tests
+        run: |
+          python flasher/tests/all.py out shots
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: flasher-shots, path: shots, retention-days: 7 }
+      - name: The installer
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y | Out-Null }
+          $version = (Get-Item out\F25Flasher.exe).VersionInfo.FileVersion; "version $version"
+          & $iscc /Qp "/DVersion=$version" "/DBuilt=$PWD\out" "/O$PWD\setup" flasher\installer.iss; if ($LASTEXITCODE) { exit 1 }
+          Get-Item setup\F25-Setup.exe | Select-Object Length, Name; (Get-FileHash setup\F25-Setup.exe).Hash
+      - name: Install it, open it, update it while it is open, remove it
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File flasher/tests/install.ps1 setup\F25-Setup.exe shots2
+          if ($LASTEXITCODE) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: flasher-installed, path: shots2, retention-days: 7, if-no-files-found: ignore }
+      - uses: actions/upload-artifact@v4
+        with: { name: F25-Setup, path: setup/F25-Setup.exe, retention-days: 7 }

@@ -1,3 +1,9 @@
+# the partition where the phone keeps the choice through a factory reset (nvcfg): here a folder that is not in /data
+on post-fs
+    mkdir /metadata/f25test 0771 root system
+    mkdir /mnt/vendor/nvcfg 0771 root system
+    mount none /metadata/f25test /mnt/vendor/nvcfg bind
+
 service f25ed /system/bin/sh /system/bin/f25ed.sh early
     user root
     group root

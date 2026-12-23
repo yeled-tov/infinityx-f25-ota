@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">F25 settings</string>
     <string name="tile_title">F25 settings</string>
-    <string name="tile_summary">System updates, speakerphone noise filter, VoLTE, Wi-Fi calling</string>
+    <string name="tile_summary">Speakerphone, calls, battery, Hebrew date and more</string>
 
     <string name="sec_speaker">Speakerphone calls</string>
     <string name="speaker_hint">Lower values = less filtering. Changes are saved immediately; try a speakerphone call and adjust until the other side hears you well.</string>
@@ -325,34 +325,8 @@
     <string name="hold_title">What a long press opens</string>
     <string name="hold_hint">The translation is written over the texts on the screen. Hold the screen to see the original, tap a text to copy it.</string>
     <string name="engine_title">Translation without internet</string>
-    <string name="engine_none">Not installed yet</string>
-    <string name="engine_sum">The translation is done by Offline Translator, a free open source app. It is installed once, and then Hebrew (about 30 MB) is downloaded in it.</string>
-    <string name="engine_install">Install the translator</string>
-    <string name="engine_ask">Offline Translator 0.8.8 (45 MB) will be downloaded from its page on GitHub, checked and installed. The web browser inside it will be switched off.</string>
-    <string name="engine_yes">Download and install</string>
-    <string name="engine_downloading">Downloading: %1$s%%</string>
-    <string name="engine_installing">Installing…</string>
-    <string name="engine_error_download">The download failed. Check the internet connection and try again.</string>
-    <string name="engine_error">The installation failed</string>
-    <string name="engine_ready">Installed</string>
-    <string name="engine_ready_sum">Now download Hebrew under Languages: open its row and choose Translation (29 MB). The same goes for every other language you need.</string>
-    <string name="tr_reading">Reading the screen…</string>
-    <string name="tr_progress">Translating… %1$d of %2$d</string>
-    <string name="tr_done">Hold the screen to see the original</string>
-    <string name="tr_no_picture">There is no picture of the screen</string>
-    <string name="tr_no_text">This app does not hand over its texts. They can be read from the picture.</string>
-    <string name="tr_all_hebrew">There is no foreign text here</string>
-    <string name="tr_no_hebrew">There is no Hebrew text here</string>
-    <string name="tr_missing">The language %1$s is not installed</string>
-    <string name="tr_failed">The translation did not work. Is Hebrew installed in the translator?</string>
-    <string name="tr_not_installed">Translating without internet needs a one-time installation</string>
-    <string name="tr_setup">To the installation</string>
+    <string name="engine_sum">Google\'s own language packs, the ones of Google Translate. Hebrew and English come by themselves, other languages are added here.</string>
     <string name="tr_languages">Languages</string>
-    <string name="tr_to_english">To English</string>
-    <string name="tr_to_hebrew">To Hebrew</string>
-    <string name="tr_picture">From the picture</string>
-    <string name="tr_close">Close</string>
-    <string name="tr_copy">Copy</string>
     <string-array name="mode_acts">
         <item>Quiet</item>
         <item>Total silence</item>
@@ -420,14 +394,19 @@
 
     <!-- the editions of the phone (EditionActivity) -->
     <string name="ed_title">Which phone will this be?</string>
-    <string name="ed_title_sum">Choose once. After that it can be changed only with a code.</string>
+    <string name="ed_title_sum">Choose once. After that it cannot be changed from the phone.</string>
     <string name="ed_change_sum">Now it is: %1$s</string>
     <string name="ed_open">Regular phone</string>
     <string name="ed_open_sum">Everything is open, with the Google Play store</string>
     <string name="ed_custom">Made to measure</string>
     <string name="ed_custom_sum">You choose what to block: internet, Wi-Fi, store, camera and more</string>
     <string name="ed_media">Kosher, with player and camera</string>
-    <string name="ed_media_sum">Calls, messages, music, photos. No internet, no store and no installing</string>
+    <string name="ed_media_sum">Calls, music and photos, with messages or without. No internet and no store</string>
+    <string name="ed_sms_ask">With text messages or without?</string>
+    <string name="ed_sms_yes">With messages</string>
+    <string name="ed_sms_yes_sum">Text messages can be sent and received</string>
+    <string name="ed_sms_no">Without messages</string>
+    <string name="ed_sms_no_sum">The messages app is gone, and none can be received</string>
     <string name="ed_kosher">Fully kosher</string>
     <string name="ed_kosher_sum">Calls, contacts, clock and calculator only</string>
     <string name="ed_custom_hint">What is switched on is blocked</string>
@@ -458,28 +437,14 @@
     <string name="ed_nothing">Nothing is blocked. For an open phone go back and choose the regular one.</string>
     <string name="ed_back">Back</string>
     <string name="ed_next">Next</string>
-    <string name="ed_codes">Codes</string>
-    <string name="ed_codes_sum">Only who knows them can change the phone. Write them down: without them nothing can be changed.</string>
-    <string name="ed_code_menu">Code of this menu</string>
-    <string name="ed_code_menu_sum">In the dialer, *#*#code#*#* opens this menu again</string>
-    <string name="ed_code_dev">Code of the developer options</string>
-    <string name="ed_code_dev_sum">They are blocked in every phone. *#*#code#*#* opens them, and once more closes them.</string>
-    <string name="ed_code">Code, 4 to 12 digits</string>
-    <string name="ed_code_again">The same code again</string>
-    <string name="ed_code_short">At least 4 digits</string>
-    <string name="ed_code_differs">This is not the same code</string>
-    <string name="ed_code_same">It has to differ from the first code</string>
-    <string name="ed_code_taken">Android uses this code, choose another</string>
     <string name="ed_sure">%1$s – are you sure?</string>
-    <string name="ed_sure_sum">There is no way back without the code. The phone restarts now.</string>
+    <string name="ed_sure_sum">After this there is no way back from the phone. It restarts now.</string>
     <string name="ed_sure_blocked">The blocks stay also after a factory reset.</string>
     <string name="ed_yes">Yes, set it</string>
     <string name="ed_working">Preparing the phone…</string>
     <string name="ed_working_sum">It restarts by itself in a moment</string>
-    <string name="ed_refused">The time is up. Dial the code again.</string>
+    <string name="ed_refused">The time is up. Start again.</string>
     <string name="ed_failed">It did not work. Try again.</string>
-    <string name="ed_dev_on">The developer options are open</string>
-    <string name="ed_dev_off">The developer options are blocked</string>
     <string name="ed_filter">Filtered by FilterPhone</string>
     <string name="ed_filter_sum">An open phone with an internet filter that cannot be removed. It installs itself, with device management</string>
     <string name="ed_group_filter">Internet filter</string>
@@ -491,7 +456,8 @@
     <string name="ed_no_location">No location</string>
     <string name="ed_no_time">No changing of date and time</string>
     <string name="ed_blocked">Blocked in this phone</string>
-    <string name="ed_nothing_blocked">Only the developer options</string>
+    <string name="ed_not_shown">What is blocked does not appear in the settings or the quick settings at all.</string>
+    <string name="ed_nothing_blocked">Nothing is blocked</string>
     <string name="ed_get">Installing the filter</string>
     <string name="ed_get_sum">The newest FilterPhone is downloaded and becomes the manager of this phone</string>
     <string name="ed_get_again">This phone was sold with a filter. After a reset it has to be installed again.</string>
@@ -537,4 +503,74 @@
         <item quantity="one">%d file</item>
         <item quantity="other">%d files</item>
     </plurals>
+
+    <!-- does the phone block what it should (CheckActivity) -->
+    <string name="ck_title">Self-check</string>
+    <string name="ck_sum">The phone checks that everything chosen is really blocked, and that calls will work</string>
+    <string name="ck_running">Checking…</string>
+    <string name="ck_good">Everything is blocked as it should be</string>
+    <string name="ck_good_open">The phone is open, and all is well</string>
+    <string name="ck_again">Check again</string>
+    <string name="ck_not">Not blocked!</string>
+    <string name="ck_net">A real attempt to reach the internet failed, and the firewall is on</string>
+    <string name="ck_always">What protects the choice</string>
+    <string name="ck_dev">Developer options and the connection to a computer are closed</string>
+    <string name="ck_dev_open">Developer options are open now. They close with the next restart</string>
+    <string name="ck_safe">No safe mode and no second user</string>
+    <string name="ck_rows">What is blocked is not in the settings or the quick settings</string>
+    <string name="ck_rows_sum">%1$d rows were taken out of the settings</string>
+    <string name="ck_hidden">%1$d apps are hidden</string>
+    <string name="ck_keep">The choice survives a factory reset</string>
+    <string name="ck_volte">Calls over the new network (VoLTE)</string>
+    <string name="ck_ims">The VoLTE part is installed</string>
+    <string name="ck_ims_no">The VoLTE part is missing</string>
+    <string name="ck_ims_on">The phone is connected to the network of the calls</string>
+    <string name="ck_ims_off">The phone is not connected to the network of the calls yet</string>
+    <string name="ck_ims_off_sum">After switching on it takes a minute or two, and reception</string>
+    <string name="ck_no_sim">No SIM card</string>
+    <string name="ck_no_sim_sum">A card is needed to check that calls work</string>
+    <string name="ck_root">The permission of the system</string>
+    <string name="ck_root_ok">The service that blocks runs as root, from the system itself</string>
+    <string name="ck_root_no">The service that blocks did not answer</string>
+    <string name="ck_no_magisk">Without Magisk (%1$s)</string>
+    <string name="ck_magisk">This phone has Magisk, but the service does not use it (%1$s)</string>
+    <string name="ck_left">The apps that can be seen</string>
+    <plurals name="ck_bad">
+        <item quantity="one">One thing is not right</item>
+        <item quantity="other">%1$d things are not right</item>
+    </plurals>
+    <string name="ck_gms">Without any network and not in the settings. They stay in the phone because the messages and the photos need them</string>
+    <string name="ed_say_dev_on">The developer options are open until the next restart</string>
+    <string name="ed_say_dev_off">The developer options are blocked</string>
+    <string name="ed_say_dev_free">The developer options are not blocked in this phone</string>
+    <string name="ed_say_apps_off">Installing apps is blocked again</string>
+    <string name="ed_say_apps_free">Installing apps is not blocked in this phone</string>
+    <string name="ed_say_locked">Too many attempts. Try again in %1$d minutes</string>
+    <string name="in_title">Installing apps</string>
+    <string name="in_sum">Installing is open only as long as this page is</string>
+    <string name="in_how">How to bring a file</string>
+    <string name="in_how_sum">Connect the phone to a computer and copy an APK file to it, or connect a memory card or a USB stick. The file appears here by itself.</string>
+    <string name="in_files">Files to install</string>
+    <string name="in_searching">Looking for files…</string>
+    <string name="in_none">No APK files were found yet</string>
+    <string name="in_phone">In the phone</string>
+    <string name="in_card">On a card or a USB stick</string>
+    <string name="in_looking">Looking at the file…</string>
+    <string name="in_installing">Installing…</string>
+    <string name="in_ask">Version %1$s. Install this app?</string>
+    <string name="in_yes">Install</string>
+    <string name="in_close">Finish and block again</string>
+    <string name="in_done">The app was installed</string>
+    <string name="in_hidden">The app was installed, but its kind is blocked in this phone, so it is not shown</string>
+    <string name="in_failed">It could not be installed</string>
+    <string name="in_not_app">The file is damaged or is not an app</string>
+    <string name="in_newer">The app needs a newer Android</string>
+    <string name="in_other_phone">The app is made for another processor</string>
+    <string name="in_signature">Such an app of another maker is already installed. Remove it first</string>
+    <string name="in_older">A newer version is already installed</string>
+    <string name="in_space">There is not enough room in the phone</string>
+    <string name="in_part">This is only a part of the app. It is needed as one APK file</string>
+    <string name="ck_parts">%1$d pages and shortcuts are closed</string>
+    <string name="ck_parts_sum">A shortcut or another app does not open them either</string>
+    <string name="ck_chip">The Wi-Fi chip is closed</string>
 </resources>

@@ -28,6 +28,11 @@
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- a code of the dialer that was called instead of typed (EditionReceiver); granted by f25ed.sh -->
+    <uses-permission android:name="android.permission.PROCESS_OUTGOING_CALLS" />
+    <!-- the self-check (CheckActivity): it tries to reach the internet, and looks whether hidden apps are really gone -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
 
     <!-- the app list for "open an app" -->
     <queries>
@@ -40,7 +45,7 @@
         </intent>
         <package android:name="com.google.android.googlequicksearchbox" />
         <package android:name="com.chiller3.bcr" />
-        <package android:name="dev.davidv.translator" />
+        <package android:name="org.f25.translate" />
     </queries>
 
     <application
@@ -256,6 +261,13 @@
             android:label="@string/ed_title"
             android:launchMode="singleTask"
             android:theme="@style/Edition" />
+        <activity
+            android:name=".CheckActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:label="@string/ck_title"
+            android:theme="@style/Edition" />
         <activity-alias
             android:name=".EditionHome"
             android:enabled="false"
@@ -267,7 +279,16 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity-alias>
-        <!-- *#*#CODE#*#*: only the phone app may send it -->
+        <!-- installing, by its code in the dialer, on a phone where it is blocked -->
+        <activity
+            android:name=".InstallActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:label="@string/in_title"
+            android:launchMode="singleTask"
+            android:theme="@style/Edition" />
+        <!-- the codes of the dialer: only the phone app may send them -->
         <receiver
             android:name=".EditionReceiver"
             android:exported="true"
@@ -276,32 +297,16 @@
                 <action android:name="android.telephony.action.SECRET_CODE" />
                 <data android:scheme="android_secret_code" />
             </intent-filter>
+            <!-- a code that was called instead of typed; every other call goes on at once -->
+            <intent-filter android:priority="900">
+                <action android:name="android.intent.action.NEW_OUTGOING_CALL" />
+            </intent-filter>
         </receiver>
 
-        <!-- the long press on the navigation handle (config_defaultContextualSearchPackageName, F25Fix_Framework) -->
-        <activity
-            android:name=".ScreenSearchActivity"
-            android:exported="true"
-            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|keyboard|keyboardHidden|navigation"
-            android:excludeFromRecents="true"
-            android:label="@string/hold_link_title"
-            android:noHistory="true"
-            android:taskAffinity=""
-            android:theme="@android:style/Theme.Translucent.NoTitleBar">
-            <intent-filter>
-                <action android:name="android.app.contextualsearch.action.LAUNCH_CONTEXTUAL_SEARCH" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
-        </activity>
         <activity
             android:name=".TranslateSettingsActivity"
             android:exported="false"
             android:label="@string/sec_screen" />
-        <provider
-            android:name=".ShotProvider"
-            android:authorities="${applicationId}.shot"
-            android:exported="false"
-            android:grantUriPermissions="true" />
 
         <!-- the phone's app prediction service (framework config_defaultAppPredictionService, F25Fix_Framework).
              Only the system can bind it: BIND_APP_PREDICTION_SERVICE is a signature permission of the framework. -->
