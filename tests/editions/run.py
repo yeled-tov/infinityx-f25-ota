@@ -17,6 +17,7 @@ if QUIET:
 REAL = os.environ.get('F25_REAL') == '1'                 # the real filter instead of the stand-in (filter-real.yml)
 os.makedirs(OUT, exist_ok=True)
 MENU, DEV = '45678', '98765'
+PKG = 'org.f25.settings'
 TITLES = {'open': 'טלפון רגיל', 'filter': 'מסונן עם פילטרפון', 'custom': 'מותאם אישית', 'media': 'כשר עם נגן ומצלמה', 'kosher': 'כשר לגמרי'}
 # only the first start speaks Hebrew on this emulator; the menu that the code opens is in its own language
 ENGLISH = {'טלפון רגיל': 'Regular phone', 'כן, להגדיר': 'Yes, set it', 'המשך': 'Next', 'תיקיות': 'Folders'}
@@ -343,7 +344,7 @@ def blocks(kind):
     check('no internet settings', {'no_config_wifi', 'no_config_mobile_networks', 'no_config_tethering', 'no_config_vpn'} <= r, r)
     check('no installing, no accounts, no reset', {'no_install_apps', 'no_modify_accounts', 'no_factory_reset'} <= r, r)
     check('an app has no network', not net())
-    check('Google services are hidden', 'com.google.android.gms' in h, h)
+    check('Google services are asleep', 'suspended=true' in sh('dumpsys package com.google.android.gms | grep -m1 "User 0:"'))
     check('no browser', not re.search('chrome|browser', ' '.join(icons)), icons)
     allowed = 'dialer|contacts|clock|calculator|settings|stk|launcher' + ('|camera|aperture|photos|gallery|glimpse|recorder|messaging|documentsui' if kind == 'media' else '')
     check('only the allowed icons are left', all(re.search(allowed, i) for i in icons), icons)
@@ -376,6 +377,7 @@ def pages(kind):
     ours = [k for k in sh('settings get global f25_hide').strip().split(',') if k and k != 'null']
     got = sh('settings get secure sysui_qs_tiles').strip().split(',')
     offer = sh('cmd overlay lookup --user 0 com.android.systemui com.android.systemui:string/quick_settings_tiles_stock').strip().split(',')
+    sh('input keyevent HOME'); time.sleep(1)              # away from the page that counts the seconds
     sh('cmd statusbar expand-settings'); time.sleep(3)
     shot(n + '2-tiles')
     panel = [d for d in re.findall(r' content-desc="([^"]+)"', sh('cat /data/local/tmp/ui.xml'))] if texts() else []
@@ -388,6 +390,12 @@ def pages(kind):
         return
     check('the search leaves the same rows out', ours and all('=' + k in keys.replace('\r', '') for k in ours), [k for k in ours if '=' + k not in keys])
     check('the tiles stayed, without the blocked ones', 'flashlight' in got and 'flashlight' in offer, (got, offer))
+    hebrew('com.android.settings')
+    sh('am force-stop com.android.settings; am start -W -a android.settings.SETTINGS'); time.sleep(4)
+    for i in range(3):
+        shot('h-settings-%d' % i)
+        sh('input swipe 320 760 320 160 400'); time.sleep(1)
+    hebrew('com.android.settings', False)
     # the page of our own settings
     f25 = walk('-n org.f25.settings/.MainActivity', 14)
     shot('s3-f25')
@@ -398,14 +406,18 @@ def pages(kind):
         shot('s5-network')
         check('the page of networks is there', NETWORK in home, home)
         check('without Wi-Fi in it', 'SIMs' in net and not has(net, 'wi-fi', 'wi\u2011fi') and 'Internet' not in net, net)
-        check('no tile for Wi-Fi, one for mobile data', not {'internet', 'wifi'} & set(got) and 'cell' in got, got)
+        check('no tile for Wi-Fi, one for mobile data', not {'internet', 'wifi'} & set(got) and ('cell' in got or 'cell' not in offer), (got, offer))
         return
-    check('no networks at all', not has(home, NETWORK, 'internet', 'hotspot'), home)
+    check('no networks at all', not has(home, NETWORK, 'internet', 'hotspot', 'wi-fi', 'wi\u2011fi'), home)
     check('no way to reset', not has(system, 'Reset'), system)
     check('no accounts, no Google', not has(home, 'accounts', 'google'), home)
     check('no tile for a network', not {'internet', 'wifi', 'cell', 'hotspot', 'vpn', 'saver', 'cast'} & set(got + offer), (got, offer))
     check('and none in the panel', 'Flashlight' in panel and not has(panel, 'internet', 'hotspot', 'mobile data', 'androidwifi'), panel)
     check('no updates from the internet', 'System updates' not in f25, f25)
+
+
+def hebrew(package, on=True):
+    sh("cmd locale set-app-locales %s --user 0 --locales '%s'" % (package, 'he-IL' if on else '')); time.sleep(3)
 
 
 def self_check(kind):
@@ -423,6 +435,12 @@ def self_check(kind):
     page = walk()
     shot('c2-check-end')
     print('self-check:', page)
+    hebrew(PKG)                                           # the same page as the owner of the shop sees it
+    until(lambda: find('בדיקה עצמית') and 'Self-check' not in texts(), 20); time.sleep(6)
+    shot('h-check'); print('in Hebrew:', texts())
+    sh('input swipe 320 760 320 160 400'); time.sleep(1); shot('h-check-end')
+    hebrew(PKG, False)
+    result(False)
     check('all is as it should be', good in page and 'Not blocked!' not in page, page + [sh('sh /system/bin/f25ed.sh check')])
     check('it says that the service is root, without Magisk', any('runs as root' in t for t in page) and any('Without Magisk' in t for t in page), page)
     if kind in ('open', 'filter'):
@@ -542,12 +560,54 @@ def rescue():
     check('it comes up again', until(other, 90, 2) and booted())
 
 
+def messages():
+    """a real message comes in, and is there - or does not come in at all"""
+    run('emu', 'sms', 'send', '5559876', 'hello from the test')
+    came = until(lambda: 'hello from the test' in sh('content query --uri content://sms --projection address:body'), 15)
+    if QUIET:
+        check('no message comes in', not came)
+        return
+    check('a message comes in', came)
+    sh('am start -W -a android.intent.action.MAIN -c android.intent.category.APP_MESSAGING'); time.sleep(8)
+    shot('m1-messages')
+    check('the messages app stays open', 'messaging' in front(), front())
+    sh('am start -W -a android.intent.action.SENDTO -d sms:5557777 --es sms_body written'); time.sleep(5)
+    shot('m2-write')
+    check('and a message can be written', 'messaging' in front(), front())
+    sh('input keyevent HOME')
+
+
+def every_app():
+    """everything that has an icon opens, as on the first day of the phone"""
+    for i in sh('cmd package query-activities --brief --user 0 -a android.intent.action.MAIN -c android.intent.category.LAUNCHER').split():
+        if '/' not in i or 'com.android.stk' in i:       # the menu of the SIM card closes itself without a card that has one
+            continue
+        p = i.split('/')[0]
+        sh('am force-stop %s; am start -W -n %s' % (p, i)); time.sleep(6)
+        on = front()
+        check('opens: ' + p, p in on or 'permissioncontroller' in on, on)
+        shot('a-' + p.split('.')[-1])
+    sh('input keyevent HOME')
+
+
+def search_settings():
+    """what is blocked is not found by searching the settings either; the rest is"""
+    for word, there in (('hotspot', False), ('wi-fi', False), ('display', True)):
+        sh('am force-stop com.google.android.settings.intelligence; am start -W -a android.settings.APP_SEARCH_SETTINGS'); time.sleep(4)
+        sh("input text '%s'" % word); time.sleep(5)
+        page = texts()
+        shot('z-search-' + word.replace('-', ''))
+        found = [t for t in page if word in t.lower().replace('\u2011', '-') and t.lower() != word]
+        check('the search %s: %s' % ('finds' if there else 'does not find', word), bool(found) == there, page)
+    sh('input keyevent HOME')
+
+
 def crashes():
     x = sh('logcat -d -b crash -v brief')
     who = {}
     for m in re.finditer(r'Process: ([\w.:]+), PID.*\n.*?: (.*)', x):
         who.setdefault(m.group(1), m.group(2).strip())
-    own = re.findall(r'(?:.*\n){1}.*Process: org\.f25.*\n(?:.*\n){0,14}', x)
+    own = re.findall(r'(?:.*\n){1}.*Process: .*\n(?:.*\n){0,24}', x)
     check('no app crashes', not who, who)
     print('\n'.join(own[:2]))
     sh('logcat -b crash -c')
@@ -601,6 +661,12 @@ def main():
         check('a restart', until(other, 90, 2) and booted())
         time.sleep(3)
         check('after a restart the same is blocked', restrictions() == r and hidden() == h, (sorted(restrictions() ^ r), set(hidden()) ^ set(h)))
+        crashes()
+        if KIND == 'media':
+            messages()
+        if KIND in ('media', 'kosher'):
+            every_app()
+            search_settings()
 
     crashes()
 

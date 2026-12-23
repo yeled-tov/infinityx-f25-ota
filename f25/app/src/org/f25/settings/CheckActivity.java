@@ -145,7 +145,7 @@ public class CheckActivity extends CardsActivity {
             case "no_apk": return restricted("no_install_unknown_sources", "no_install_unknown_sources_globally");
             case "no_install": return restricted("no_install_apps", "no_install_unknown_sources");
             case "no_uninstall": return restricted("no_uninstall_apps");
-            case "no_gms": return gone("com.google.android.gms", "com.android.vending");
+            case "no_gms": return says("gms") && gone("com.android.vending");
             case "no_browser":
                 return gone("com.android.chrome") && nobody(new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.example.com")).addCategory(Intent.CATEGORY_BROWSABLE));
             case "no_youtube": return gone(YOUTUBE);
