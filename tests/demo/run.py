@@ -98,6 +98,10 @@ for kind, title in KINDS:
             check('switch "%s"' % t, tap(t))
         shot('2-custom-end')
         check('next', tap('המשך'))
+    if kind == 'media':
+        check('with messages or without', until(lambda: shows('עם הודעות') and shows('בלי הודעות'), 8))
+        shot('3-messages')
+        check('without', tap('בלי הודעות'))
     time.sleep(1)
     if kind == 'open':
         shot('1-codes')
@@ -120,6 +124,8 @@ for kind, title in KINDS:
     ok = until(lambda: shows('כך הטלפון ייראה'), 40)
     check(kind + ': the phone that comes out', ok, [t for t, c, b, k in nodes() if t])
     shot(kind + '-result')
+    if kind == 'media':
+        check('the block of messages is listed', tap('בלי הודעות SMS'))
     down()
     shot(kind + '-result-end')
     check(kind + ': again', tap('להתחיל מחדש'))

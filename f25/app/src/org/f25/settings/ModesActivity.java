@@ -51,8 +51,8 @@ public class ModesActivity extends CardsActivity {
         card(R.string.modes_add);
         if (!shabbat) add(R.string.mode_new_shabbat, R.string.mode_new_shabbat_sum, Mode.SHABBAT);
         add(R.string.mode_new_time, R.string.mode_new_time_sum, Mode.TIME);
-        add(R.string.mode_new_wifi, R.string.mode_new_wifi_sum, Mode.WIFI);
-        add(R.string.mode_new_bluetooth, R.string.mode_new_bluetooth_sum, Mode.BLUETOOTH);
+        if (!EditionActivity.isBlocked(this, "no_wifi", "no_net")) add(R.string.mode_new_wifi, R.string.mode_new_wifi_sum, Mode.WIFI);
+        if (!EditionActivity.isBlocked(this, "no_bluetooth")) add(R.string.mode_new_bluetooth, R.string.mode_new_bluetooth_sum, Mode.BLUETOOTH);
 
         card(0);
         note(getString(R.string.modes_hint));

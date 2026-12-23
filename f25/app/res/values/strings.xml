@@ -401,7 +401,12 @@
     <string name="ed_custom">Made to measure</string>
     <string name="ed_custom_sum">You choose what to block: internet, Wi-Fi, store, camera and more</string>
     <string name="ed_media">Kosher, with player and camera</string>
-    <string name="ed_media_sum">Calls, messages, music, photos. No internet, no store and no installing</string>
+    <string name="ed_media_sum">Calls, music and photos, with messages or without. No internet and no store</string>
+    <string name="ed_sms_ask">With text messages or without?</string>
+    <string name="ed_sms_yes">With messages</string>
+    <string name="ed_sms_yes_sum">Text messages can be sent and received</string>
+    <string name="ed_sms_no">Without messages</string>
+    <string name="ed_sms_no_sum">The messages app is gone, and none can be received</string>
     <string name="ed_kosher">Fully kosher</string>
     <string name="ed_kosher_sum">Calls, contacts, clock and calculator only</string>
     <string name="ed_custom_hint">What is switched on is blocked</string>
@@ -465,6 +470,7 @@
     <string name="ed_no_location">No location</string>
     <string name="ed_no_time">No changing of date and time</string>
     <string name="ed_blocked">Blocked in this phone</string>
+    <string name="ed_not_shown">What is blocked does not appear in the settings or the quick settings at all.</string>
     <string name="ed_nothing_blocked">Only the developer options</string>
     <string name="ed_get">Installing the filter</string>
     <string name="ed_get_sum">The newest FilterPhone is downloaded and becomes the manager of this phone</string>
@@ -510,5 +516,41 @@
     <plurals name="player_songs">
         <item quantity="one">%d file</item>
         <item quantity="other">%d files</item>
+    </plurals>
+
+    <!-- does the phone block what it should (CheckActivity) -->
+    <string name="ck_title">Self-check</string>
+    <string name="ck_sum">The phone checks that everything chosen is really blocked, and that calls will work</string>
+    <string name="ck_running">Checking…</string>
+    <string name="ck_good">Everything is blocked as it should be</string>
+    <string name="ck_good_open">The phone is open, and all is well</string>
+    <string name="ck_again">Check again</string>
+    <string name="ck_not">Not blocked!</string>
+    <string name="ck_net">A real attempt to reach the internet failed, and the firewall is on</string>
+    <string name="ck_always">What protects the choice</string>
+    <string name="ck_dev">Developer options and the connection to a computer are closed</string>
+    <string name="ck_dev_open">Developer options are open now. Dial their code again to close them</string>
+    <string name="ck_safe">No safe mode and no second user</string>
+    <string name="ck_rows">What is blocked is not in the settings or the quick settings</string>
+    <string name="ck_rows_sum">%1$d rows were taken out of the settings</string>
+    <string name="ck_hidden">%1$d apps are hidden</string>
+    <string name="ck_keep">The choice survives a factory reset</string>
+    <string name="ck_volte">Calls over the new network (VoLTE)</string>
+    <string name="ck_ims">The VoLTE part is installed</string>
+    <string name="ck_ims_no">The VoLTE part is missing</string>
+    <string name="ck_ims_on">The phone is connected to the network of the calls</string>
+    <string name="ck_ims_off">The phone is not connected to the network of the calls yet</string>
+    <string name="ck_ims_off_sum">After switching on it takes a minute or two, and reception</string>
+    <string name="ck_no_sim">No SIM card</string>
+    <string name="ck_no_sim_sum">A card is needed to check that calls work</string>
+    <string name="ck_root">The permission of the system</string>
+    <string name="ck_root_ok">The service that blocks runs as root, from the system itself</string>
+    <string name="ck_root_no">The service that blocks did not answer</string>
+    <string name="ck_no_magisk">Without Magisk (%1$s)</string>
+    <string name="ck_magisk">This phone has Magisk, but the service does not use it (%1$s)</string>
+    <string name="ck_left">The apps that can be seen</string>
+    <plurals name="ck_bad">
+        <item quantity="one">One thing is not right</item>
+        <item quantity="other">%1$d things are not right</item>
     </plurals>
 </resources>

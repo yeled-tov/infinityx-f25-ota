@@ -36,11 +36,11 @@ jobs:
   try:
     needs: app
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        edition: [open, filter, custom, media, kosher, rescue]
+        edition: [open, filter, custom, media, quiet, kosher, rescue]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -51,6 +51,14 @@ jobs:
         run: |
           export PATH=$ANDROID_HOME/platform-tools:$PATH
           bash tests/emulator.sh writable
+          # the emulator's own settings get the same change as the phone's (scripts/settings_patch.sh)
+          P=$(adb shell pm path com.android.settings | tr -d '\r' | sed -n 's/^package://p;q'); echo "$P"
+          adb pull -q "$P" settings-orig.apk
+          curl -fL --retry 5 -s -o apktool.jar https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar
+          echo "dbf930b076c6b9be08d57c449cacefc3bdd6b71ebd59b3066fc0e1f5b14f9423  apktool.jar" | sha256sum -c -
+          bash scripts/settings_patch.sh "$PWD/apktool.jar" settings-orig.apk settings-new.apk settings-work
+          adb push settings-new.apk "$P"
+          adb shell "rm -rf $(dirname "$P")/oat; ls -lR $(dirname "$P")"
           adb shell mkdir -p /system/priv-app/F25Settings
           adb push F25Settings.apk /system/priv-app/F25Settings/
           adb push f25/system/etc/permissions/privapp-permissions-f25.xml /system/etc/permissions/

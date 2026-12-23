@@ -19,8 +19,9 @@ Two steps, with apktool (d / b) run by the caller in between:
   apktool d -r APK -> DIR
   patch_strip.py inject DIR TARGET WHICH        # edit smali + drop in H.smali; exit 3 = anchor gone (skip, keep stock)
   patch_strip.py settings DIR                   # launcher only: our entry in its settings list (P.smali); same exit codes
+  patch_strip.py hide DIR DEXES                 # Settings only: rows that are blocked are not shown (X.smali); writes the dex names
   apktool b DIR -> BUILT.apk
-  patch_strip.py splice ORIG.apk BUILT.apk DEX OUT.apk   # swap the one dex, re-attach the signing block, verify cert
+  patch_strip.py splice ORIG.apk BUILT.apk DEX OUT.apk   # swap the dex (or a,b), re-attach the signing block, verify cert
 
 TARGET is a .smali file, or a directory whose every .smali with a date format is patched, under DIR (its top smali
 dir name picks the dex, e.g. smali_classes2 -> classes2.dex). WHICH: 0 = home switch, 1 = lock switch.
@@ -142,6 +143,68 @@ def settings(src_dir):
     return 0
 
 
+# ---------------------------------------------------------------- Settings without the rows that are blocked
+
+def _find(src_dir, name):
+    """(path, "classesN.dex") of a class in whichever dex it is"""
+    for d in sorted(os.listdir(src_dir)):
+        m = re.match(r"smali(?:_(classes\d+))?$", d)
+        p = os.path.join(src_dir, d, *name.split("/"))
+        if m and os.path.isfile(p):
+            return p, (m.group(1) or "classes") + ".dex"
+    return None, None
+
+
+def hide(src_dir, dexes_out):
+    """Every page asks Preference.isVisible for each of its rows, whatever built the page: there X.hidden is asked first."""
+    path, dex = _find(src_dir, "androidx/preference/Preference.smali")
+    if not path:
+        print("patch_strip: no Preference class")
+        return 3
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    text, n = re.subn(
+        r"(\.method public (?:final )?isVisible\(\)Z\n)\s*\.locals \d+\n(?:\s*(?:\.line \d+)?\n)*"
+        r"(\s*iget-boolean (p0|v0), p0, Landroidx/preference/Preference;->mVisible:Z\n(?:\s*(?:\.line \d+)?\n)*\s*return \3\n\s*\.end method)",
+        r"\1    .locals 1\n\n    invoke-static {p0}, Lorg/f25/heb/X;->hidden(Landroidx/preference/Preference;)Z\n\n    move-result v0\n\n"
+        r"    if-eqz v0, :own\n\n    const/4 v0, 0x0\n\n    return v0\n\n    :own\n\2", text)
+    if n != 1:
+        print("patch_strip: isVisible is not as expected (%d matches)" % n)
+        return 3
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+    # the helper goes where there is most room: the first dex is a few methods away from the limit of 65536
+    room = min((d for d in os.listdir(src_dir) if re.match(r"smali(_classes\d+)?$", d)),
+               key=lambda d: (sum(len(f) for _, _, f in os.walk(os.path.join(src_dir, d))), d))
+    _drop_helper(src_dir, room, "X.smali")
+    dexes = [dex]
+    if (room[6:] or "classes") + ".dex" not in dexes:
+        dexes.append((room[6:] or "classes") + ".dex")
+
+    path, dex = _find(src_dir, "com/android/settings/search/SettingsSearchIndexablesProvider.smali")
+    n = 0
+    if path:
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        text, n = re.subn(
+            r"(invoke-super \{[^}]*\}, [^\n]*->queryNonIndexableKeys\(\[Ljava/lang/String;\)Landroid/database/MatrixCursor;\n"
+            r"(?:\s*(?:\.line \d+)?\n)*\s*move-result-object ([vp]\d+)\n(?:\s*(?:\.line \d+)?\n)*"
+            r"\s*invoke-virtual \{p0\}, [^\n]*->getContext\(\)Landroid/content/Context;\n(?:\s*(?:\.line \d+)?\n)*"
+            r"\s*move-result-object ([vp]\d+)\n)",
+            r"\1\n    invoke-static {\3, \2}, Lorg/f25/heb/X;->rows(Landroid/content/Context;Landroid/database/MatrixCursor;)V\n", text)
+        if n == 1:
+            with open(path, "w", encoding="utf-8", newline="\n") as f:
+                f.write(text)
+            if dex not in dexes:
+                dexes.append(dex)
+    if n != 1:
+        print("::warning::the search of the settings is not as expected (%d matches): blocked rows can still be found by searching" % n)
+    with open(dexes_out, "w", encoding="utf-8") as f:
+        f.write(",".join(dexes))
+    print("patch_strip: blocked rows are left out of Settings (%s)" % ", ".join(dexes))
+    return 0
+
+
 # ---------------------------------------------------------------- splice
 
 def _cd_offset(d):
@@ -191,7 +254,7 @@ def splice(orig_path, built_path, dexname, out_path):
 
     zorig = zipfile.ZipFile(orig_path)
     zbuilt = zipfile.ZipFile(built_path)
-    new_dex = zbuilt.read(dexname)
+    new_dex = {n: zbuilt.read(n) for n in dexname.split(",")}
 
     out = bytearray()
     central = []
@@ -200,29 +263,29 @@ def splice(orig_path, built_path, dexname, out_path):
         name = info.filename
         if name.endswith("/"):
             continue
-        data = new_dex if name == dexname else zorig.read(name)
-        stored = (info.compress_type == zipfile.ZIP_STORED) or name == dexname
-        if stored:
-            raw = data
-            method = 0
+        # everything else keeps the bytes it has, so the file does not grow
+        o = info.header_offset
+        at = o + 30 + sum(struct.unpack_from("<HH", orig, o + 26))
+        if name in new_dex:
+            raw = new_dex[name]
+            method, crc, size = 0, zlib.crc32(raw) & 0xffffffff, len(raw)
         else:
-            co = zlib.compressobj(6, zlib.DEFLATED, -15)
-            raw = co.compress(data) + co.flush()
-            method = 8
-        crc = zlib.crc32(data) & 0xffffffff
+            raw = orig[at:at + info.compress_size]
+            method, crc, size = info.compress_type, info.CRC, info.file_size
+        stored = method == 0
         # local header
         lho = len(out)
         extra = b""
         if stored:
             # zipalign: pad extra so the data starts 4-byte aligned (4096 for .so)
-            align = 4096 if name.endswith(".so") else 4
+            align = 4 if not name.endswith(".so") else 16384 if at % 16384 == 0 else 4096
             header_end = lho + 30 + len(name)
             pad = (-header_end) % align
             extra = b"\x00" * pad
         out += struct.pack("<IHHHHHIIIHH", 0x04034b50, 20, 0, method, 0, 0,
-                           crc, len(raw), len(data), len(name), len(extra))
+                           crc, len(raw), size, len(name), len(extra))
         out += name.encode("utf-8") + extra + raw
-        central.append((name, method, crc, len(raw), len(data), lho))
+        central.append((name, method, crc, len(raw), size, lho))
         count += 1
 
     # carry the original signing block over verbatim, immediately before the central directory
@@ -245,7 +308,9 @@ def splice(orig_path, built_path, dexname, out_path):
         raise SystemExit("splice: certificate changed (%s -> %s) - aborting" % (a, b))
     # sanity: the output must still open as a zip and contain the new dex
     z = zipfile.ZipFile(out_path)
-    assert z.read(dexname) == new_dex, "dex mismatch in output"
+    for n, data in new_dex.items():
+        assert z.read(n) == data, "dex mismatch in output"
+    assert z.testzip() is None, "a damaged entry in the output"
     print("patch_strip: spliced %s into %s; signing certificate preserved (%s)" % (dexname, os.path.basename(out_path), b[:16]))
     return 0
 
@@ -257,6 +322,8 @@ def main(argv):
         return inject(argv[2], argv[3].replace("\\", "/"), int(argv[4]) if len(argv) > 4 else 0)
     if len(argv) == 3 and argv[1] == "settings":
         return settings(argv[2])
+    if len(argv) == 4 and argv[1] == "hide":
+        return hide(argv[2], argv[3])
     if len(argv) == 6 and argv[1] == "splice":
         return splice(argv[2], argv[3], argv[4], argv[5])
     print(__doc__)

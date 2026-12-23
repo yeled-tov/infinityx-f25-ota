@@ -28,6 +28,9 @@
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- the self-check (CheckActivity): it tries to reach the internet, and looks whether hidden apps are really gone -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
 
     <!-- the app list for "open an app" -->
     <queries>
@@ -255,6 +258,13 @@
             android:exported="false"
             android:label="@string/ed_title"
             android:launchMode="singleTask"
+            android:theme="@style/Edition" />
+        <activity
+            android:name=".CheckActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:label="@string/ck_title"
             android:theme="@style/Edition" />
         <activity-alias
             android:name=".EditionHome"

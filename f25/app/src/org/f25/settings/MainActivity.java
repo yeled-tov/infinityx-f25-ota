@@ -112,6 +112,7 @@ public class MainActivity extends Activity {
      * always takes the newest one, from any older update).
      */
     private void autoCheck() {
+        if (EditionActivity.offline(this)) return;
         Map<String, String> o = readKv(otaFile);
         String phase = o.containsKey("phase") ? o.get("phase") : "idle";
         if (busy(phase) || "ready_reboot".equals(phase) || "commit_done".equals(phase)) return;
@@ -565,8 +566,11 @@ public class MainActivity extends Activity {
         page.setPadding(dp(16), dp(8), dp(16), dp(32));
         scroll.addView(page);
 
-        buildBanner();
-        buildUpdates();
+        final boolean offline = EditionActivity.offline(this);      // what is blocked in this phone is not shown
+        if (!offline) {
+            buildBanner();
+            buildUpdates();
+        }
 
         card(R.string.sec_speaker);
         hint(R.string.speaker_hint);
@@ -627,9 +631,9 @@ public class MainActivity extends Activity {
 
         card(R.string.sec_calls);
         switchRow(R.string.ims_title, R.string.ims_summary, "ims_fix");
-        linkRow(R.string.volte_title, R.string.volte_summary,
+        if (!EditionActivity.isBlocked(this, "no_data", "no_net")) linkRow(R.string.volte_title, R.string.volte_summary,
                 Settings.ACTION_DATA_ROAMING_SETTINGS, Settings.ACTION_WIRELESS_SETTINGS);
-        linkRow(R.string.wfc_title, R.string.wfc_summary,
+        if (!EditionActivity.isBlocked(this, "no_wifi", "no_net")) linkRow(R.string.wfc_title, R.string.wfc_summary,
                 "android.settings.WIFI_CALLING_SETTINGS", Settings.ACTION_DATA_ROAMING_SETTINGS);
 
         card(R.string.sec_quiet);
@@ -639,8 +643,8 @@ public class MainActivity extends Activity {
         Intent bcr = getPackageManager().getLaunchIntentForPackage("com.chiller3.bcr");
         if (bcr != null) openRow(R.string.rec_title, R.string.rec_summary, bcr);
 
-        card(R.string.sec_screen);
-        openRow(R.string.hold_link_title, R.string.hold_link_sum, new Intent(this, TranslateSettingsActivity.class));
+        if (!offline) card(R.string.sec_screen);
+        if (!offline) openRow(R.string.hold_link_title, R.string.hold_link_sum, new Intent(this, TranslateSettingsActivity.class));
 
         card(R.string.sec_battery);
         chargeRows();
@@ -650,7 +654,7 @@ public class MainActivity extends Activity {
         openRow(R.string.zmanim_title, R.string.zmanim_link_sum, new Intent(this, ZmanimActivity.class));
 
         card(R.string.sec_other);
-        switchRow(R.string.cts_title, R.string.cts_summary, "cts");
+        if (!EditionActivity.isBlocked(this, "no_gms")) switchRow(R.string.cts_title, R.string.cts_summary, "cts");
         switchRow(R.string.pcs_title, R.string.pcs_summary, "pcs_fix");
         switchRow(R.string.ui_title, R.string.ui_summary, "ui_boost");
         return scroll;

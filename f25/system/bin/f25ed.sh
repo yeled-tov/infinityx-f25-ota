@@ -7,6 +7,8 @@
 #   f25ed.sh boot         when the phone is up: put everything in force again
 #   f25ed.sh request      the app wrote a request (edition.req in its folder)
 #   f25ed.sh show         what is in force (root shell)
+#   f25ed.sh check        whether it really is (root shell)
+#   f25ed.sh is ITEM...   is one of these blocked? (for f25d.sh)
 #
 # A phone that was already in use when this came to it (an update) is edition 0: nothing about it changes.
 # The state is kept twice: in /data, and in a small partition that a factory reset does not erase - so a reset does not
@@ -18,6 +20,7 @@ SYS=${F25ED_SYS:-/data/system}
 OWN=$SYS/f25
 KEEP=${F25ED_KEEP:-/mnt/vendor/nvcfg/f25}
 CODES=/system/etc/f25-codes                  # "menu=..." and "dev=..." that open every phone, if the builder set them
+IMS=${F25ED_IMS:-/system/etc/f25-ims.apk.gz}      # MediaTek's part for calls over the network (VoLTE)
 FILTER=${F25ED_FILTER:-/system/etc/f25-filter}   # which filter: where it is downloaded, its package, who signs it
 HOME_PAGE=$PKG/.EditionHome
 ST=$OWN/edition
@@ -48,10 +51,13 @@ blocked() {
     case "$(edition)" in
         0|1) return 1 ;;
         2) [ "$(val "$1")" = 1 ] ;;
-        *) case " $(preset "$(edition)") " in *" $1 "*) true ;; *) false ;; esac ;;
+        # the kosher phone with a player comes with text messages or without
+        *) case " $(preset "$(edition)") " in *" $1 "*) true ;; *) [ "$1" = no_sms ] && [ "$(edition)" = 3 ] && [ "$(val no_sms)" = 1 ] ;; esac ;;
     esac
 }
 strict() { case "$(edition)" in 3|4) true ;; *) false ;; esac; }
+# no way to the internet at all
+offline() { blocked no_net || { blocked no_wifi && blocked no_data; }; }
 
 # save FILE: this becomes the state, in both places
 save() {
@@ -111,6 +117,7 @@ restrictions() {
     rule no_config_location no_location
     rule no_config_date_time no_time
     rule no_factory_reset no_reset
+    rule no_network_reset no_wifi no_data no_net
     rule no_camera no_camera
     # in every blocked phone: no second user and no safe mode to go around the blocks
     v=0; [ "$(edition)" -ge 2 ] && v=1
@@ -118,9 +125,110 @@ restrictions() {
     dev_apply
 }
 
+# ---------- what is blocked is not there ----------
+# The rows of the settings by their keys. Our Settings leaves out every row whose key is in the global setting f25_hide, on
+# all pages and in its search (scripts/patch_strip.py hide).
+rows() {
+    out=
+    for i in $ITEMS; do
+        blocked "$i" || { offline && case "$i" in no_wifi|no_data|no_hotspot|no_vpn) true ;; *) false ;; esac; } || continue
+        case "$i" in
+            no_wifi) set -- internet_settings wifi_calling wifi_display_settings wifi_ip_address saved_accesspoints_wifi_mac_address \
+                wifi_mac_address wifi_standard_icon location_services_wifi_scanning change_wifi_state install_wifi_certificate \
+                sleep_mode_wifi_toggle network_reset_bluetooth_wifi_pref ;;
+            no_data) set -- main_toggle_mobile_data provider_model_mobile_network mobile_network_list restrict_background_parent_entry \
+                data_saver unrestricted_access sleep_mode_cellular_toggle network_reset_mobile_network_settings_pref mobile_data_enable \
+                auto_data_switch data_usage_summary billing_preference button_roaming_key ;;
+            no_roaming) set -- button_roaming_key ;;
+            no_hotspot) set -- tether_settings event_hotspot ;;
+            no_vpn) set -- vpn_settings event_vpn ;;
+            no_bluetooth) set -- top_level_connected_devices bluetooth_switchbar_screen bt_address bluetooth_show_battery qs_bt_show_dialog ;;
+            no_apk|no_install) set -- manage_external_sources ;;
+            no_gms) set -- top_level_services top_level_wb ;;
+            no_camera) set -- privacy_camera_toggle ;;
+            no_sms) set -- premium_sms disable_flash_sms ;;
+            no_usb) set -- default_usb_configuration ;;
+            no_accounts) set -- top_level_accounts top_level_accounts_and_backup ;;
+            no_location) set -- top_level_location ;;
+            no_time) set -- date_time_settings ;;
+            no_reset) set -- factory_reset factory_reset_demo_user ;;
+            *) continue ;;
+        esac
+        out="$out $*"
+    done
+    # without internet the whole page of networks goes; the airplane mode stays in the quick settings
+    offline && out="$out top_level_network private_dns_settings adaptive_connectivity
+        data_settings cellular_security_network_internet network_traffic_mode qs_show_data_usage software_update_category system_update_settings
+        additional_system_update_settings location_data_sharing_updates privacy_app_data_sharing_updates"
+    strict && out="$out reset_dashboard system_multiuser"
+    [ "$(edition)" -ge 2 ] && out="$out radio_info_settings"
+    all=,
+    for i in $out; do
+        # the shop needs the pages of the SIM when it opened the phone with its second code
+        case "$(val dev_open):$i" in 1:mobile_network_list|1:top_level_network|1:radio_info_settings) continue ;; esac
+        case "$all" in *",$i,"*) ;; *) all="$all$i," ;; esac
+    done
+    if [ "$all" = , ]; then settings delete global f25_hide > /dev/null 2>&1; else settings put global f25_hide "$all"; fi
+}
+
+# The tiles of the quick settings: the ones that are blocked are taken out of the panel, and out of the list a tile can be
+# added from (a resource of SystemUI, covered by an overlay that Android makes here).
+TILES_OVERLAY=com.android.shell:f25_tiles
+TILES_LIST=com.android.systemui:string/quick_settings_tiles_stock
+tiles_gone() {
+    if blocked no_wifi || blocked no_net; then echo internet wifi infinity_internet cast; fi
+    if blocked no_data || blocked no_net; then echo internet cell dataswitch saver preferred_network; fi
+    if blocked no_hotspot || offline; then echo hotspot usb_tether vpn_tethering; fi
+    if blocked no_vpn || offline; then echo vpn vpn_tethering; fi
+    offline && echo sync dns
+    blocked no_bluetooth && echo bt
+    blocked no_location && echo location
+    blocked no_camera && echo cameratoggle qr_code_scanner
+    blocked no_gms && echo wallet
+    [ "$(edition)" -ge 2 ] && echo record_issue
+}
+# without LIST GONE: LIST (a,b,c) without the words of GONE
+without() { l=; for i in $(echo "$1" | tr ',' ' '); do case " $2 " in *" $i "*) ;; *) l="$l,$i" ;; esac; done; echo "${l#,}"; }
+# instead LIST NAME: NAME where "internet" was, once
+instead() { l=; for i in $(echo "$1" | tr ',' ' '); do [ "$i" = internet ] && i=$2; case ",$l," in *",$i,"*) ;; *) l="$l,$i" ;; esac; done; echo "${l#,}"; }
+tiles() {
+    f=$OWN/tiles; gone=$(echo $(tiles_gone)); now=$(settings get secure sysui_qs_tiles); [ "$now" = null ] && now=
+    if [ -z "$gone" ]; then
+        [ -f "$f" ] || return 0
+        cmd overlay disable --user 0 $TILES_OVERLAY > /dev/null 2>&1
+        was=$(val was "$f"); rm -f "$f"
+        [ -n "$was" ] && cmd statusbar set-tiles "$was" > /dev/null 2>&1
+        return 0
+    fi
+    system=$(getprop ro.build.version.incremental)
+    if [ ! -f "$f" ] || [ "$(val system "$f")" != "$system" ]; then     # the list as it is in this system
+        was=$(val was "$f"); [ -n "$was" ] || was=$now
+        cmd overlay disable --user 0 $TILES_OVERLAY > /dev/null 2>&1
+        printf 'system=%s\nwas=%s\nstock=%s\n' "$system" "$was" "$(cmd overlay lookup --user 0 com.android.systemui $TILES_LIST 2> /dev/null)" > "$f"
+    fi
+    offer=$(without "$(val stock "$f")" "$gone")
+    if [ -n "$offer" ]; then
+        if [ "$(val offer "$f")" != "$offer" ]; then
+            cmd overlay fabricate --target com.android.systemui --name f25_tiles $TILES_LIST 0x03 "$offer" > /dev/null 2>&1 || say "the list of tiles could not be changed"
+            { grep -v '^offer=' "$f"; echo "offer=$offer"; } > "$f.new"; mv -f "$f.new" "$f"
+        fi
+        cmd overlay enable --user 0 $TILES_OVERLAY > /dev/null 2>&1
+    fi
+    # what is in the panel. Where only one of Wi-Fi and mobile data is blocked, the other gets the place of "internet"
+    [ -n "$now" ] || now=internet,bt,flashlight,dnd,airplane,rotation,battery,screenrecord
+    case ",$now," in *,internet,*)
+        if ! offline; then
+            if blocked no_wifi; then now=$(instead "$now" cell); elif blocked no_data; then now=$(instead "$now" wifi); fi
+        fi ;;
+    esac
+    want=$(without "$now" "$gone")
+    [ "$want" = "$(settings get secure sysui_qs_tiles)" ] || cmd statusbar set-tiles "$want" > /dev/null 2>&1
+}
+
 # the developer options: closed in every edition, until the code for them is dialled
 dev_apply() {
     [ "$(edition)" = 0 ] && return
+    rows
     if [ "$(val dev_open)" = 1 ]; then
         restrict no_debugging_features 0
         settings put global development_settings_enabled 1
@@ -202,7 +310,7 @@ apps() {
     : > "$H.now"
     while read -r p w; do
         # without these the phone does not start, or cannot be used
-        case "$p" in android|com.android.systemui|com.android.phone|com.android.settings|com.android.launcher3|*.packageinstaller|*.permissioncontroller|$PKG) continue ;; esac
+        case "$p" in android|com.android.systemui|com.android.phone|com.mediatek.ims|me.phh.treble.app|com.android.settings|com.android.launcher3|*.packageinstaller|*.permissioncontroller|$PKG) continue ;; esac
         if ! grep -q "^$p " "$H.now"; then
             grep -q "^$p " "$H" || pm path "$p" < /dev/null > /dev/null 2>&1 || continue          # not on this phone
             pm hide --user 0 "$p" < /dev/null > /dev/null 2>&1
@@ -229,6 +337,38 @@ firewall() {
     done
 }
 
+# Calls over the network. Israel's networks closed 2G and 3G, so without VoLTE a phone cannot call; and VoLTE needs a part of
+# MediaTek's that this system does not have. It comes with us and is installed as an app, the way the Treble app does it (the
+# same file), because Android does not accept it as a part of the system. It belongs to the phone app (uid 1001), so no block
+# reaches it. Says yes if it was installed just now: the phone app has to start again with it.
+mediatek() { grep -qs mtkradioex "${F25ED_VINTF:-/vendor/etc/vintf/manifest.xml}"; }
+volte() {
+    [ -s "$IMS" ] && [ "$(edition)$(ls "$OWN/fresh" 2> /dev/null)" != 0 ] || return 1
+    mediatek || return 1
+    for p in volte_avail_ovr wfc_avail_ovr allow_ims_off; do [ "$(getprop persist.dbg.$p)" = 1 ] || setprop persist.dbg.$p 1; done
+    pm path com.mediatek.ims > /dev/null 2>&1 && return 1
+    for item in no_install_apps no_install_unknown_sources no_install_unknown_sources_globally; do restrict $item 0; done
+    f=$OWN/ims.apk; gzip -dc "$IMS" > "$f"
+    out=$(pm install --user 0 -r -S "$(stat -c %s "$f")" < "$f" 2>&1); rm -f "$f"
+    case "$out" in *Success*) say "VoLTE was installed"; return 0 ;; *) say "VoLTE: $out"; return 1 ;; esac
+}
+
+# The access point of VoLTE. The system knows it for the large networks; for a SIM of another one it is added, as the button
+# in the Treble app does. Waits for the SIM.
+volte_apn() {
+    [ "$(edition)" != 0 ] && [ -s "$IMS" ] && pm path com.mediatek.ims > /dev/null 2>&1 || return
+    n=0
+    until case "$(getprop gsm.sim.operator.numeric)" in *[0-9][0-9][0-9][0-9][0-9]*) true ;; *) false ;; esac; do n=$((n + 1)); [ $n -gt 90 ] && return; sleep 2; done
+    for net in $(getprop gsm.sim.operator.numeric | tr ',' ' '); do
+        case "$net" in *[!0-9]*|''|????) continue ;; esac
+        content query --uri content://telephony/carriers --projection _id:type --where "numeric=$net and type like '%ims%'" 2> /dev/null | grep -q '^Row' && continue
+        mnc=${net#???}
+        content insert --uri content://telephony/carriers --bind name:s:IMS --bind apn:s:ims --bind type:s:ims --bind numeric:s:$net \
+            --bind mcc:s:"${net%"$mnc"}" --bind mnc:s:"$mnc" --bind protocol:s:IPV4V6 --bind roaming_protocol:s:IPV4V6 --bind carrier_enabled:i:1 > /dev/null 2>&1 &&
+            say "an access point for VoLTE was added for $net"
+    done
+}
+
 # our own player, for phones where none can be installed (the system has none)
 player() {
     w=disable; { blocked no_play || blocked no_install; } && [ "$(edition)" != 4 ] && w=enable
@@ -242,7 +382,9 @@ player() {
 # settings pages of the system's builder that reach deeper than the blocks
 pages() {
     w=enable; [ "$(edition)" -ge 2 ] && w=disable
-    for c in me.phh.treble.app/.TopLevelSettingsActivity com.android.frameworks.core.batterystatsviewer/.BatteryConsumerPickerActivity; do
+    # the last two: *#*#4636#*#*, which has a switch for mobile data
+    for c in me.phh.treble.app/.TopLevelSettingsActivity com.android.frameworks.core.batterystatsviewer/.BatteryConsumerPickerActivity \
+        com.android.settings/.TestingSettingsBroadcastReceiver com.android.phone/.settings.RadioInfo; do
         pm path "${c%%/*}" > /dev/null 2>&1 && pm $w --user 0 "$c" > /dev/null 2>&1
     done
 }
@@ -301,6 +443,7 @@ enforce() {
     pages
     radios
     restrictions
+    tiles
     say "edition $(edition) is in force, $(cut -d" " -f1 "$OWN/hidden" | sort -u | grep -c .) apps hidden"
 }
 
@@ -435,8 +578,12 @@ boot() {
         # the choice is the home screen of this phone until it is made
         cmd package set-home-activity --user 0 "$HOME_PAGE" > /dev/null 2>&1
         am start --user 0 -n "$PKG/.EditionActivity" > /dev/null 2>&1
+        volte                                            # takes effect with the restart after the choice
         return
     fi
+    # the copy that survives a factory reset is there too
+    [ "$(edition)" = 0 ] || cmp -s "$ST" "$KEEP/edition" || { cp "$ST" "$OWN/w"; save "$OWN/w"; rm -f "$OWN/w"; }
+    new=; volte && [ ! -f "$OWN/volte" ] && { touch "$OWN/volte"; new=1; }      # a restart for it, once
     enforce
     if [ -f "$OWN/filter_first" ]; then
         tell
@@ -445,10 +592,44 @@ boot() {
         return
     fi
     if [ -f "$OWN/reset" ]; then strict && provisioned; rm -f "$OWN/reset"; fi
+    [ -n "$new" ] && { restart; return; }
     tell
     filter_show &
+    volte_apn &
 }
 provisioned() { settings put global device_provisioned 1; settings put secure user_setup_complete 1; }
+
+# ---------- the check ----------
+# What is really in force, looked up afresh, for the page that shows it (CheckActivity). The app looks at the blocks by itself;
+# here is what only root can see.
+yes() { if "$@" > /dev/null 2>&1; then echo 1; else echo 0; fi; }
+facts() {
+    echo "uid=$(id -u)"; echo "domain=$(id -Z 2> /dev/null)"
+    if [ -d /data/adb/magisk ]; then echo magisk=1; else echo magisk=0; fi
+    { offline || blocked no_wifi || blocked no_data; } && {
+        ok=1
+        for t in iptables ip6tables; do
+            $t -w -S f25net 2> /dev/null | grep -q -- '-j REJECT' || ok=0
+            { $t -w -S oem_out; $t -w -S OUTPUT; } 2> /dev/null | grep -q -- '-j f25net' || ok=0
+        done
+        echo "wall=$ok"
+    }
+    echo "wifi=$(yes sh -c 'cmd wifi status | head -1 | grep -qi enabled')"
+    echo "data=$(settings get global mobile_data)"
+    seen=" $(echo $(pm list packages --user 0 2> /dev/null | sed 's/^package://')) "; lost=0
+    [ -f "$OWN/hidden" ] && while read -r p w; do case "$seen" in *" $p "*) say "check: $p is not hidden"; lost=$((lost + 1)) ;; esac; done < "$OWN/hidden"
+    echo "hidden=$(cut -d' ' -f1 "$OWN/hidden" 2> /dev/null | sort -u | grep -c .)"; echo "shown=$lost"
+    if [ "$(settings get global f25_hide)" = null ]; then echo rows=0; else echo "rows=$(settings get global f25_hide | tr ',' '\n' | grep -c .)"; fi
+    t=0; here=",$(settings get secure sysui_qs_tiles),"; for i in $(tiles_gone); do case "$here" in *",$i,"*) t=$((t + 1)) ;; esac; done; echo "tiles=$t"
+    echo "keep=$(yes cmp "$ST" "$KEEP/edition")"
+    echo "adb=$(settings get global adb_enabled)"
+    blocked filter && echo "filter=$(yes filter_on)"
+    # VoLTE: is its part here, and is the phone connected to the network of the calls
+    mediatek && echo "ims=$(yes pm path com.mediatek.ims)"
+    echo "ims_on=$(yes sh -c "dumpsys connectivity | grep 'NetworkAgentInfo{' | grep -i 'extra: ims' | grep -q CONNECTED")"
+    echo "sim=$(getprop gsm.sim.state)"
+    echo "t=$(date +%s)"
+}
 
 # ---------- requests of the app ----------
 request() {
@@ -469,6 +650,7 @@ request() {
                 say "developer options: $(val dev_open)"
             fi ;;
         choose) choose "$q" ;;
+        check) facts | give check ;;
         close) rm -f "$OWN/open"; tell ;;
         # only while a choice is open, or while a phone waits for its filter
         filter_get) { allowed || [ -f "$OWN/filter_first" ]; } && setsid sh "$0" filter-get > /dev/null 2>&1 < /dev/null & ;;
@@ -522,6 +704,7 @@ choose() {
         echo "edition=$e"; echo "salt=$s"
         if digits "$new"; then echo "menu=$(digest "$s" "$new")"; elif [ -n "$(val menu)" ]; then echo "menu=$(val menu)"; fi
         if digits "$ndev"; then echo "dev=$(digest "$s" "$ndev")"; elif [ -n "$(val dev)" ]; then echo "dev=$(val dev)"; fi
+        [ "$e" = 3 ] && [ "$(val no_sms "$1")" = 1 ] && echo "no_sms=1"
         if [ "$e" = 2 ]; then for i in $ITEMS; do [ "$(val "$i" "$1")" = 1 ] && echo "$i=1"; done; fi
         echo "end=1"
     } > "$w"
@@ -557,7 +740,9 @@ case "$1" in
     boot) boot ;;
     request) request ;;
     filter-get) filter_get ;;
+    check) facts ;;
+    is) shift; for i in "$@"; do blocked "$i" && exit 0; done; exit 1 ;;
     show) echo "edition $(edition)"; for i in $ITEMS; do blocked "$i" && echo "  $i"; done; echo "hidden:"; cat "$OWN/hidden" 2> /dev/null ;;
-    *) sed -n '2,12p' "$0" ;;
+    *) sed -n '2,14p' "$0" ;;
 esac
 exit 0

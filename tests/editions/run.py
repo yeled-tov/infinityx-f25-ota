@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Tries one edition from start to end on an emulator: the first start, the choice on the screen, the restart, what is
-really blocked, the codes in the dialer, and the way back to an open phone. usage: run.py open|filter|custom|media|kosher|rescue OUT_DIR
+really blocked, the codes in the dialer, and the way back to an open phone. usage: run.py open|filter|custom|media|quiet|kosher|rescue OUT_DIR
+"media" is the kosher phone with a player and with text messages, "quiet" the same without them.
 "filter" gets a stand-in filter from this computer (stand-in/build.sh, folder "filter"), "rescue" hides something Android cannot start without, and the phone has to help itself."""
 import os
 import re
@@ -9,6 +10,9 @@ import sys
 import time
 
 KIND, OUT = sys.argv[1], sys.argv[2]
+QUIET = KIND == 'quiet'
+if QUIET:
+    KIND = 'media'
 REAL = os.environ.get('F25_REAL') == '1'                 # the real filter instead of the stand-in (filter-real.yml)
 os.makedirs(OUT, exist_ok=True)
 MENU, DEV = '45678', '98765'
@@ -47,7 +51,7 @@ def until(f, seconds=60, step=1.0):
 
 def shot(name):
     b = subprocess.run(['adb', 'exec-out', 'screencap', '-p'], capture_output=True, timeout=60).stdout
-    open('%s/%s-%s.png' % (OUT, KIND, name), 'wb').write(b)
+    open('%s/%s-%s.png' % (OUT, 'quiet' if QUIET else KIND, name), 'wb').write(b)
 
 
 def nodes():
@@ -71,6 +75,27 @@ def find(text, exact=True):
         if (t == text if exact else text in t) and b[3] - b[1] > 8:
             return b
     return None
+
+
+def texts():
+    return [t for t, c, b in nodes() if t]
+
+
+def walk(start='', most=9):
+    """every text on a page, from its top to its end. start: how to open it"""
+    if start:
+        sh('am force-stop com.android.settings; am start -W ' + start)
+        time.sleep(3)
+    all_, last = [], None
+    for _ in range(most):
+        now = texts()
+        if now == last:
+            break
+        all_ += [t for t in now if t not in all_]
+        last = now
+        sh('input swipe 320 760 320 330 400')
+        time.sleep(0.8)
+    return all_
 
 
 def tap(text, scrolls=6, exact=True):
@@ -167,6 +192,13 @@ def choose(kind, codes):
             check('switch "%s"' % t, tap(t))
         shot('3-custom-end')
         check('next', tap('המשך'))
+    if kind == 'media':
+        shot('2-messages')
+        check('with messages or without', find('עם הודעות') and find('בלי הודעות'), texts())
+        sh('input keyevent BACK'); time.sleep(1)
+        check('back goes to the choice', find('עם הודעות') is None and find('כשר', False), texts())
+        tap(TITLES['media'])
+        check('the choice of messages', tap('בלי הודעות' if QUIET else 'עם הודעות'))
     if codes:
         shot('4-codes')
         fields = [b for t, c, b in nodes() if c.endswith('EditText')]
@@ -313,9 +345,93 @@ def blocks(kind):
     check('no browser', not re.search('chrome|browser', ' '.join(icons)), icons)
     allowed = 'dialer|contacts|clock|calculator|settings|stk|launcher' + ('|camera|aperture|photos|gallery|glimpse|recorder|messaging|documentsui' if kind == 'media' else '')
     check('only the allowed icons are left', all(re.search(allowed, i) for i in icons), icons)
+    if kind == 'media':
+        check('messages as they were chosen', ('no_sms' in r) == QUIET and bool(re.search('messaging', ' '.join(icons))) != QUIET, (icons, r))
+        check('the camera stayed', re.search('camera|aperture', ' '.join(icons)), icons)
     if kind == 'kosher':
         check('no messages, no camera', 'no_sms' in r and not re.search('messaging|camera|photos', ' '.join(icons)), icons)
     check('the phone does not ask the first questions', sh('settings get global device_provisioned').strip() == '1')
+
+
+NETWORK = 'Network & internet'
+
+
+def pages(kind):
+    """what is blocked is not on any page of the settings, in their search, or in the quick settings"""
+    home = walk('-a android.settings.SETTINGS')
+    shot('s1-settings')
+    check('the settings open', {'Display', 'Battery'} & set(home) and len(home) > 8, home)
+    system = walk("-n 'com.android.settings/.Settings$SystemDashboardActivity'")
+    about = walk('-a android.settings.DEVICE_INFO_SETTINGS')
+    keys = sh('content query --uri content://com.android.settings/settings/non_indexables_key')
+    ours = [k for k in sh('settings get global f25_hide').strip().split(',') if k and k != 'null']
+    got = sh('settings get secure sysui_qs_tiles').strip().split(',')
+    offer = sh('cmd overlay lookup --user 0 com.android.systemui com.android.systemui:string/quick_settings_tiles_stock').strip().split(',')
+    sh('cmd statusbar expand-settings'); time.sleep(3)
+    shot('s2-tiles')
+    panel = texts()
+    sh('cmd statusbar collapse'); time.sleep(1)
+    print('system:', system, '\nabout:', about, '\nhidden rows:', len(ours), '\ntiles:', got, '\noffered:', offer, '\npanel:', panel)
+    has = lambda page, *words: [t for t in page if any(w.lower() in t.lower() for w in words)]
+    if kind == 'open':
+        check('an open phone shows its networks', NETWORK in home and has(system, 'Reset'), (home, system))
+        check('and nothing was taken away', not ours and 'internet' in offer and 'internet' in got, (ours, got))
+        return
+    check('the search leaves the same rows out', ours and all('=' + k in keys.replace('\r', '') for k in ours), [k for k in ours if '=' + k not in keys])
+    check('the tiles stayed, without the blocked ones', 'flashlight' in got and 'flashlight' in offer, (got, offer))
+    # the page of our own settings
+    f25 = walk('-n org.f25.settings/.MainActivity', 14)
+    shot('s3-f25')
+    check('our settings open', has(f25, 'Speakerphone'), f25)
+    check('no calls over Wi-Fi there', 'Wi-Fi calling' not in ' '.join(f25), f25)
+    if kind == 'custom':
+        net = walk('-a android.settings.WIRELESS_SETTINGS')
+        shot('s4-network')
+        check('the page of networks is there', NETWORK in home, home)
+        check('without Wi-Fi in it', 'SIMs' in net and not has(net, 'wi-fi', 'wi\u2011fi') and 'Internet' not in net, net)
+        check('no tile for Wi-Fi, one for mobile data', not {'internet', 'wifi'} & set(got) and 'cell' in got, got)
+        return
+    check('no networks at all', not has(home, NETWORK, 'internet', 'hotspot'), home)
+    check('no way to reset', not has(system, 'Reset'), system)
+    check('no accounts, no Google', not has(home, 'accounts', 'google'), home)
+    check('no word of Wi-Fi in what is told about the phone', not has(about, 'wi-fi', 'wi\u2011fi', 'SIM status'), about)
+    check('no tile for a network', not {'internet', 'wifi', 'cell', 'hotspot', 'vpn', 'saver', 'cast'} & set(got + offer), (got, offer))
+    check('and none in the panel', not has(panel, 'internet', 'hotspot', 'mobile data', 'wi-fi'), panel)
+    check('no updates from the internet', 'System updates' not in f25, f25)
+
+
+def self_check(kind):
+    """the page that shows whether all of it is in force, and that it does not say so when it is not"""
+    good = 'The phone is open, and all is well' if kind == 'open' else 'Everything is blocked as it should be'
+
+    def result(again):
+        if again:
+            check('check again', tap('Check again', 9))
+        until(lambda: 'Checking\u2026' not in texts() and find('Self-check'), 50)
+        time.sleep(1)
+    check('the card of the self-check', tap('Self-check', 6))
+    result(False)
+    shot('c1-check')
+    page = walk()
+    shot('c2-check-end')
+    print('self-check:', page)
+    check('all is as it should be', good in page and 'Not blocked!' not in page, page + [sh('sh /system/bin/f25ed.sh check')])
+    check('it says that the service is root, without Magisk', any('runs as root' in t for t in page) and any('Without Magisk' in t for t in page), page)
+    if kind in ('open', 'filter'):
+        sh('input keyevent BACK'); time.sleep(1)
+        return
+    # somebody opens three blocks: the page has to see each of them
+    sh('pm unhide --user 0 com.android.vending; pm set-user-restriction --user 0 no_config_wifi 0; iptables -w -F f25net')
+    result(True)
+    shot('c3-tampered')
+    page = walk()
+    print('after opening three blocks:', page)
+    check('it sees what is not blocked', good not in page and 'Not blocked!' in page and any('things are not right' in t for t in page), page)
+    sh('sh /system/bin/f25ed.sh boot', 90)
+    result(True)
+    page = walk()
+    check('and that it is blocked again', good in page and 'Not blocked!' not in page, page)
+    sh('input keyevent BACK'); time.sleep(1)
 
 
 def wave_file(path, seconds, hz):
@@ -455,8 +571,11 @@ def main():
         rescue()
         return
     blocks(KIND)
+    if KIND != 'filter':
+        pages(KIND)
     if KIND == 'media':
-        player()
+        if not QUIET:
+            player()
         crashes()
     elif KIND in ('open', 'kosher'):
         check('no player here', 'PlayerActivity' not in sh('cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER'))
@@ -474,6 +593,9 @@ def main():
     # the codes, typed in the dialer
     dial('13579')
     check('a wrong code opens nothing', 'Edition' not in front(), front())
+    if KIND not in ('open', 'filter'):
+        dial('4636')
+        check("Android's own page with a switch for mobile data is closed", not re.search('RadioInfo|Testing', front()), front())
     dial(DEV)
     ok = until(lambda: 'no_debugging_features' not in restrictions(), 15)
     check('the second code opens the developer options', ok)
@@ -492,7 +614,11 @@ def main():
     time.sleep(2)
     shot('9-menu-again')
     crashes()
-    if not opened or KIND == 'open':
+    if not opened:
+        return
+    self_check(KIND)
+    crashes()
+    if KIND == 'open':
         return
     if KIND == 'filter':
         check('the card of the open phone', tap(TITLES['open']))
@@ -512,6 +638,7 @@ def main():
         began = time.time()                           # Wi-Fi was only just switched on again and has to connect first
         again = until(net, 45)
         check('apps have a network again', again)
+        pages('open')
         print('   the network came %.0f s after the look at the open phone' % (time.time() - began))
         if not again:
             print(sh('iptables -w -S f25net; ip6tables -w -S f25net; cmd wifi status | head -5; cat /data/system/f25/off'))
