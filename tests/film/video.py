@@ -222,7 +222,6 @@ def ending():
 
 NEAR, FAR = (0.86, 372), (0.585, 398)                    # how big the phone is, and where its top is
 GREEN, TEAL, BLUE, ORANGE, GREY, GOLD, VIOLET = '#34C759', '#26C6DA', '#4C8DFF', '#FF9F0A', '#AAB4C8', '#FFD166', '#B388FF'
-CODE = '*#*#246810#*#'
 
 
 def middle(b):
@@ -259,10 +258,8 @@ def parts():
     add(5.4, 'נגן מובנה', 'שירים ושיעורים, תיקיות ומהירות.\nבשיעור ארוך הוא זוכר איפה עצרתם.', ORANGE, NEAR,
         show((0, 'player-list'), (1.7, 'player-plays'), (3.7, 'player-folders')), taps=[(1.4,) + middle(where('player-list', 'הדף היומי'))])
     add(4.2, 'כשר לגמרי', 'שיחות, אנשי קשר, שעון ומחשבון. וזהו.', GREY, NEAR, show((0, 'choose'), (0.75, 'kosher-result')), taps=[(0.45,) + middle(cards[4])])
-    press = [(1.0 + 0.24 * i, c) for i, c in enumerate(CODE)]
-    end = press[-1][0] + 0.5
-    add(end + 2.4, 'משנים רק עם קוד', 'מחייגים קוד סודי, והתפריט נפתח שוב.\nבלי הקוד – שום דבר לא משתנה.', GOLD, FAR,
-        show((0, 'dial-0'), *[(t + 0.08, 'dial-%d' % (i + 1)) for i, (t, c) in enumerate(press)], (end, 'choose'), fade=0.1), keys=press)
+    add(6.4, 'נעול באמת', 'מה שחסום נעלם גם מההגדרות ומהקיצורים.\nרק החנות יכולה לשנות.', GOLD, NEAR,
+        show((0, 'locked-settings'), (2.9, 'locked-check')))                # tests/editions/run.py, pictures()
     add(6.8, 'בנוי לבית יהודי', 'תאריך עברי, כל זמני היום,\nושקט אוטומטי בשבת, בכולל ובלילה.', VIOLET, NEAR, show((0, 'home-ZmanimActivity'), (2.0, 'zmanim'), (4.3, 'modes')))
     add(6.4, 'גם הדברים הקטנים', 'היפוך להשתקה, הקלטת שיחות,\nשיחות ברורות ושמירה על הסוללה.', GREEN, NEAR, show((0, 'quiet'), (2.1, 'speaker'), (4.2, 'battery')))
     add(5.6, 'תרגום מסך בלי אינטרנט', 'לחיצה ארוכה, וכל המסך בעברית', TEAL, NEAR, show((0, 'translate-before'), (2.2, 'translate-after'), fade=0.5))
