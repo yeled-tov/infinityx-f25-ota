@@ -199,7 +199,7 @@ public class CheckActivity extends CardsActivity {
         if (edition >= 2) {
             line(restricted("no_safe_boot", "no_add_user"), getString(R.string.ck_safe), "");
             int rows = number(facts.get("rows"));
-            line(rows > 0 && "0".equals(facts.get("tiles")), getString(R.string.ck_rows), getString(R.string.ck_rows_sum, rows));
+            line(rows > 0 && "0".equals(facts.get("rows_left")) && "0".equals(facts.get("tiles")), getString(R.string.ck_rows), getString(R.string.ck_rows_sum, rows));
             if (number(facts.get("hidden")) > 0) line("0".equals(facts.get("shown")), getString(R.string.ck_hidden, number(facts.get("hidden"))), "");
         }
         line(says("keep"), getString(R.string.ck_keep), "");

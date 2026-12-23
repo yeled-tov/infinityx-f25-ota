@@ -191,6 +191,7 @@ tiles_gone() {
 without() { l=; for i in $(echo "$1" | tr ',' ' '); do case " $2 " in *" $i "*) ;; *) l="$l,$i" ;; esac; done; echo "${l#,}"; }
 # instead LIST NAME: NAME where "internet" was, once
 instead() { l=; for i in $(echo "$1" | tr ',' ' '); do [ "$i" = internet ] && i=$2; case ",$l," in *",$i,"*) ;; *) l="$l,$i" ;; esac; done; echo "${l#,}"; }
+offered() { cmd overlay lookup --user 0 com.android.systemui $TILES_LIST 2> /dev/null; }
 tiles() {
     f=$OWN/tiles; gone=$(echo $(tiles_gone)); now=$(settings get secure sysui_qs_tiles); [ "$now" = null ] && now=
     if [ -z "$gone" ]; then
@@ -204,15 +205,14 @@ tiles() {
     if [ ! -f "$f" ] || [ "$(val system "$f")" != "$system" ]; then     # the list as it is in this system
         was=$(val was "$f"); [ -n "$was" ] || was=$now
         cmd overlay disable --user 0 $TILES_OVERLAY > /dev/null 2>&1
-        printf 'system=%s\nwas=%s\nstock=%s\n' "$system" "$was" "$(cmd overlay lookup --user 0 com.android.systemui $TILES_LIST 2> /dev/null)" > "$f"
+        printf 'system=%s\nwas=%s\nstock=%s\n' "$system" "$was" "$(offered)" > "$f"
     fi
+    # Looked up, not remembered: Android can lose an overlay that was made just before a restart.
     offer=$(without "$(val stock "$f")" "$gone")
-    if [ -n "$offer" ]; then
-        if [ "$(val offer "$f")" != "$offer" ]; then
-            cmd overlay fabricate --target com.android.systemui --name f25_tiles $TILES_LIST 0x03 "$offer" > /dev/null 2>&1 || say "the list of tiles could not be changed"
-            { grep -v '^offer=' "$f"; echo "offer=$offer"; } > "$f.new"; mv -f "$f.new" "$f"
-        fi
+    if [ -n "$offer" ] && [ "$(offered)" != "$offer" ]; then
+        cmd overlay fabricate --target com.android.systemui --name f25_tiles $TILES_LIST 0x03 "$offer" > /dev/null 2>&1
         cmd overlay enable --user 0 $TILES_OVERLAY > /dev/null 2>&1
+        [ "$(offered)" = "$offer" ] || say "the list of tiles could not be changed"
     fi
     # what is in the panel. Where only one of Wi-Fi and mobile data is blocked, the other gets the place of "internet"
     [ -n "$now" ] || now=internet,bt,flashlight,dnd,airplane,rotation,battery,screenrecord
@@ -620,7 +620,10 @@ facts() {
     [ -f "$OWN/hidden" ] && while read -r p w; do case "$seen" in *" $p "*) say "check: $p is not hidden"; lost=$((lost + 1)) ;; esac; done < "$OWN/hidden"
     echo "hidden=$(cut -d' ' -f1 "$OWN/hidden" 2> /dev/null | sort -u | grep -c .)"; echo "shown=$lost"
     if [ "$(settings get global f25_hide)" = null ]; then echo rows=0; else echo "rows=$(settings get global f25_hide | tr ',' '\n' | grep -c .)"; fi
-    t=0; here=",$(settings get secure sysui_qs_tiles),"; for i in $(tiles_gone); do case "$here" in *",$i,"*) t=$((t + 1)) ;; esac; done; echo "tiles=$t"
+    # the search of the settings tells which rows Settings itself leaves out: a Settings without our change would not know ours
+    n=0; out=" $(echo $(content query --uri content://com.android.settings/settings/non_indexables_key 2> /dev/null | sed -n 's/^Row: [0-9]* [a-z_]*=//p')) "
+    for i in $(settings get global f25_hide | tr ',' ' '); do case "$i" in null) ;; *) case "$out" in *" $i "*) ;; *) n=$((n + 1)) ;; esac ;; esac; done; echo "rows_left=$n"
+    t=0; here=",$(settings get secure sysui_qs_tiles),$(offered),"; for i in $(tiles_gone); do case "$here" in *",$i,"*) t=$((t + 1)) ;; esac; done; echo "tiles=$t"
     echo "keep=$(yes cmp "$ST" "$KEEP/edition")"
     echo "adb=$(settings get global adb_enabled)"
     blocked filter && echo "filter=$(yes filter_on)"

@@ -14,12 +14,14 @@
 #           return all != null && all.contains(",".concat(k).concat(","));
 #       } catch (Throwable e) { return false; }                                  // never break the settings
 #   }
-#   public static void rows(Context c, MatrixCursor m) {
+#   public static List rows(Context c, List own) {
 #       try {
 #           String all = Settings.Global.getString(c.getContentResolver(), "f25_hide");
-#           if (all == null) return;
-#           for (String k : all.split(",")) if (k.length() > 0) m.newRow().add(k);
-#       } catch (Throwable e) { }
+#           if (all == null) return own;
+#           ArrayList r = new ArrayList(own);
+#           Collections.addAll(r, all.substring(1).split(","));
+#           return r;
+#       } catch (Throwable e) { return own; }
 #   }
 
 .method public static hidden(Landroidx/preference/Preference;)Z
@@ -57,8 +59,8 @@
     return v0
 .end method
 
-.method public static rows(Landroid/content/Context;Landroid/database/MatrixCursor;)V
-    .locals 5
+.method public static rows(Landroid/content/Context;Ljava/util/List;)Ljava/util/List;
+    .locals 3
 
     :try_start
     invoke-virtual {p0}, Landroid/content/Context;->getContentResolver()Landroid/content/ContentResolver;
@@ -66,31 +68,24 @@
     const-string v1, "f25_hide"
     invoke-static {v0, v1}, Landroid/provider/Settings$Global;->getString(Landroid/content/ContentResolver;Ljava/lang/String;)Ljava/lang/String;
     move-result-object v0
-    if-eqz v0, :end
+    if-eqz v0, :own
 
-    const-string v1, ","
-    invoke-virtual {v0, v1}, Ljava/lang/String;->split(Ljava/lang/String;)[Ljava/lang/String;
+    new-instance v1, Ljava/util/ArrayList;
+    invoke-direct {v1, p1}, Ljava/util/ArrayList;-><init>(Ljava/util/Collection;)V
+
+    const/4 v2, 0x1
+    invoke-virtual {v0, v2}, Ljava/lang/String;->substring(I)Ljava/lang/String;
     move-result-object v0
-    array-length v1, v0
-    const/4 v2, 0x0
-
-    :next
-    if-ge v2, v1, :end
-    aget-object v3, v0, v2
-    invoke-virtual {v3}, Ljava/lang/String;->length()I
-    move-result v4
-    if-eqz v4, :skip
-    invoke-virtual {p1}, Landroid/database/MatrixCursor;->newRow()Landroid/database/MatrixCursor$RowBuilder;
-    move-result-object v4
-    invoke-virtual {v4, v3}, Landroid/database/MatrixCursor$RowBuilder;->add(Ljava/lang/Object;)Landroid/database/MatrixCursor$RowBuilder;
-    :skip
-    add-int/lit8 v2, v2, 0x1
-    goto :next
+    const-string v2, ","
+    invoke-virtual {v0, v2}, Ljava/lang/String;->split(Ljava/lang/String;)[Ljava/lang/String;
+    move-result-object v0
+    invoke-static {v1, v0}, Ljava/util/Collections;->addAll(Ljava/util/Collection;[Ljava/lang/Object;)Z
     :try_end
     .catch Ljava/lang/Throwable; {:try_start .. :try_end} :broken
+    return-object v1
 
     :broken
     move-exception v0
-    :end
-    return-void
+    :own
+    return-object p1
 .end method

@@ -187,18 +187,18 @@ def hide(src_dir, dexes_out):
         with open(path, encoding="utf-8") as f:
             text = f.read()
         text, n = re.subn(
-            r"(invoke-super \{[^}]*\}, [^\n]*->queryNonIndexableKeys\(\[Ljava/lang/String;\)Landroid/database/MatrixCursor;\n"
-            r"(?:\s*(?:\.line \d+)?\n)*\s*move-result-object ([vp]\d+)\n(?:\s*(?:\.line \d+)?\n)*"
-            r"\s*invoke-virtual \{p0\}, [^\n]*->getContext\(\)Landroid/content/Context;\n(?:\s*(?:\.line \d+)?\n)*"
-            r"\s*move-result-object ([vp]\d+)\n)",
-            r"\1\n    invoke-static {\3, \2}, Lorg/f25/heb/X;->rows(Landroid/content/Context;Landroid/database/MatrixCursor;)V\n", text)
+            r"(invoke-(?:direct|virtual) \{[vp]\d+, ([vp]\d+)\}, [^\n]*->getNonIndexableKeysFromProvider\(Landroid/content/Context;\)Ljava/util/List;\n"
+            r"(?:\s*(?:\.line \d+)?\n)*\s*move-result-object ([vp]\d+)\n)",
+            r"\1\n    invoke-static {\2, \3}, Lorg/f25/heb/X;->rows(Landroid/content/Context;Ljava/util/List;)Ljava/util/List;\n\n"
+            r"    move-result-object \3\n", text)
         if n == 1:
             with open(path, "w", encoding="utf-8", newline="\n") as f:
                 f.write(text)
             if dex not in dexes:
                 dexes.append(dex)
     if n != 1:
-        print("::warning::the search of the settings is not as expected (%d matches): blocked rows can still be found by searching" % n)
+        print("patch_strip: the search of the settings is not as expected (%d matches): blocked rows could be found by searching" % n)
+        return 3
     with open(dexes_out, "w", encoding="utf-8") as f:
         f.write(",".join(dexes))
     print("patch_strip: blocked rows are left out of Settings (%s)" % ", ".join(dexes))
