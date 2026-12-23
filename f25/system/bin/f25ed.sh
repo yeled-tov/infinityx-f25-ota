@@ -322,7 +322,9 @@ apps() {
     if [ "$1" = new ]; then
         rm -f "$OWN/rescued"
         while read -r p w; do back "$p"; done < "$H"
-        back $GMS; pm clear --user 0 com.google.android.settings.intelligence > /dev/null 2>&1      # the search forgets the rows it knew
+        back $GMS
+        # the search of the settings forgets the rows it knew
+        for p in com.android.settings.intelligence com.google.android.settings.intelligence; do pm clear --user 0 $p > /dev/null 2>&1; done
         : > "$H"
     fi
     { to_hide; while read -r p w; do holds "$w" && echo "$p $w"; done < "$H"; } | sort -u > "$H.new"
