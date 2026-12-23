@@ -1,0 +1,44 @@
+name: Look into the system's own apps
+
+# what Infinity-X's Settings and SystemUI are made of: their pages, switches and the code that hides an entry
+
+on:
+  push:
+    branches: [f25-inspect]
+
+permissions:
+  contents: read
+
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Find upstream
+        id: up
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/find_upstream.py --tag "" --state ota.json --body-out notes.md | tee -a "$GITHUB_OUTPUT"
+      - name: Take the apps out
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost || true
+          curl -fL --retry 5 -o u.img.xz "${{ steps.up.outputs.url }}"
+          xz -T0 -d u.img.xz
+          for a in Settings SystemUI; do debugfs -R "dump /system/system_ext/priv-app/$a/$a.apk $a.apk" u.img; done
+          rm u.img
+          curl -fL --retry 5 -o apktool.jar https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar
+          echo "dbf930b076c6b9be08d57c449cacefc3bdd6b71ebd59b3066fc0e1f5b14f9423  apktool.jar" | sha256sum -c -
+          for a in Settings SystemUI; do java -Xmx6g -jar apktool.jar d -q -f -o $a $a.apk; done
+          mkdir -p out/Settings out/SystemUI
+          cp -r Settings/res/xml Settings/AndroidManifest.xml out/Settings/
+          cp Settings/res/values/bools.xml Settings/res/values/strings.xml out/Settings/
+          cp SystemUI/res/values/{bools,strings,arrays,integers}.xml out/SystemUI/
+          (cd Settings; find . -path '*com/android/settings/network*' -name '*.smali' -o -path '*com/android/settings/wifi*' -name '*.smali' -o -path '*com/android/settings/datausage*' -name '*.smali' -o -path '*com/android/settings/core*' -name '*.smali' -o -path '*com/android/settings/overlay*' -name '*.smali' -o -path '*com/android/settings/homepage*' -name '*.smali' -o -path '*settingslib/wifi*' -name '*.smali' -o -path '*settingslib/RestrictedLock*' -name '*.smali' -o -path '*settingslib/TetherUtil*' -name '*.smali' | tar czf ../out/Settings/smali.tgz -T -)
+          (cd SystemUI; find . -path '*systemui/qs*' -name '*.smali' -o -path '*statusbar/policy/Hotspot*' -name '*.smali' | tar czf ../out/SystemUI/smali.tgz -T -)
+          du -sh out/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: look
+          path: out
+          retention-days: 3
