@@ -28,6 +28,7 @@ RULES = [
     ('no_usb', r'UsbDetails|StorageWizard|PublicVolume|PrivateVolume'),
     ('no_location', r'LocationSettings'),
     ('no_time', r'DateTimeSettings'),
+    ('no_gms', r'ContentProtection'),          # its scan sends to Google
     ('no_reset', r'ResetDashboard'),
     ('locked', r'CreateShortcut|UserSettings|ClonedApps|ManagedProfile|InteractAcrossProfiles|DSU|WebViewAppPicker|WebViewImpl|TestingSettings'
                r'|BugReport|Bugreport|Launchpad|SliceDeepLink|EMBED|DeepLinkHomepageActivity$|\.ActivityPicker|Memtag|PrivateSpace|privatespace'),
