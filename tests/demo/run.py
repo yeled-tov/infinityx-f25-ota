@@ -130,7 +130,11 @@ for kind, title in KINDS:
     shot(kind + '-result-end')
     check(kind + ': again', tap('להתחיל מחדש'))
 after = sh(STATE)
-check('nothing on the phone changed', before == after, [x for x in (before + after).split('\n') if (x in before) != (x in after)])
+changed = [x for x in (before + after).split('\n') if (x in before) != (x in after)]
+who = {x: sh('dumpsys package %s | grep -m1 -o "lastDisabledCaller: .*"' % x[8:]).strip() for x in changed if x.startswith('package:')}
+print('changed meanwhile:', changed, who)
+# the phone itself switches some of its parts off in its first minutes, and writes down who did it
+check('nothing on the phone changed', not [x for x in changed if 'f25' in who.get(x, 'f25')], (changed, who))
 perms = sh('dumpsys package %s | grep -A30 "requested permissions:"' % APP)
 asked = set(re.findall(r'^\s+([\w.]+\.permission\.\w+)', perms, re.M)) - {'android.permission.POST_NOTIFICATIONS'}    # Android adds this one itself
 check('it has no permission', not asked, asked)
