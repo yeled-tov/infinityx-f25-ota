@@ -577,12 +577,15 @@ def messages():
     sh('input keyevent HOME')
 
 
-def crashes():
+def crashes(starting=False):
     x = sh('logcat -d -b crash -v brief')
     who = {}
     for m in re.finditer(r'Process: ([\w.:]+), PID.*\n.*?: (.*)', x):
         who.setdefault(m.group(1), m.group(2).strip())
     own = re.findall(r'(?:.*\n){1}.*Process: .*\n(?:.*\n){0,24}', x)
+    # Google's messages app may start before its settings can be read, falls and starts again; messages() then sees that it works
+    if starting and 'gsf.gservices' in who.get('com.google.android.apps.messaging', ''):
+        print('     the messages app fell once while the phone was starting:', who.pop('com.google.android.apps.messaging'))
     check('no app crashes', not who, who)
     print('\n'.join(own[:2]))
     sh('logcat -b crash -c')
@@ -625,7 +628,6 @@ def main():
     if KIND == 'media':
         if not QUIET:
             player()
-        messages()
         crashes()
     elif KIND in ('open', 'kosher'):
         check('no player here', 'PlayerActivity' not in sh('cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER'))
@@ -637,6 +639,9 @@ def main():
         check('a restart', until(other, 90, 2) and booted())
         time.sleep(3)
         check('after a restart the same is blocked', restrictions() == r and hidden() == h, (sorted(restrictions() ^ r), set(hidden()) ^ set(h)))
+        crashes(starting=True)
+        if KIND == 'media':
+            messages()
 
     crashes()
 
