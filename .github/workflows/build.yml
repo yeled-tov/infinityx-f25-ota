@@ -88,6 +88,13 @@ jobs:
           echo "android=$ro_build_version_release" >> "$GITHUB_OUTPUT"
           echo "spl=$ro_build_version_security_patch" >> "$GITHUB_OUTPUT"
 
+      - name: The VoLTE part, if it was downloaded before
+        if: steps.go.outputs.run == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ims-mtk.apk
+          key: ims-mtk-2ea638def3891b31
+
       - name: Hebrew overlays + F25 settings app and service
         if: steps.go.outputs.run == 'true'
         run: |
@@ -141,6 +148,18 @@ jobs:
             echo "extra/SystemUI.apk $SUI 0644 replace" >> inject.list
           fi
           rm -f sui-orig.apk
+          # Settings: what an edition blocks is left out of every page and of the search (scripts/settings_patch.sh). A phone
+          # that shows blocked things is not what was promised, so without this there is no update.
+          SET=/system/system_ext/priv-app/Settings/Settings.apk
+          debugfs -R "dump $SET set-orig.apk" system.img > /dev/null 2>&1
+          bash scripts/settings_patch.sh "$PWD/apktool.jar" set-orig.apk extra/Settings.apk set-work
+          echo "extra/Settings.apk $SET 0644 replace" >> inject.list
+          rm -f set-orig.apk
+          # VoLTE for new phones: MediaTek's part, the very file the Treble app offers to download. f25ed.sh installs it.
+          [ -s ims-mtk.apk ] || curl -fL --retry 5 -o ims-mtk.apk https://treble.phh.me/ims-mtk-u-resigned.apk || { echo "::error::the VoLTE part cannot be downloaded"; exit 1; }
+          echo "2ea638def3891b3105f16ea0151a36b1295f24349ff61ac4ea5929fe3650b04e  ims-mtk.apk" | sha256sum -c -
+          gzip -9nc ims-mtk.apk > extra/f25-ims.apk.gz
+          echo "extra/f25-ims.apk.gz /system/etc/f25-ims.apk.gz 0644" >> inject.list
           # binder numbers f25d needs (ring/vibrate key), taken from this image's own framework.jar
           debugfs -R "dump /system/framework/framework.jar fw.jar" system.img > /dev/null 2>&1
           python3 scripts/framework_txn.py fw.jar > extra/f25-txn.conf
@@ -164,7 +183,9 @@ jobs:
           echo "f25/system/etc/init/f25d.rc /system/etc/init/f25d.rc 0644" >> inject.list
           echo "f25/system/etc/init/f25keys.rc /system/etc/init/f25keys.rc 0644" >> inject.list
           cat inject.list
+          dumpe2fs -h system.img 2> /dev/null | grep -E "^(Free blocks|Block size)"
           bash scripts/inject_files.sh system.img inject.list
+          dumpe2fs -h system.img 2> /dev/null | grep -E "^(Free blocks|Block size)"
           echo "img_size=$(stat -c %s system.img)" >> "$GITHUB_ENV"
           echo "img_sha256=$(sha256sum system.img | cut -d' ' -f1)" >> "$GITHUB_ENV"
 

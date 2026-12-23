@@ -427,7 +427,12 @@
     <string name="ed_custom">מותאם אישית</string>
     <string name="ed_custom_sum">בוחרים מה לחסום: אינטרנט, וי־פיי, חנות, מצלמה ועוד</string>
     <string name="ed_media">כשר עם נגן ומצלמה</string>
-    <string name="ed_media_sum">שיחות, הודעות, מוזיקה ותמונות. בלי אינטרנט, בלי חנות ובלי התקנות</string>
+    <string name="ed_media_sum">שיחות, מוזיקה ותמונות, עם הודעות או בלי. בלי אינטרנט ובלי חנות</string>
+    <string name="ed_sms_ask">עם הודעות SMS או בלי?</string>
+    <string name="ed_sms_yes">עם הודעות</string>
+    <string name="ed_sms_yes_sum">שליחה וקבלה של הודעות SMS</string>
+    <string name="ed_sms_no">בלי הודעות</string>
+    <string name="ed_sms_no_sum">אפליקציית ההודעות נעלמת, וגם אי אפשר לקבל הודעות</string>
     <string name="ed_kosher">כשר לגמרי</string>
     <string name="ed_kosher_sum">רק שיחות, אנשי קשר, שעון ומחשבון</string>
     <string name="ed_custom_hint">מה שמדליקים כאן – נחסם</string>
@@ -491,6 +496,7 @@
     <string name="ed_no_location">בלי מיקום</string>
     <string name="ed_no_time">בלי שינוי תאריך ושעה</string>
     <string name="ed_blocked">מה חסום בטלפון הזה</string>
+    <string name="ed_not_shown">מה שחסום לא מופיע בכלל בהגדרות ובתפריט המהיר.</string>
     <string name="ed_nothing_blocked">רק אפשרויות המפתחים</string>
     <string name="ed_get">מתקין את הסינון</string>
     <string name="ed_get_sum">פילטרפון יורד בגרסה האחרונה והופך למנהל של הטלפון</string>
@@ -538,5 +544,41 @@
         <item quantity="two">%d קבצים</item>
         <item quantity="many">%d קבצים</item>
         <item quantity="other">%d קבצים</item>
+    </plurals>
+
+    <!-- does the phone block what it should (CheckActivity) -->
+    <string name="ck_title">בדיקה עצמית</string>
+    <string name="ck_sum">הטלפון בודק שכל מה שנבחר באמת חסום, ושהשיחות יעבדו</string>
+    <string name="ck_running">בודק…</string>
+    <string name="ck_good">הכול חסום כמו שצריך</string>
+    <string name="ck_good_open">הטלפון פתוח, והכול תקין</string>
+    <string name="ck_again">לבדוק שוב</string>
+    <string name="ck_not">לא חסום!</string>
+    <string name="ck_net">ניסיון אמיתי להתחבר לאינטרנט נכשל, וחומת האש פועלת</string>
+    <string name="ck_always">ההגנה על הבחירה</string>
+    <string name="ck_dev">אפשרויות המפתחים והחיבור למחשב סגורים</string>
+    <string name="ck_dev_open">אפשרויות המפתחים פתוחות עכשיו. מחייגים שוב את הקוד שלהן כדי לסגור</string>
+    <string name="ck_safe">אין מצב בטוח ואין משתמש נוסף</string>
+    <string name="ck_rows">מה שחסום לא מופיע בהגדרות ובתפריט המהיר</string>
+    <string name="ck_rows_sum">%1$d שורות הוסרו מההגדרות</string>
+    <string name="ck_hidden">%1$d אפליקציות מוסתרות</string>
+    <string name="ck_keep">הבחירה נשמרת גם אחרי איפוס</string>
+    <string name="ck_volte">שיחות ברשת החדשה (VoLTE)</string>
+    <string name="ck_ims">הרכיב של VoLTE מותקן</string>
+    <string name="ck_ims_no">הרכיב של VoLTE חסר</string>
+    <string name="ck_ims_on">הטלפון מחובר לרשת השיחות</string>
+    <string name="ck_ims_off">הטלפון עוד לא מחובר לרשת השיחות</string>
+    <string name="ck_ims_off_sum">אחרי הדלקה זה לוקח דקה או שתיים, וצריך קליטה</string>
+    <string name="ck_no_sim">אין כרטיס SIM</string>
+    <string name="ck_no_sim_sum">כדי לבדוק שהשיחות עובדות צריך להכניס כרטיס</string>
+    <string name="ck_root">ההרשאה של המערכת</string>
+    <string name="ck_root_ok">השירות שחוסם פועל כ־root מתוך הגרסה עצמה</string>
+    <string name="ck_root_no">השירות שחוסם לא ענה</string>
+    <string name="ck_no_magisk">בלי Magisk (%1$s)</string>
+    <string name="ck_magisk">יש בטלפון Magisk, אבל השירות לא משתמש בו (%1$s)</string>
+    <string name="ck_left">האפליקציות שרואים בטלפון</string>
+    <plurals name="ck_bad">
+        <item quantity="one">דבר אחד לא תקין</item>
+        <item quantity="other">%1$d דברים לא תקינים</item>
     </plurals>
 </resources>

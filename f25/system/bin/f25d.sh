@@ -1048,11 +1048,15 @@ key_action() {
         quick_settings) cmd statusbar expand-settings ;;
         dnd)
             if [ "$(settings get global zen_mode)" = 0 ]; then cmd notification set_dnd priority; else cmd notification set_dnd off; fi ;;
+        # not where it is blocked, also when the key got its job before that
         wifi)
+            sh /system/bin/f25ed.sh is no_wifi no_net && return
             if [ "$(settings get global wifi_on)" = 0 ]; then cmd wifi set-wifi-enabled enabled; else cmd wifi set-wifi-enabled disabled; fi ;;
         bluetooth)
+            sh /system/bin/f25ed.sh is no_bluetooth && return
             if [ "$(settings get global bluetooth_on)" = 0 ]; then cmd bluetooth_manager enable; else cmd bluetooth_manager disable; fi ;;
         data)
+            sh /system/bin/f25ed.sh is no_data no_net && return
             if [ "$(settings get global mobile_data)" = 1 ]; then svc data disable; else svc data enable; fi ;;
     esac
 }

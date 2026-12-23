@@ -37,6 +37,7 @@ test -f "$W/classes/org/f25/settings/DrawerAppsActivity.class"
 test -f "$W/classes/org/f25/settings/GoogleWeather.class"
 test -f "$W/classes/org/f25/settings/EditionActivity.class"
 test -f "$W/classes/org/f25/settings/PlayerActivity.class"
+test -f "$W/classes/org/f25/settings/CheckActivity.class"
 ! find "$W/classes" -path '*/android/*' -name '*.class' | grep -q .   # no stub may end up in the app
 "$BT/d8" --release --min-api 30 --lib "$JAR" --classpath "$W/stubs.jar" --output "$W/dex" $(find "$W/classes" -name '*.class')
 (cd "$W/dex" && zip -q -j "$W/app.apk" classes.dex)
