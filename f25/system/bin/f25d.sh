@@ -378,32 +378,36 @@ start_bg() {
     return 0
 }
 
-# ---------- copy the running update image into system_a ----------
+# ---------- copy the running update image into the system partition ----------
+# system_a, or system_b on a phone that starts from its second set of partitions
+SYSPART=system$(getprop ro.boot.slot_suffix); [ "$SYSPART" = system ] && SYSPART=system_a
+# only a phone with Magisk has a root that has to come back
+if [ -d /data/adb/magisk ]; then BACK=" כדי שהרוט יחזור"; NOROOT=" בלי רוט"; else BACK=; NOROOT=; fi
 ota_commit() {
     on_slot || return 0
     src=/dev/root-otaphh
-    sys=/dev/block/mapper/system_a
+    sys=/dev/block/mapper/$SYSPART
     O_TARGET=$(getprop ro.f25.update)
     E="השלמת העדכון נכשלה"
     if ! [ -b "$src" ] || ! [ -b "$sys" ]; then ota_fail "commit: devices missing" "התקני המערכת לא נמצאו." "$E"; return 0; fi
     sysdev=$(readlink -f "$sys")
-    if grep -q -E "^($sys|$sysdev) " /proc/mounts; then ota_fail "commit: system_a mounted" "מחיצת המערכת בשימוש." "$E"; return 0; fi
+    if grep -q -E "^($sys|$sysdev) " /proc/mounts; then ota_fail "commit: $SYSPART mounted" "מחיצת המערכת בשימוש." "$E"; return 0; fi
     [ "$(u16_at "$src" 1080)" = 61267 ] || { ota_fail "commit: no ext4 on $src" "קובץ העדכון לא תקין." "$E"; return 0; }
     blocks=$(u32_at "$src" 1028); lbs=$(u32_at "$src" 1048)
     case "$blocks$lbs" in ''|*[!0-9]*) ota_fail "commit: bad superblock" "קובץ העדכון לא תקין." "$E"; return 0 ;; esac
     bs=$((1024 << lbs)); spb=$((bs / 512))
     secs=$(blockdev --getsz "$sys")              # system_a size in 512-byte sectors (fits 32 bits)
-    say "commit: image $blocks blocks of $bs, system_a $secs sectors"
+    say "commit: image $blocks blocks of $bs, $SYSPART $secs sectors"
     if [ "$blocks" -le 0 ] || [ -z "$secs" ] || [ $((blocks * spb)) -gt "$secs" ]; then
-        M="המערכת החדשה גדולה ממחיצת המערכת, ולכן היא פועלת מתוך קובץ העדכון (בלי רוט). צריבה אחת מהמחשב (FLASH.bat) מגדילה את המחיצה."
-        ota_fail "commit: image larger than system_a" "$M" "העדכון הותקן בלי רוט"; return 0
+        M="המערכת החדשה גדולה ממחיצת המערכת, ולכן היא פועלת מתוך קובץ העדכון$NOROOT. צריבה אחת מהמחשב מגדילה את המחיצה."
+        ota_fail "commit: image larger than $SYSPART" "$M" "העדכון הותקן$NOROOT"; return 0
     fi
-    ota_set committing 0 "משלים את העדכון: מעתיק את המערכת החדשה למחיצה הרגילה כדי שהרוט יחזור…"
-    notify "משלים את העדכון…" "מעתיק את המערכת החדשה למחיצה הרגילה כדי שהרוט יחזור. זה לוקח כמה דקות; אפשר להמשיך להשתמש בטלפון."
+    ota_set committing 0 "משלים את העדכון: מעתיק את המערכת החדשה למחיצה הרגילה$BACK…"
+    notify "משלים את העדכון…" "מעתיק את המערכת החדשה למחיצה הרגילה$BACK. זה לוקח כמה דקות; אפשר להמשיך להשתמש בטלפון."
     # system_a is mapped read-only: make a writable view of exactly its extents in super
     dst=$sys; rw=""
     if [ "$(blockdev --getro "$sys")" != 0 ]; then
-        tbl=$(dmctl table system_a 2>&1)
+        tbl=$(dmctl table $SYSPART 2>&1)
         args=""; total=0; ok=1
         lines=$(echo "$tbl" | grep -E '^[0-9]+-[0-9]+: ')
         oifs=$IFS; IFS='
@@ -420,17 +424,17 @@ ota_commit() {
         done
         IFS=$oifs
         if [ $ok != 1 ] || [ -z "$lines" ] || [ "$total" != "$secs" ]; then
-            ota_fail "commit: unexpected system_a table: $(echo $tbl)" "מבנה מחיצת המערכת לא צפוי." "$E"; return 0
+            ota_fail "commit: unexpected $SYSPART table: $(echo $tbl)" "מבנה מחיצת המערכת לא צפוי." "$E"; return 0
         fi
-        dmctl delete f25_system_a_w > /dev/null 2>&1
-        if ! err=$(dmctl create f25_system_a_w $args 2>&1); then
+        dmctl delete f25_system_w > /dev/null 2>&1
+        if ! err=$(dmctl create f25_system_w $args 2>&1); then
             ota_fail "commit: dmctl create: $err" "לא ניתן לפתוח את מחיצת המערכת לכתיבה." "$E"; return 0
         fi
-        rw=$(dmctl getpath f25_system_a_w 2> /dev/null | tr -d ' \n')
+        rw=$(dmctl getpath f25_system_w 2> /dev/null | tr -d ' \n')
         i=0
         while ! [ -b "$rw" ] && [ $i -lt 50 ]; do sleep 0.2; i=$((i + 1)); done     # ueventd makes the node
         if ! [ -b "$rw" ] || [ "$(blockdev --getsz "$rw")" != "$secs" ] || [ "$(blockdev --getro "$rw")" != 0 ]; then
-            dmctl delete f25_system_a_w > /dev/null 2>&1
+            dmctl delete f25_system_w > /dev/null 2>&1
             ota_fail "commit: no writable view ($rw)" "לא ניתן לפתוח את מחיצת המערכת לכתיבה." "$E"; return 0
         fi
         dst=$rw
@@ -440,7 +444,7 @@ ota_commit() {
     while [ $done_b -lt $blocks ]; do
         c=$step; [ $((done_b + c)) -gt $blocks ] && c=$((blocks - done_b))
         if ! dd if="$src" of="$dst" bs=$bs skip=$done_b seek=$done_b count=$c conv=notrunc,fsync 2> /dev/null; then
-            [ -n "$rw" ] && dmctl delete f25_system_a_w > /dev/null 2>&1
+            [ -n "$rw" ] && dmctl delete f25_system_w > /dev/null 2>&1
             ota_fail "commit: write failed at block $done_b" "הכתיבה למחיצת המערכת נכשלה. הטלפון ממשיך לפעול מתוך קובץ העדכון." "$E"; return 0
         fi
         done_b=$((done_b + c))
@@ -451,18 +455,18 @@ ota_commit() {
     a=$(dd if="$src" bs=$bs count=$blocks 2> /dev/null | sha256sum | cut -c1-64)
     ota_set committing 91 "משלים את העדכון: בודק את ההעתקה…"
     b=$(dd if="$dst" bs=$bs count=$blocks 2> /dev/null | sha256sum | cut -c1-64)
-    [ -n "$rw" ] && dmctl delete f25_system_a_w > /dev/null 2>&1
+    [ -n "$rw" ] && dmctl delete f25_system_w > /dev/null 2>&1
     if [ ${#a} = 64 ] && [ "$a" = "$b" ]; then
         rm -f /metadata/phh/img
         sync
         say "commit: done ($a)"
         if [ "${AUTO_REBOOT:-0}" = 1 ]; then
-            ota_set commit_done 100 "העדכון הושלם ונבדק. הטלפון מופעל מחדש לבד כדי שהרוט (Magisk) יחזור…"
-            notify "העדכון הושלם ✓" "הטלפון יופעל מחדש לבד בעוד כמה שניות כדי לסיים (הרוט חוזר)."
+            ota_set commit_done 100 "העדכון הושלם ונבדק. הטלפון מופעל מחדש לבד$BACK…"
+            notify "העדכון הושלם ✓" "הטלפון יופעל מחדש לבד בעוד כמה שניות כדי לסיים."
             auto_reboot
         else
-            ota_set commit_done 100 "העדכון הושלם ונבדק. הפעל מחדש את הטלפון כדי שהרוט (Magisk) יחזור."
-            notify "העדכון הושלם ✓" "הפעל מחדש את הטלפון כדי שהרוט (Magisk) יחזור (אפשר מהגדרות ← הגדרות F25)."
+            ota_set commit_done 100 "העדכון הושלם ונבדק. הפעל מחדש את הטלפון$BACK."
+            notify "העדכון הושלם ✓" "הפעל מחדש את הטלפון$BACK (אפשר מהגדרות ← הגדרות F25)."
         fi
     else
         ota_fail "commit: verify failed ($a / $b)" "בדיקת ההעתקה נכשלה. הטלפון ממשיך לפעול מתוך קובץ העדכון; אפשר לנסות שוב מהגדרות F25." "$E"
@@ -614,7 +618,7 @@ ota_install() {
     if ! [ -s /metadata/phh/img ]; then ota_fail "switch-slot failed" "הפעלת העדכון נכשלה." "$E"; return 0; fi
     rm -f "$f"
     say "ota: update $N installed into $(cat /metadata/phh/img)"
-    ota_set ready_reboot 100 "עדכון $N הותקן ונבדק. הפעל מחדש פעם אחת: הטלפון יעלה עם המערכת החדשה, ישלים את העדכון לבד (כשתי דקות) ויופעל מחדש לבד, ואז הרוט חוזר."
+    ota_set ready_reboot 100 "עדכון $N הותקן ונבדק. הפעל מחדש פעם אחת: הטלפון יעלה עם המערכת החדשה, ישלים את העדכון לבד (כשתי דקות) ויופעל מחדש לבד."
     notify "עדכון $N מוכן" "הפעל מחדש כדי לעבור למערכת החדשה (אפשר מהגדרות ← הגדרות F25)."
 }
 
@@ -627,7 +631,7 @@ new_slot() {
 }
 
 ota_delta() {
-    if on_slot; then base=/dev/root-otaphh; else base=/dev/block/mapper/system_a; fi
+    if on_slot; then base=/dev/root-otaphh; else base=/dev/block/mapper/$SYSPART; fi
     [ -b "$base" ] || return 1
     bb=$(u32_at "$base" 1028)
     if [ "$bb" != "$DBB" ]; then say "delta: base has $bb blocks, delta needs $DBB"; return 1; fi
@@ -679,7 +683,7 @@ ota_delta() {
     [ -s /metadata/phh/img ] || { ota_fail "switch-slot failed" "הפעלת העדכון נכשלה." "העדכון נכשל"; return 2; }
     rm -f "$x" "$r"
     say "ota: update $N (delta from $DFROM) installed into $(cat /metadata/phh/img)"
-    ota_set ready_reboot 100 "עדכון $N הותקן ונבדק (הורדו רק השינויים). הפעל מחדש פעם אחת: הטלפון יעלה עם המערכת החדשה, ישלים את העדכון לבד (כשתי דקות) ויופעל מחדש לבד, ואז הרוט חוזר."
+    ota_set ready_reboot 100 "עדכון $N הותקן ונבדק (הורדו רק השינויים). הפעל מחדש פעם אחת: הטלפון יעלה עם המערכת החדשה, ישלים את העדכון לבד (כשתי דקות) ויופעל מחדש לבד."
     notify "עדכון $N מוכן" "הפעל מחדש כדי לעבור למערכת החדשה (אפשר מהגדרות ← הגדרות F25)."
     return 0
 }

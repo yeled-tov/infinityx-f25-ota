@@ -20,6 +20,7 @@ DIR=${F25ED_DIR:-/data/user_de/0/$PKG/files}
 SYS=${F25ED_SYS:-/data/system}
 OWN=$SYS/f25
 KEEP=${F25ED_KEEP:-/mnt/vendor/nvcfg/f25}
+NEW=${F25ED_NEW:-/metadata/f25/new}                      # written by the program of the shop, when it erases a phone and flashes it
 CODES=${F25ED_CODES:-/system/etc/f25-codes}       # what the four codes of the dialer become (scripts/make_codes.py)
 PARTS=${F25ED_PARTS:-/system/etc/f25-parts}       # the pages of the settings behind what may be blocked (scripts/settings_parts.py)
 IMS=${F25ED_IMS:-/system/etc/f25-ims.apk.gz}      # MediaTek's part for calls over the network (VoLTE)
@@ -680,8 +681,11 @@ guard() {
 }
 
 early() {
+    # counts once, for this start only: otherwise the next factory reset would open a kosher phone
+    flashed=; [ -e "$NEW" ] && { rm -f "$NEW"; sync; [ -e "$NEW" ] || flashed=1; }
     if [ -s "$ST" ]; then shut; guard; return; fi
     mkdir -p "$OWN"
+    [ -n "$flashed" ] && ! used_before && { rm -f "$KEEP/edition"; say "flashed by a computer: like out of the box"; }
     if [ -f "$OWN/fresh" ]; then :                       # switched off before an edition was chosen
     elif used_before; then
         printf 'edition=0\nend=1\n' > "$OWN/w"; save "$OWN/w"; rm -f "$OWN/w"

@@ -23,6 +23,8 @@ case "$1 $2" in
 esac
 exit 0
 E
+# Android is up at once
+printf '#!/bin/sh\n[ "$1" = sys.boot_completed ] && echo 1\nexit 0\n' > "$W/bin/getprop"
 # what is switched off is listed as Android lists it
 cat > "$W/bin/dumpsys" <<'E'
 #!/bin/sh
@@ -42,7 +44,7 @@ started() { echo "start-$1" > "$W/boot_id"; echo "${2:-100}.5 7.0" > "$W/up"; to
 off() { for k in "$@"; do if grep -q "\.$k\$" "$W/sys/f25/parts" 2> /dev/null; then printf 1; else printf 0; fi; done; }
 said() { grep -o 'SAY --es what [a-z_]* --ei n [0-9]*' "$W/calls" | tail -1 | sed 's/.*what //;s/ --ei n / /'; }
 last() { grep "set-user-restriction --user 0 $1 " "$W/calls" | tail -1 | grep -o '.$'; }
-new() { rm -rf "$W/sys" "$W/keep" "$W/app" "$W/calls" "$W/set" "$W/ims"; mkdir -p "$W/sys" "$W/keep" "$W/app"; started 1; export F25ED_SYS=$W/sys F25ED_KEEP=$W/keep/f25 F25ED_DIR=$W/app F25ED_FILTER=$W/filter; }
+new() { rm -rf "$W/sys" "$W/sys."* "$W/keep" "$W/app" "$W/calls" "$W/set" "$W/ims"; mkdir -p "$W/sys" "$W/keep" "$W/app"; started 1; export F25ED_SYS=$W/sys F25ED_KEEP=$W/keep/f25 F25ED_DIR=$W/app F25ED_FILTER=$W/filter F25ED_NEW=$W/none; }
 ed() { $SH "$ED" "$@" 2> /dev/null; }
 is() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: \"$2\" instead of \"$3\""; bad=1; fi; }
 edition() { ed show | sed -n 's/^edition //p'; }
@@ -138,6 +140,14 @@ is "after a factory reset the same phone" "$(edition) $(state no_wifi)$(state fr
 code $MENU; is "with the same code" "$(state phase)" open
 rm -rf "$W/sys" "$W/app"; mkdir "$W/sys" "$W/app"; sed -i '/^end=/d' "$W/keep/f25/edition"; ed early; ed boot
 is "a damaged record is not used" "$(state fresh)" 1
+
+# the program of the shop erased the phone and flashed it: it asks again, once
+new; ed early; ed boot; ask act=choose want=4; export F25ED_NEW=$W/keep/new; touch "$W/keep/new"
+started 2; ed early; ed boot; is "a phone in use is not opened by it" "$(edition) $(ls "$W/keep")" "4 f25"
+touch "$W/keep/new"; mv "$W/sys" "$W/sys.1"; mkdir "$W/sys"; ed early; ed boot
+is "a phone that was flashed asks which edition" "$(state fresh)$(ls "$W/keep/f25")" 1
+ask act=choose want=4; mv "$W/sys" "$W/sys.2"; mkdir "$W/sys"; ed early; ed boot
+is "but a factory reset after it does not" "$(edition)" 4
 
 # without Wi-Fi the tile of the internet makes room for the one of mobile data
 new; mkdir -p "$W/set"; printf internet,bt,flashlight > "$W/set/sysui_qs_tiles"; ed early; ed boot
