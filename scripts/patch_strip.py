@@ -173,8 +173,13 @@ def hide(src_dir, dexes_out):
         return 3
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         f.write(text)
-    _drop_helper(src_dir, os.path.relpath(path, src_dir).replace(os.sep, "/"), "X.smali")
+    # the helper goes where there is most room: the first dex is a few methods away from the limit of 65536
+    room = min((d for d in os.listdir(src_dir) if re.match(r"smali(_classes\d+)?$", d)),
+               key=lambda d: (sum(len(f) for _, _, f in os.walk(os.path.join(src_dir, d))), d))
+    _drop_helper(src_dir, room, "X.smali")
     dexes = [dex]
+    if (room[6:] or "classes") + ".dex" not in dexes:
+        dexes.append((room[6:] or "classes") + ".dex")
 
     path, dex = _find(src_dir, "com/android/settings/search/SettingsSearchIndexablesProvider.smali")
     n = 0
