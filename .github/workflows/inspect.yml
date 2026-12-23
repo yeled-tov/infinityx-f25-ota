@@ -22,24 +22,20 @@ jobs:
         run: python3 scripts/find_upstream.py --tag "" --state ota.json --body-out notes.md | tee -a "$GITHUB_OUTPUT"
       - name: Take the apps out
         run: |
-          sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost || true
           curl -fL --retry 5 -o u.img.xz "${{ steps.up.outputs.url }}"
           xz -T0 -d u.img.xz
-          for a in Settings SystemUI; do debugfs -R "dump /system/system_ext/priv-app/$a/$a.apk $a.apk" u.img; done
-          debugfs -R "ls -p /system/framework" u.img 2>/dev/null | grep -i "res" || true
-          mkdir fw; for f in framework-res.apk org.lineageos.platform-res.apk; do debugfs -R "dump /system/framework/$f fw/$f" u.img || true; done; ls -l fw
+          debugfs -R "dump /system/priv-app/TrebleApp/TrebleApp.apk TrebleApp.apk" u.img
+          for f in /system/product/etc/apns-conf.xml /system/etc/apns-conf.xml; do debugfs -R "dump $f apns$(echo $f | tr / _)" u.img || true; done
+          for d in /system/priv-app /system/app /system/system_ext/priv-app /system/product/priv-app; do echo "== $d"; debugfs -R "ls -p $d" u.img 2>/dev/null | cut -d/ -f6 | grep -i "ims\|tele\|phone\|mtk\|carrier" || true; done | tee ims-apps.txt
           rm u.img
           curl -fL --retry 5 -o apktool.jar https://github.com/iBotPeaches/Apktool/releases/download/v3.0.3/apktool_3.0.3.jar
           echo "dbf930b076c6b9be08d57c449cacefc3bdd6b71ebd59b3066fc0e1f5b14f9423  apktool.jar" | sha256sum -c -
-          for f in fw/*.apk; do [ -s "$f" ] && java -jar apktool.jar if "$f"; done
-          for a in Settings SystemUI; do java -Xmx6g -jar apktool.jar d -q -f -o $a $a.apk; done
-          mkdir -p out/Settings out/SystemUI
-          cp -r Settings/res/xml Settings/AndroidManifest.xml out/Settings/
-          cp Settings/res/values/bools.xml Settings/res/values/strings.xml out/Settings/
-          cp SystemUI/res/values/{bools,strings,arrays,integers}.xml out/SystemUI/
-          (cd Settings; find . -path '*com/android/settings/network*' -name '*.smali' -o -path '*com/android/settings/wifi*' -name '*.smali' -o -path '*com/android/settings/datausage*' -name '*.smali' -o -path '*com/android/settings/core*' -name '*.smali' -o -path '*com/android/settings/overlay*' -name '*.smali' -o -path '*com/android/settings/homepage*' -name '*.smali' -o -path '*settingslib/wifi*' -name '*.smali' -o -path '*settingslib/RestrictedLock*' -name '*.smali' -o -path '*settingslib/TetherUtil*' -name '*.smali' | tar czf ../out/Settings/smali.tgz -T -)
-          (cd SystemUI; find . -path '*systemui/qs*' -name '*.smali' -o -path '*statusbar/policy/Hotspot*' -name '*.smali' | tar czf ../out/SystemUI/smali.tgz -T -)
-          du -sh out/*
+          java -jar apktool.jar d -q -f -r -o Treble TrebleApp.apk
+          mkdir -p out; cp ims-apps.txt out/; cp apns* out/ || true
+          (cd Treble; find . -path '*me/phh*' -name '*.smali' | tar czf ../out/treble-smali.tgz -T -)
+          grep -rhoE "https?://[^\"]*" Treble/smali* | sort -u > out/urls.txt
+          grep -i "ims" out/urls.txt || true
+          for u in $(grep -i "ims.*\.apk" out/urls.txt); do echo "$u $(curl -fsSL --max-time 60 "$u" -o x.apk && sha256sum < x.apk) $(stat -c %s x.apk 2>/dev/null)"; rm -f x.apk; done | tee out/ims-files.txt
       - uses: actions/upload-artifact@v4
         with:
           name: look
