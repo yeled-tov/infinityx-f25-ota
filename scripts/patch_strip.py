@@ -230,7 +230,7 @@ def hide(src_dir, dexes_out):
         print("patch_strip: the code that switches the pages of the settings was not found: blocked pages would come back")
         return 3
     print("patch_strip: lists of apps in " + ", ".join(sorted(lists)))
-    if not {"AppListRepositoryImpl", "ApplicationsState"} <= lists:
+    if "ApplicationsState" not in lists or not any(x.startswith("AppListRepositoryImpl") for x in lists):
         print("patch_strip: the lists of all apps were not found: hidden apps would be in them")
         return 3
     # a phone with blocked pages has no app that searches the settings: the field for it has to go by itself

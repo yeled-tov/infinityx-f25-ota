@@ -857,16 +857,16 @@ apks() {
 # internet that takes a few seconds.
 app_look() { want=$1; apks | cut -d' ' -f2- | grep -qxF "$want" && give app.apk < "$want"; { echo "t=$(date +%s)"; [ -s "$DIR/app.apk" ] && echo "path=$want"; } | give app; }
 app_put() {
-    f=$DIR/app.apk; p=$1; case "$p" in ''|*[!A-Za-z0-9._]*) p=none ;; esac
+    f=$DIR/app.apk; app=$1; case "$app" in ''|*[!A-Za-z0-9._]*) app=none ;; esac      # (apps uses p itself)
     out=$(pm install --user 0 -r --bypass-low-target-sdk-block -i $PKG -S "$(stat -c %s "$f")" < "$f" 2>&1); rm -f "$f"
     case "$out" in
         *Success*)
-            grep -qxF "$p" "$OWN/allowed" 2> /dev/null || echo "$p" >> "$OWN/allowed"
+            grep -qxF "$app" "$OWN/allowed" 2> /dev/null || echo "$app" >> "$OWN/allowed"
             apps                                         # a browser that was installed is hidden like any other
-            if grep -q "^$p " "$OWN/hidden"; then why=hidden; else why=ok; fi ;;
+            if grep -q "^$app " "$OWN/hidden"; then why=hidden; else why=ok; fi ;;
         *) why=$(printf '%s' "$out" | sed -n 's/.*\[\([A-Z_]*\).*/\1/p' | head -1); why=${why:-other} ;;
     esac
-    say "installing $p: $why"
+    say "installing $app: $why"
     { echo "t=$(date +%s)"; echo "done=$why"; } | give app
 }
 

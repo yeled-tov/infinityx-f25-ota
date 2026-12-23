@@ -130,6 +130,8 @@ ask act=apps_look "path=/etc/passwd"; is "only a file from the list" "$(ls "$W/a
 ask act=apps_look "path=$W/files/Download/My app.apk"; is "it can be looked at" "$(cat "$W/app/app.apk")" "an app"
 cp "$W/bin/pm" "$W/pm.was"; printf '#!/bin/sh\necho "pm $*" >> "%s/calls"\n[ "$1" = install ] && { cat > "%s/put"; echo Success; }\nexit 0\n' "$W" "$W" > "$W/bin/pm"
 ask act=apps_put package=a.good.app; is "and installed" "$(cat "$W/put") $(grep done "$W/app/app") $(cat "$W/sys/f25/allowed")" "an app done=ok a.good.app"
+ask act=apps_look "path=$W/files/Download/My app.apk"; ask act=apps_put package=com.android.chrome
+is "a browser is installed too, but it stays hidden, and the page says so" "$(grep done "$W/app/app")" "done=hidden"
 cp "$W/pm.was" "$W/bin/pm"
 ask act=apps_close; is "then it is closed" "$(state apps)$(last no_install_apps)$(last no_usb_file_transfer) $(said)" "11 apps_off 0"
 code $APPS; echo "6000.0 1" > "$W/up"; ed late; is "also when somebody forgot it" "$(state apps)$(last no_install_apps)" 1
