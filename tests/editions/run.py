@@ -712,20 +712,15 @@ def main():
         r = restrictions()
         check('back to an open phone', not hidden() and not (r & {'no_config_wifi', 'no_install_apps', 'no_safe_boot'}), (hidden(), r))
         began = time.time()                           # Wi-Fi was only just switched on again and has to connect first
-        again = until(net, 45)
+        # on the screen: Android itself gives no network to an app in the background (APP_BACKGROUND in dumpsys netpolicy)
+        opened = sh('am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p com.android.chrome 2>&1'); time.sleep(8)
+        shot('10-chrome')
+        check('the browser opens again', 'com.android.chrome' in front(), (opened, front(), sh('pm list packages --user 0 com.android.chrome; pm list packages -d')))
+        again = until(net, 60)
         if not again:
-            # Android itself may keep an app that nobody opened away from the network: what does it say about this one, and does
-            # it have a network when it is on the screen?
             uid = re.search(r'(?:appId|userId)=(\d+)', sh('dumpsys package com.android.chrome')).group(1)
-            print('   not in the background. bucket %s, uptime %s' % (sh('am get-standby-bucket com.android.chrome').strip(), sh('uptime').strip()))
-            print(sh('iptables -w -S f25net; ip6tables -w -S f25net; cat /data/system/f25/off; cmd wifi status | sed -n -e 1p -e 5p'))
-            print(sh('dumpsys netpolicy | grep -iE "Restrict|Device idle|UID=%s|App idle|chain|Background" | cut -c1-300 | head -40' % uid))
-            print(sh('dumpsys connectivity trafficcontroller | grep -iE "MATCH|chain" | cut -c1-300 | head -12; dumpsys connectivity trafficcontroller | grep -w %s | head -5' % uid))
-            print(sh('dumpsys battery | head -8; dumpsys deviceidle | grep -E "mState|mLightState|mForceIdle"'))
-            sh('am start -W -n com.android.chrome/com.google.android.apps.chrome.Main'); time.sleep(6)
-            shot('10-chrome')
-            again = until(net, 45)
-            sh('input keyevent HOME')
+            print(sh('iptables -w -S f25net; ip6tables -w -S f25net; cat /data/system/f25/off; cmd wifi status | head -2; dumpsys netpolicy | grep "UID=%s"' % uid))
+        sh('input keyevent HOME')
         check('apps have a network again', again)
         pages('open')
         print('   the network came %.0f s after the look at the open phone' % (time.time() - began))
