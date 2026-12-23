@@ -32,6 +32,22 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: fresh, path: fresh.gz, retention-days: 3 }
 
+  # the program against what is really published (not while a version is being published)
+  published:
+    needs: pieces
+    if: github.ref == 'refs/heads/f25-all'
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: fresh, path: flasher/data }
+      - shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File flasher/build.ps1 out; if ($LASTEXITCODE) { exit 1 }
+          Get-PSDrive -PSProvider FileSystem | Select-Object Name, Free
+          out\Tests.exe published "$env:RUNNER_TEMP\shop"; exit $LASTEXITCODE
+
   windows:
     needs: pieces
     runs-on: windows-latest

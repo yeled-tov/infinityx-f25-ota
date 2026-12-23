@@ -26,6 +26,7 @@ namespace F25Flasher
         static int Main(string[] a)
         {
             Console.OutputEncoding = System.Text.Encoding.UTF8;
+            if (a[0] == "published") { App.Folder = Path.GetFullPath(a[1]); Store.Open(); App.StartLog(); Published(); Console.WriteLine(bad + " failed"); return bad == 0 ? 0 : 1; }
             work = Path.GetFullPath(a[1]); fake = Path.GetFullPath(a[2]); web = a[3]; shots = a.Length > 4 ? Path.GetFullPath(a[4]) : null;
             App.Folder = Path.Combine(work, "program"); Tools.Fixed = fake; Net.Pause = 100; Store.Testing = true;
             App.Sources = new string[] { web + "none/", web + "22/" };
@@ -33,6 +34,24 @@ namespace F25Flasher
             if (a[0] == "files") Files(); else if (a[0] == "flash") Engine(); else if (a[0] == "cuts") Cuts(); else if (a[0] == "google") Google(); else Window();
             Console.WriteLine(bad + " failed");
             return bad == 0 ? 0 : 1;
+        }
+
+        // the version that is really published, as the program of a shop gets it: 1.7 GB, unpacked to 3.9
+        static void Published()
+        {
+            DateTime from = DateTime.Now; string last = "";
+            Store.Step show = delegate(string what, double part, string more) { string l = what + " " + (int)(part * 10) * 10 + "%"; if (l != last) Console.WriteLine("   " + (last = l)); return true; };
+            Is("this program is the newest one", Store.NewProgram(), null);
+            SystemVersion v = Store.Newest();
+            Is("a version is published", v != null, true); if (v == null) return;
+            Console.WriteLine("   " + v.Title + ", " + v.Url);
+            v = Store.Fetch(v, show);
+            Is("it is ready", File.Exists(v.Image) && new FileInfo(v.Image).Length == v.ImageSize, true);
+            Store.Checked = null; Store.Check(v, show);          // read whole again, as when the program is opened the next time
+            Is("and whole", Store.Checked, v.Image);
+            SystemVersion here = Store.Here();
+            Is("the next phone uses the same file", here == null ? 0 : here.Update, v.Update);
+            Console.WriteLine("   it took " + (int)(DateTime.Now - from).TotalSeconds + " seconds");
         }
 
         static void Files()
