@@ -250,8 +250,15 @@ com.google.android.gms.location.history com.google.android.partnersetup com.goog
 com.google.android.pixel.setupwizard com.google.android.apps.setupwizard.searchselector com.google.android.apps.restore
 com.google.android.configupdater com.google.android.apps.turbo com.google.android.apps.wellbeing
 com.google.android.apps.work.clouddpc com.google.android.projection.gearhead com.google.android.as com.google.android.as.oss"
-away() { case "$1" in $GMS) pm suspend --user 0 $GMS ;; *) pm hide --user 0 "$1" ;; esac < /dev/null > /dev/null 2>&1; }
-back() { case "$1" in $GMS) pm unsuspend --user 0 $GMS ;; *) pm unhide --user 0 "$1" ;; esac < /dev/null > /dev/null 2>&1; }
+away() {
+    # where Android refuses to let them sleep they are hidden like the rest
+    [ "$1" = $GMS ] && pm suspend --user 0 $GMS < /dev/null 2> /dev/null | grep -q 'state: true' && return
+    pm hide --user 0 "$1" < /dev/null > /dev/null 2>&1
+}
+back() {
+    [ "$1" = $GMS ] && pm unsuspend --user 0 $GMS < /dev/null > /dev/null 2>&1
+    pm unhide --user 0 "$1" < /dev/null > /dev/null 2>&1
+}
 gms_uid() { pm list packages -U --user 0 $GMS 2> /dev/null | sed -n "s/^package:$GMS uid:\([0-9]*\).*/\1/p"; }
 # true where there are no such services at all
 gms_sleeps() {
