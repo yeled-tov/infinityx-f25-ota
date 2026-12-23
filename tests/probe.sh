@@ -7,18 +7,26 @@ pic() { adb exec-out screencap -p > out/$1.png; }
 crash() { echo "--- crashes $1"; adb shell 'logcat -d -b crash -v brief' | head -45 | cut -c1-260; adb shell 'logcat -b crash -c'; }
 a "settings put global device_provisioned 1; settings put secure user_setup_complete 1"
 M=com.google.android.apps.messaging
-top() { a "dumpsys activity activities | grep -m1 topResumed"; pic "$1"; }
-a "pm hide --user 0 com.google.android.gms; pm hide --user 0 com.android.vending; dumpsys package $M | grep -m1 versionName"
-adb emu sms send 5551234 before; sleep 4
-a "am start -W -a android.intent.action.MAIN -c android.intent.category.APP_MESSAGING"; sleep 12; top 1
-a "input keyevent BACK"; sleep 3; top 2
-a "am start -W -a android.intent.action.MAIN -c android.intent.category.APP_MESSAGING"; sleep 8; top 3
-crash "as it is"
-a "pm clear --user 0 $M; pm disable --user 0 $M/.gaia.expresssignin.BugleExpressSignInActivity"; sleep 3
-adb emu sms send 5559876 second; sleep 4
-a "am start -W -a android.intent.action.MAIN -c android.intent.category.APP_MESSAGING"; sleep 12; top 4
-crash "without the page of the account"
-a "am start -W -a android.intent.action.SENDTO -d sms:5557777 --es sms_body written"; sleep 5; top 5
-a "input keyevent HOME"; adb emu sms send 5559876 third; sleep 4; a "content query --uri content://sms --projection address:body"
-a "dumpsys role | grep -A3 role.SMS"
-crash "end"
+short() { adb shell 'logcat -d -b crash -v brief' | grep -A1 'Process: ' | grep -v '^--' | cut -c1-260 | sort | uniq -c; adb shell 'logcat -b crash -c'; }
+who() { a "dumpsys package providers | sed -n '/^ContentProvider Authorities/,\$p' | grep -A3 -E 'com.google.android.gsf.gservices|com.google.settings\]'"; a "content query --uri content://com.google.android.gsf.gservices/prefix | head -3; content query --uri content://com.google.settings/partner | head -3"; }
+fresh() {  # every app that a kosher phone keeps, as on its first day
+    echo "=== $1"; adb shell 'logcat -b crash -c'
+    for p in $M com.google.android.dialer com.google.android.contacts com.google.android.deskclock com.google.android.calculator com.google.android.apps.photos com.google.android.documentsui com.android.camera2; do
+        adb shell "pm clear --user 0 $p > /dev/null; monkey -p $p -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; sleep 7; dumpsys activity activities | grep -m1 topResumed" | sed 's/.*u0 //'
+        [ "$p" = $M ] && pic "$1"
+    done
+    short
+}
+who
+a "dumpsys package com.google.android.gsf | grep -iE 'enabled=|hidden=|disabledComp|versionName|sharedUser' ; dumpsys package com.google.android.gsf | grep -A8 -i 'disabledComponents'"
+fresh 1-open
+a "pm hide --user 0 com.google.android.gms; pm hide --user 0 com.android.vending; pm hide --user 0 com.google.android.settings.intelligence"
+who
+fresh 2-hidden
+a "pm enable --user 0 com.google.android.gsf/.gservices.GservicesProvider; pm enable --user 0 com.google.android.gsf/.settings.GoogleSettingsProvider"
+who
+fresh 3-gsf-on
+a "pm unhide --user 0 com.google.android.gms; pm suspend --user 0 com.google.android.gms"
+who
+fresh 4-suspended
+adb emu sms send 5559876 fourth; sleep 5; a "content query --uri content://sms --projection address:body"
