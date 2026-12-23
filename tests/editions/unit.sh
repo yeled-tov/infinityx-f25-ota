@@ -89,6 +89,7 @@ for t in 0 1; do
     is "a player, without messages: $t" "$(edition) $(state no_sms) $(state no_camera)" "3 ${t#0} "
     is "   its messages app" "$(grep -c 'pm hide --user 0 com.google.android.apps.messaging' "$W/calls")$(grep -c 'set-user-restriction --user 0 no_sms 1' "$W/calls")" $t$t
 done
+is "Google's services stay, the search of the settings goes" "$(grep -c 'pm hide --user 0 com.google.android.gms$' "$W/calls")$(grep -c 'pm hide --user 0 com.android.settings.intelligence' "$W/calls")" 01
 rm -rf "$W/sys" "$W/app"; mkdir "$W/sys" "$W/app"; ed early; ed boot
 is "a factory reset does not bring the messages back" "$(edition) $(state no_sms)" "3 1"
 

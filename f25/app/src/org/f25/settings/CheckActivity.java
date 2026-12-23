@@ -189,7 +189,8 @@ public class CheckActivity extends CardsActivity {
         if (!items.isEmpty()) card(R.string.ed_blocked);
         for (String item : items) {
             boolean ok = holds(item);
-            line(ok, getString(EditionActivity.label(this, item)), !ok ? getString(R.string.ck_not) : item.equals("no_net") ? getString(R.string.ck_net) : "");
+            line(ok, getString(EditionActivity.label(this, item)), !ok ? getString(R.string.ck_not) : item.equals("no_net") ? getString(R.string.ck_net)
+                    : item.equals("no_gms") ? getString(R.string.ck_gms) : "");
         }
 
         card(R.string.ck_always);

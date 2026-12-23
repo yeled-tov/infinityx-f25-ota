@@ -128,6 +128,15 @@ restrictions() {
 # ---------- what is blocked is not there ----------
 # The rows of the settings by their keys. Our Settings leaves out every row whose key is in the global setting f25_hide, on
 # all pages and in its search (scripts/patch_strip.py hide).
+# the rows that Google's services put into the settings themselves: Settings makes a key of the name of their page
+gms_rows() {
+    for a in com.android.settings.action.IA_SETTINGS com.android.settings.action.EXTRA_SETTINGS; do
+        cmd package query-activities --brief --user 0 -a $a 2> /dev/null
+    done | sed -n 's#^ *com\.google\.android\.gms/##p' | while read -r c; do
+        case "$c" in .*) c=com.google.android.gms$c ;; esac
+        echo "dashboard_tile_pref_$c"
+    done | sort -u
+}
 rows() {
     out=
     for i in $ITEMS; do
@@ -144,7 +153,7 @@ rows() {
             no_vpn) set -- vpn_settings event_vpn ;;
             no_bluetooth) set -- top_level_connected_devices bluetooth_switchbar_screen bt_address bluetooth_show_battery qs_bt_show_dialog ;;
             no_apk|no_install) set -- manage_external_sources ;;
-            no_gms) set -- top_level_services top_level_wb ;;
+            no_gms) set -- top_level_services top_level_wb top_level_google $(gms_rows) ;;
             no_camera) set -- privacy_camera_toggle ;;
             no_sms) set -- premium_sms disable_flash_sms ;;
             no_usb) set -- default_usb_configuration ;;
@@ -241,30 +250,24 @@ dev_apply() {
     fi
 }
 
-# The services themselves (GMS) are put to sleep, not hidden: Google's own messages, photos and settings search keep their
-# settings inside them, and crash when nobody answers. Asleep, no page of theirs opens, they notify of nothing, and the
-# firewall gives them no network. com.google.android.gsf only holds settings and stays.
+# The services themselves (GMS) stay and are cut off from every network (firewall), and their rows are not in the settings:
+# Google's own messages and photos keep their settings inside them and crash when they are hidden. Android does not let them
+# be suspended either, in a phone where no app may be removed. com.google.android.gsf only holds settings and stays too.
 GMS=com.google.android.gms
-GOOGLE="$GMS com.android.vending com.google.android.googlequicksearchbox
+GOOGLE="com.android.vending com.google.android.googlequicksearchbox
 com.google.android.gms.location.history com.google.android.partnersetup com.google.android.setupwizard
 com.google.android.pixel.setupwizard com.google.android.apps.setupwizard.searchselector com.google.android.apps.restore
 com.google.android.configupdater com.google.android.apps.turbo com.google.android.apps.wellbeing
 com.google.android.apps.work.clouddpc com.google.android.projection.gearhead com.google.android.as com.google.android.as.oss"
-away() {
-    # where Android refuses to let them sleep they are hidden like the rest
-    [ "$1" = $GMS ] && pm suspend --user 0 $GMS < /dev/null 2> /dev/null | grep -q 'state: true' && return
-    pm hide --user 0 "$1" < /dev/null > /dev/null 2>&1
-}
-back() {
-    [ "$1" = $GMS ] && pm unsuspend --user 0 $GMS < /dev/null > /dev/null 2>&1
-    pm unhide --user 0 "$1" < /dev/null > /dev/null 2>&1
-}
 gms_uid() { pm list packages -U --user 0 $GMS 2> /dev/null | sed -n "s/^package:$GMS uid:\([0-9]*\).*/\1/p"; }
 # true where there are no such services at all
-gms_sleeps() {
+gms_cut() {
     pm path $GMS > /dev/null 2>&1 || return 0
-    dumpsys package $GMS | grep -q 'User 0:.* suspended=true' && iptables -w -S f25net | grep -q -- "--uid-owner $(gms_uid) -j REJECT"
+    for t in iptables ip6tables; do $t -w -S f25net | grep -q -- "--uid-owner $(gms_uid) -j REJECT" || return 1; done
 }
+# The search of the settings knows every row of every page, also of the pages that are gone. Without it Settings shows no
+# search field.
+FINDERS="com.android.settings.intelligence com.google.android.settings.intelligence"
 CAMERAS="org.lineageos.aperture com.google.android.apps.googlecamera.fishfood"
 YOUTUBE="com.google.android.youtube com.google.android.apps.youtube.music com.google.android.apps.youtube.kids"
 SEARCH="com.google.android.googlequicksearchbox com.google.android.apps.bard com.google.android.apps.searchlite"
@@ -290,6 +293,7 @@ category() { with -a android.intent.action.MAIN -c "android.intent.category.$1";
 because() { w=$1; shift; for p in $*; do echo "$p $w"; done; }
 to_hide() {
     blocked no_gms && because no_gms $GOOGLE
+    for i in no_net no_wifi no_data no_hotspot no_bluetooth no_accounts no_location; do blocked $i && because $i $FINDERS; done
     blocked no_play && because no_play com.android.vending
     blocked no_browser && because no_browser com.android.chrome $(browsers)
     blocked no_net && because no_net com.android.chrome $(browsers)
@@ -319,21 +323,20 @@ apps() {
     if [ "$1" != new ] && [ -f "$OWN/rescued" ]; then : > "$H"; say "no app is hidden, see guard"; return; fi
     if [ "$1" = new ]; then
         rm -f "$OWN/rescued"
-        while read -r p w; do back "$p"; done < "$H"
-        back $GMS
+        while read -r p w; do pm unhide --user 0 "$p" < /dev/null > /dev/null 2>&1; done < "$H"
         # the search of the settings forgets the rows it knew
-        for p in com.android.settings.intelligence com.google.android.settings.intelligence; do pm clear --user 0 $p > /dev/null 2>&1; done
+        for p in $FINDERS; do pm clear --user 0 $p > /dev/null 2>&1; done
         : > "$H"
     fi
     { to_hide; while read -r p w; do holds "$w" && echo "$p $w"; done < "$H"; } | sort -u > "$H.new"
-    while read -r p w; do grep -q "^$p " "$H.new" || back "$p"; done < "$H"
+    while read -r p w; do grep -q "^$p " "$H.new" || pm unhide --user 0 "$p" < /dev/null > /dev/null 2>&1; done < "$H"
     : > "$H.now"
     while read -r p w; do
         # without these the phone does not start, or cannot be used
         case "$p" in android|com.android.systemui|com.android.phone|com.mediatek.ims|me.phh.treble.app|com.android.settings|com.android.launcher3|*.packageinstaller|*.permissioncontroller|$PKG) continue ;; esac
         if ! grep -q "^$p " "$H.now"; then
             grep -q "^$p " "$H" || pm path "$p" < /dev/null > /dev/null 2>&1 || continue          # not on this phone
-            away "$p"
+            pm hide --user 0 "$p" < /dev/null > /dev/null 2>&1
         fi
         echo "$p $w" >> "$H.now"
     done < "$H.new"
@@ -638,7 +641,7 @@ facts() {
     echo "wifi=$(yes sh -c 'cmd wifi status | head -1 | grep -qi enabled')"
     echo "data=$(settings get global mobile_data)"
     seen=" $(echo $(pm list packages --user 0 2> /dev/null | sed 's/^package://')) "; lost=0
-    [ -f "$OWN/hidden" ] && while read -r p w; do [ "$p" = $GMS ] && continue; case "$seen" in *" $p "*) say "check: $p is not hidden"; lost=$((lost + 1)) ;; esac; done < "$OWN/hidden"
+    [ -f "$OWN/hidden" ] && while read -r p w; do case "$seen" in *" $p "*) say "check: $p is not hidden"; lost=$((lost + 1)) ;; esac; done < "$OWN/hidden"
     echo "hidden=$(cut -d' ' -f1 "$OWN/hidden" 2> /dev/null | sort -u | grep -c .)"; echo "shown=$lost"
     if [ "$(settings get global f25_hide)" = null ]; then echo rows=0; else echo "rows=$(settings get global f25_hide | tr ',' '\n' | grep -c .)"; fi
     # the search of the settings tells which rows Settings itself leaves out: a Settings without our change would not know ours
@@ -648,7 +651,7 @@ facts() {
     echo "keep=$(yes cmp "$ST" "$KEEP/edition")"
     echo "adb=$(settings get global adb_enabled)"
     blocked filter && echo "filter=$(yes filter_on)"
-    blocked no_gms && echo "gms=$(yes gms_sleeps)"
+    blocked no_gms && echo "gms=$(yes gms_cut)"
     # VoLTE: is its part here, and is the phone connected to the network of the calls
     mediatek && echo "ims=$(yes pm path com.mediatek.ims)"
     echo "ims_on=$(yes sh -c "dumpsys connectivity | grep 'NetworkAgentInfo{' | grep -i 'extra: ims' | grep -q CONNECTED")"
