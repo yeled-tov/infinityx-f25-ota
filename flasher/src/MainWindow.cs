@@ -239,7 +239,7 @@ namespace F25Flasher
         void PutDriver(Action then)
         {
             bool ok = false;
-            Show(At, "מתקין את מנהל ההתקן", "אם מופיעה שאלה של Windows, לוחצים „כן”.", Ui.Card(Ui.Beside(Ui.Dots("Blue"), Ui.Text("זה לוקח כמה שניות…", 17), 18), "Card", "Line", 26), null);
+            Show(At, "מתקין את מנהל ההתקן", "אם מופיעה שאלה של Windows, לוחצים „כן”, ואם הוא שואל על התקנת תוכנה של Google, לוחצים „התקן”.", Ui.Card(Ui.Beside(Ui.Dots("Blue"), Ui.Text("זה לוקח כמה שניות…", 17), 18), "Card", "Line", 26), null);
             Work(delegate { ok = Tools.InstallDriver(); }, delegate { if (ok) then(); else Driver(); }, delegate(Trouble t) { Wrong(t, delegate { PutDriver(then); }); });
         }
 

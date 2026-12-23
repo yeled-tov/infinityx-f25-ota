@@ -261,7 +261,11 @@ namespace F25Flasher
             ProcessStartInfo i = new ProcessStartInfo(Path.Combine(system, "pnputil.exe"), "/add-driver \"" + Inf + "\" /install") { Verb = "runas", UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden };
             try
             {
-                using (Process w = Process.Start(i)) { w.WaitForExit(120000); App.Log("pnputil: " + (w.HasExited ? w.ExitCode.ToString() : "still running")); }
+                using (Process w = Process.Start(i))
+                {
+                    w.WaitForExit(600000);                     // Windows may ask, and wait for the answer
+                    App.Log("pnputil: " + (w.HasExited ? w.ExitCode.ToString() : "still running"));
+                }
             }
             catch (Win32Exception e) { App.Log("pnputil: " + e.Message); return false; }
             if (!DriverHere) throw new Trouble("מנהל ההתקן לא הותקן", "מפעילים את המחשב מחדש ומנסים שוב. אם זה חוזר, מפעילים את Windows Update ומתקינים עדכונים.");

@@ -420,6 +420,21 @@ def hebrew(package, on=True):
     sh("cmd locale set-app-locales %s --user 0 --locales '%s'" % (package, 'he-IL' if on else '')); time.sleep(3)
 
 
+def pictures():
+    """the settings and the self-check of a kosher phone, as large as the video about it needs them (tests/film)"""
+    sh('wm size 1280x1920; wm density 480; settings put global sysui_demo_allowed 1'); time.sleep(4)
+    for c in ('enter', 'clock -e hhmm 1010', 'battery -e level 100 -e plugged false', 'network -e mobile show -e datatype none -e level 4', 'network -e wifi hide',
+              'notifications -e visible false', 'status -e volume hide'):
+        sh('am broadcast -a com.android.systemui.demo -e command ' + c)
+    hebrew('com.android.settings')
+    sh('am force-stop com.android.settings; am start -W -a android.settings.SETTINGS'); time.sleep(4); shot('v-settings')
+    hebrew('com.android.settings', False)
+    sh('am force-stop com.android.settings; am start -W -n %s/.CheckActivity' % PKG)
+    until(lambda: find('הכול חסום כמו שצריך', False), 40); time.sleep(1); shot('v-check')
+    sh('am broadcast -a com.android.systemui.demo -e command exit; wm size reset; wm density reset'); time.sleep(4)
+    sh('am start -W -n %s/.CheckActivity' % PKG)
+
+
 def self_check(kind):
     """the page that shows whether all of it is in force, and that it does not say so when it is not"""
     good = 'The phone is open, and all is well' if kind == 'open' else 'Everything is blocked as it should be'
@@ -438,6 +453,8 @@ def self_check(kind):
     hebrew(PKG)                                           # the same page as the owner of the shop sees it
     until(lambda: find('בדיקה עצמית') and 'Self-check' not in texts(), 20); time.sleep(6)
     shot('h-check'); print('in Hebrew:', texts())
+    if kind == 'kosher':
+        pictures()
     sh('input swipe 320 760 320 160 400'); time.sleep(1); shot('h-check-end')
     hebrew(PKG, False)
     result(False)

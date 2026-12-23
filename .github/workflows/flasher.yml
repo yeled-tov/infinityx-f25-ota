@@ -47,6 +47,20 @@ jobs:
           powershell -NoProfile -ExecutionPolicy Bypass -File flasher/build.ps1 out
           if ($LASTEXITCODE) { exit 1 }
           Get-ChildItem out -Recurse -File | Select-Object Length, FullName
+      - name: What Windows asks about Google's driver
+        run: |
+          Invoke-WebRequest https://dl.google.com/android/repository/usb_driver_r13-windows.zip -OutFile d.zip; Expand-Archive d.zip d
+          $s = Get-AuthenticodeSignature d\usb_driver\androidwinusba64.cat; "$($s.Status): $($s.SignerCertificate.Subject)"
+          $p = Start-Process pnputil.exe '/add-driver d\usb_driver\android_winusb.inf' -PassThru; Start-Sleep 12
+          "answered by itself: $($p.HasExited) $($p.ExitCode)"
+          if (-not $p.HasExited) {
+              New-Item -ItemType Directory -Force shots | Out-Null; Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+              $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+              try { [System.Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); $i.Save("$PWD\shots\windows-asks.png") } catch { "no picture: $_" }
+              $p.Kill()
+              # a person presses "Install"; here nobody can, so the signer is trusted beforehand
+              $c = New-Object System.Security.Cryptography.X509Certificates.X509Store 'TrustedPublisher', 'LocalMachine'; $c.Open('ReadWrite'); $c.Add($s.SignerCertificate); $c.Close()
+          }
       - name: Tests
         run: |
           python flasher/tests/all.py out shots
