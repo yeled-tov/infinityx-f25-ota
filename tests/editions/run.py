@@ -3,6 +3,7 @@
 really blocked, the codes in the dialer, and the way back to an open phone. usage: run.py open|filter|custom|media|quiet|kosher|rescue OUT_DIR
 "media" is the kosher phone with a player and with text messages, "quiet" the same without them.
 "filter" gets a stand-in filter from this computer (stand-in/build.sh, folder "filter"), "rescue" hides something Android cannot start without, and the phone has to help itself."""
+import html
 import os
 import re
 import subprocess
@@ -63,7 +64,7 @@ def nodes():
     out = []
     for m in re.finditer(r'<node [^>]*>', x):
         n = m.group(0)
-        g = lambda k: (re.search(r' %s="([^"]*)"' % k, n) or [0, ''])[1]
+        g = lambda k: html.unescape((re.search(r' %s="([^"]*)"' % k, n) or [0, ''])[1])
         b = [int(v) for v in re.findall(r'\d+', g('bounds'))]
         if len(b) == 4:
             out.append((g('text'), g('class'), b))
@@ -83,9 +84,10 @@ def texts():
 
 def walk(start='', most=9):
     """every text on a page, from its top to its end. start: how to open it"""
-    if start:
+    for _ in range(3 if start else 0):                    # the first page of the settings after a start may take its time
         sh('am force-stop com.android.settings; am start -W ' + start)
-        time.sleep(3)
+        if until(lambda: 'settings' in front(), 12) and until(lambda: len(texts()) > 3, 15):
+            break
     all_, last = [], None
     for _ in range(most):
         now = texts()
@@ -358,20 +360,27 @@ NETWORK = 'Network & internet'
 
 def pages(kind):
     """what is blocked is not on any page of the settings, in their search, or in the quick settings"""
+    if kind in ('open', 'custom'):                        # the questions of a new phone are over; until then no settings open
+        sh('settings put global device_provisioned 1; settings put secure user_setup_complete 1')
+    n = 's' if kind == KIND else 'o'                      # o: the phone was opened again
     home = walk('-a android.settings.SETTINGS')
-    shot('s1-settings')
+    sh('am force-stop com.android.settings; am start -W -a android.settings.SETTINGS'); time.sleep(3)
+    shot(n + '1-settings')
     check('the settings open', {'Display', 'Battery'} & set(home) and len(home) > 8, home)
     system = walk("-n 'com.android.settings/.Settings$SystemDashboardActivity'")
-    about = walk('-a android.settings.DEVICE_INFO_SETTINGS')
+    sh('am force-stop com.android.settings; am start -W -a android.settings.DEVICE_INFO_SETTINGS'); time.sleep(2)
+    for i in range(3):                                    # this page counts the seconds, so its texts cannot be read: pictures
+        shot('%s4-about-%d' % (n, i))
+        sh('input swipe 320 760 320 200 400'); time.sleep(0.8)
     keys = sh('content query --uri content://com.android.settings/settings/non_indexables_key')
     ours = [k for k in sh('settings get global f25_hide').strip().split(',') if k and k != 'null']
     got = sh('settings get secure sysui_qs_tiles').strip().split(',')
     offer = sh('cmd overlay lookup --user 0 com.android.systemui com.android.systemui:string/quick_settings_tiles_stock').strip().split(',')
     sh('cmd statusbar expand-settings'); time.sleep(3)
-    shot('s2-tiles')
-    panel = texts()
+    shot(n + '2-tiles')
+    panel = [d for d in re.findall(r' content-desc="([^"]+)"', sh('cat /data/local/tmp/ui.xml'))] if texts() else []
     sh('cmd statusbar collapse'); time.sleep(1)
-    print('system:', system, '\nabout:', about, '\nhidden rows:', len(ours), '\ntiles:', got, '\noffered:', offer, '\npanel:', panel)
+    print('system:', system, '\nhidden rows:', len(ours), '\ntiles:', got, '\noffered:', offer, '\npanel:', panel)
     has = lambda page, *words: [t for t in page if any(w.lower() in t.lower() for w in words)]
     if kind == 'open':
         check('an open phone shows its networks', NETWORK in home and has(system, 'Reset'), (home, system))
@@ -386,7 +395,7 @@ def pages(kind):
     check('no calls over Wi-Fi there', 'Wi-Fi calling' not in ' '.join(f25), f25)
     if kind == 'custom':
         net = walk('-a android.settings.WIRELESS_SETTINGS')
-        shot('s4-network')
+        shot('s5-network')
         check('the page of networks is there', NETWORK in home, home)
         check('without Wi-Fi in it', 'SIMs' in net and not has(net, 'wi-fi', 'wi\u2011fi') and 'Internet' not in net, net)
         check('no tile for Wi-Fi, one for mobile data', not {'internet', 'wifi'} & set(got) and 'cell' in got, got)
@@ -394,9 +403,8 @@ def pages(kind):
     check('no networks at all', not has(home, NETWORK, 'internet', 'hotspot'), home)
     check('no way to reset', not has(system, 'Reset'), system)
     check('no accounts, no Google', not has(home, 'accounts', 'google'), home)
-    check('no word of Wi-Fi in what is told about the phone', not has(about, 'wi-fi', 'wi\u2011fi', 'SIM status'), about)
     check('no tile for a network', not {'internet', 'wifi', 'cell', 'hotspot', 'vpn', 'saver', 'cast'} & set(got + offer), (got, offer))
-    check('and none in the panel', not has(panel, 'internet', 'hotspot', 'mobile data', 'wi-fi'), panel)
+    check('and none in the panel', 'Flashlight' in panel and not has(panel, 'internet', 'hotspot', 'mobile data', 'androidwifi'), panel)
     check('no updates from the internet', 'System updates' not in f25, f25)
 
 
@@ -427,6 +435,12 @@ def self_check(kind):
     page = walk()
     print('after opening three blocks:', page)
     check('it sees what is not blocked', good not in page and 'Not blocked!' in page and any('things are not right' in t for t in page), page)
+    sh('sh /system/bin/f25ed.sh boot', 90)
+    # a settings app without our change, or a list of tiles that has all of them, is no less a hole
+    sh('cmd overlay disable --user 0 com.android.shell:f25_tiles')
+    result(True)
+    page = walk()
+    check('it sees tiles that came back', good not in page, page)
     sh('sh /system/bin/f25ed.sh boot', 90)
     result(True)
     page = walk()

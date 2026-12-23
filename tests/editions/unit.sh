@@ -15,7 +15,10 @@ cat > "$W/bin/cmd" <<'E'
 #!/bin/sh
 echo "cmd $*" >> "$UNIT/calls"
 case "$1 $2" in
-    "overlay lookup") echo internet,wifi,bt,flashlight,cell,hotspot,vpn,location,airplane,dns,sync ;;
+    "overlay lookup") cat "$UNIT/set/over" 2> /dev/null || echo internet,wifi,bt,flashlight,cell,hotspot,vpn,location,airplane,dns,sync ;;
+    "overlay fabricate") mkdir -p "$UNIT/set"; echo "$9" > "$UNIT/set/made" ;;
+    "overlay enable") cp "$UNIT/set/made" "$UNIT/set/over" 2> /dev/null ;;
+    "overlay disable") rm -f "$UNIT/set/over" ;;
     "statusbar set-tiles") mkdir -p "$UNIT/set"; printf '%s' "$3" > "$UNIT/set/sysui_qs_tiles" ;;
 esac
 exit 0
@@ -48,7 +51,9 @@ is "no other choice without the code" "$(edition) $(state phase)" "4 refused"
 ask act=dial code=11111; is "a wrong code" "$(state phase)" refused
 hides() { for k in "$@"; do case "$(cat "$W/set/f25_hide" 2> /dev/null)" in *",$k,"*) printf 1 ;; *) printf 0 ;; esac; done; }
 is "a kosher phone shows no network, hotspot, SIM or reset" "$(hides top_level_network internet_settings mobile_network_list tether_settings vpn_settings factory_reset top_level_accounts airplane_mode_on top_level_display)" 111111100
-is "and offers no such tile" "$(sed -n 's/^offer=//p' "$W/sys/f25/tiles") $(cat "$W/set/sysui_qs_tiles")" "bt,flashlight,location,airplane bt,flashlight,dnd,airplane,rotation,battery,screenrecord"
+is "and offers no such tile" "$(cat "$W/set/over") $(cat "$W/set/sysui_qs_tiles")" "bt,flashlight,location,airplane bt,flashlight,dnd,airplane,rotation,battery,screenrecord"
+rm -f "$W/set/over" "$W/set/made"; ed boot
+is "an overlay that got lost is made again" "$(cat "$W/set/over")" "bt,flashlight,location,airplane"
 ask act=dial code=98765; is "the developer code opens" "$(state dev)" 1
 is "and shows the pages of the SIM to the shop, but not Wi-Fi" "$(hides top_level_network mobile_network_list internet_settings tether_settings)" 0011
 ask act=dial code=98765; is "and closes" "$(state dev)" ""
@@ -56,10 +61,10 @@ ask act=dial code=45678; is "the menu code" "$(state phase)" open
 ask act=choose want=2 no_wifi=1 no_sms=1
 is "made to measure, by the code" "$(edition) $(state no_wifi)$(state no_sms)$(state no_camera)" "2 11"
 is "without Wi-Fi only its rows are gone" "$(hides internet_settings wifi_mac_address top_level_network mobile_network_list tether_settings factory_reset radio_info_settings)" 1100001
-is "and mobile data has a tile again" "$(sed -n 's/^offer=//p' "$W/sys/f25/tiles")" "bt,flashlight,cell,hotspot,vpn,location,airplane,dns,sync"
+is "and mobile data has a tile again" "$(cat "$W/set/over")" "bt,flashlight,cell,hotspot,vpn,location,airplane,dns,sync"
 is "Wi-Fi stays off, the rest that was off is on again" "$(tr '\n' ' ' < "$W/sys/f25/off")$(grep -c 'svc data enable\|sensor_privacy disable' "$W/calls")" "wifi 2"
 ask act=dial code=45678; ask act=choose want=1
-is "a regular phone shows everything" "$(ls "$W/set" | grep -c f25_hide)$(ls "$W/sys/f25" | grep -c tiles)" 00
+is "a regular phone shows everything" "$(ls "$W/set" | grep -c f25_hide)$(ls "$W/sys/f25" "$W/set" | grep -cE '^(tiles|over)$')" 00
 is "a regular phone gets its Wi-Fi back" "$(edition) $(cat "$W/sys/f25/off")$(grep -c 'set-wifi-enabled enabled' "$W/calls")" "1 1"
 ed boot; ed boot
 is "and nobody turns it on again later" "$(grep -c 'set-wifi-enabled enabled\|svc data enable' "$W/calls")" 2
