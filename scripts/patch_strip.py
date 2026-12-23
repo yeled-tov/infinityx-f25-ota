@@ -199,6 +199,12 @@ def hide(src_dir, dexes_out):
     if n != 1:
         print("patch_strip: the search of the settings is not as expected (%d matches): blocked rows could be found by searching" % n)
         return 3
+    # a phone with blocked pages has no app that searches the settings: the field for it has to go by itself
+    path, _ = _find(src_dir, "com/android/settings/search/SearchFeatureProvider.smali")
+    text = open(path, encoding="utf-8").read() if path else ""
+    body = text[text.find("initSearchToolbar("):]
+    if not path or "->isPackageEnabled(" not in body.split(".end method")[0]:
+        print("::warning::Settings may keep a search field that opens nothing in a phone with blocked pages")
     with open(dexes_out, "w", encoding="utf-8") as f:
         f.write(",".join(dexes))
     print("patch_strip: blocked rows are left out of Settings (%s)" % ", ".join(dexes))
