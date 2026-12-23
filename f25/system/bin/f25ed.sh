@@ -241,25 +241,17 @@ dev_apply() {
     fi
 }
 
-<<<<<<< HEAD
-# not com.google.android.gsf: it only holds settings, and apps that look for them crash without it. The search in the
-# settings crashes without the services, and the translation of the screen reads it with them: both go too
-GOOGLE="com.google.android.gms com.android.vending com.google.android.googlequicksearchbox
-com.google.android.gms.location.history com.google.android.partnersetup com.google.android.setupwizard
-com.google.android.pixel.setupwizard com.google.android.apps.setupwizard.searchselector com.google.android.apps.restore
-com.google.android.configupdater com.google.android.apps.turbo com.google.android.apps.wellbeing
-com.google.android.apps.work.clouddpc com.google.android.projection.gearhead com.google.android.as com.google.android.as.oss
-com.google.android.settings.intelligence org.f25.translate"
-=======
 # The services themselves (GMS) are put to sleep, not hidden: Google's own messages, photos and settings search keep their
 # settings inside them, and crash when nobody answers. Asleep, no page of theirs opens, they notify of nothing, and the
-# firewall gives them no network. com.google.android.gsf only holds settings and stays.
+# firewall gives them no network. com.google.android.gsf only holds settings and stays. The translation of the screen reads
+# it with their help, so it goes too.
 GMS=com.google.android.gms
 GOOGLE="$GMS com.android.vending com.google.android.googlequicksearchbox
 com.google.android.gms.location.history com.google.android.partnersetup com.google.android.setupwizard
 com.google.android.pixel.setupwizard com.google.android.apps.setupwizard.searchselector com.google.android.apps.restore
 com.google.android.configupdater com.google.android.apps.turbo com.google.android.apps.wellbeing
-com.google.android.apps.work.clouddpc com.google.android.projection.gearhead com.google.android.as com.google.android.as.oss"
+com.google.android.apps.work.clouddpc com.google.android.projection.gearhead com.google.android.as com.google.android.as.oss
+org.f25.translate"
 away() {
     # where Android refuses to let them sleep they are hidden like the rest
     [ "$1" = $GMS ] && pm suspend --user 0 $GMS < /dev/null 2> /dev/null | grep -q 'state: true' && return
@@ -275,7 +267,6 @@ gms_sleeps() {
     pm path $GMS > /dev/null 2>&1 || return 0
     dumpsys package $GMS | grep -q 'User 0:.* suspended=true' && iptables -w -S f25net | grep -q -- "--uid-owner $(gms_uid) -j REJECT"
 }
->>>>>>> f25-editions
 CAMERAS="org.lineageos.aperture com.google.android.apps.googlecamera.fishfood"
 YOUTUBE="com.google.android.youtube com.google.android.apps.youtube.music com.google.android.apps.youtube.kids"
 SEARCH="com.google.android.googlequicksearchbox com.google.android.apps.bard com.google.android.apps.searchlite"
