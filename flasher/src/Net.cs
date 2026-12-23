@@ -14,8 +14,7 @@ namespace F25Flasher
     {
         static Net()
         {
-            // the default of old settings is TLS 1.0, which the servers refuse
-            ServicePointManager.SecurityProtocol = (SecurityProtocolType)(3072 | 768 | 12288);
+            ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072;        // TLS 1.2: every Windows 10 has it, and so do the servers
             ServicePointManager.DefaultConnectionLimit = 8;
         }
         public static int Pause = 3000;                       // between tries

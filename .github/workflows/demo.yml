@@ -5,7 +5,7 @@ name: The editions as a demonstration app
 on:
   workflow_dispatch:
   push:
-    branches: [f25-editions]
+    branches: [f25-editions, f25-all]
     paths: ["f25/app/**", "f25/demo/**", "tests/demo/**", ".github/workflows/demo.yml"]
 
 permissions:

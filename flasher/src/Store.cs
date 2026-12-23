@@ -199,8 +199,8 @@ namespace F25Flasher
         const string From = "https://dl.google.com/android/repository/";
         public static string Mirror = From;                   // the tests
         struct Pack { public string File, Sha; public long Size; }
-        static readonly Pack platform = new Pack { File = "platform-tools_r36.0.0-win.zip", Sha = "@PLATFORM_SHA@", Size = 0 };
-        static readonly Pack driver = new Pack { File = "usb_driver_r13-windows.zip", Sha = "@DRIVER_SHA@", Size = 0 };
+        static readonly Pack platform = new Pack { File = "platform-tools_r36.0.0-win.zip", Sha = "12c2841f354e92a0eb2fd7bf6f0f9bf8538abce7bd6b060ac8349d6f6a61107c", Size = 7138784 };
+        static readonly Pack driver = new Pack { File = "usb_driver_r13-windows.zip", Sha = "360b01d3dfb6c41621a3a64ae570dfac2c9a40cca1b5a1f136ae90d02f5e9e0b", Size = 8682039 };
 
         public static string Fixed;                           // the tests: a folder with stand-ins
         static string Folder { get { return Fixed ?? Path.Combine(App.Folder, "tools"); } }

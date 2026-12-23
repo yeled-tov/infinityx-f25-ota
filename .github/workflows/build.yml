@@ -40,6 +40,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    outputs:
+      number: ${{ steps.published.outputs.number }}
     steps:
       - uses: actions/checkout@v4
 
@@ -332,6 +334,11 @@ jobs:
             ota.json f25-update.txt f25-changelog.txt f25-pif.json -R "$OUT_REPO" --latest \
             --title "F25 עדכון ${{ steps.up.outputs.number }} · Infinity-X ${{ steps.up.outputs.version }}" --notes-file notes.md
 
+      - name: Published
+        id: published
+        if: steps.go.outputs.run == 'true' && !inputs.dry_run
+        run: echo "number=${{ steps.up.outputs.number }}" >> "$GITHUB_OUTPUT"
+
       - name: Keep ota.json and CHANGELOG.md
         # also what phones with update 22 or older look at
         if: steps.go.outputs.run == 'true' && !inputs.dry_run
@@ -342,3 +349,31 @@ jobs:
           git add ota.json CHANGELOG.md f25-update.txt f25-changelog.txt
           git commit -m "F25 update $N: ${{ steps.pack.outputs.name }}"
           git pull --rebase -q origin main && git push
+
+  # the program that flashes phones from a Windows computer (flasher/) lies beside every update. It looks there for a newer
+  # version of itself (Store.NewProgram): "Version" in flasher/src/Core.cs has to grow for that
+  program:
+    needs: build
+    if: needs.build.outputs.number != ''
+    uses: ./.github/workflows/flasher.yml
+
+  publish-program:
+    needs: [build, program]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: F25-Setup }
+      - env:
+          GH_TOKEN: ${{ secrets.F25_RELEASES_TOKEN || github.token }}
+        run: |
+          TAG="f25-update-${{ needs.build.outputs.number }}"
+          {
+            echo "version=$(sed -n 's/.*const string Version = "\([0-9.]*\)".*/\1/p' flasher/src/Core.cs)"
+            echo "url=https://github.com/$OUT_REPO/releases/download/$TAG/F25-Setup.exe"
+            echo "sha256=$(sha256sum F25-Setup.exe | cut -d' ' -f1)"
+            echo "size=$(stat -c %s F25-Setup.exe)"
+          } | tee f25-flasher.txt
+          gh release upload "$TAG" F25-Setup.exe -R "$OUT_REPO" --clobber
+          gh release upload "$TAG" f25-flasher.txt -R "$OUT_REPO" --clobber        # last: it points to the other one
