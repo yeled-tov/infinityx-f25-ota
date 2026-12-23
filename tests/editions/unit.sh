@@ -26,8 +26,20 @@ E
 # Android is up at once
 printf '#!/bin/sh\n[ "$1" = sys.boot_completed ] && echo 1\nexit 0\n' > "$W/bin/getprop"
 # what is switched off is listed as Android lists it
+cat > "$W/bin/pm" <<'E'
+#!/bin/sh
+echo "pm $*" >> "$UNIT/calls"; mkdir -p "$UNIT/set"; touch "$UNIT/set/off"
+case "$1 $4" in
+    disable\ */*) echo "$4" >> "$UNIT/set/off" ;;
+    default-state\ */*) grep -vxF "$4" "$UNIT/set/off" > "$UNIT/set/off.new"; mv "$UNIT/set/off.new" "$UNIT/set/off" ;;
+esac
+exit 0
+E
 cat > "$W/bin/dumpsys" <<'E'
 #!/bin/sh
+case "$*" in "package resolvers receiver") ;; package*)
+    echo '    User 0: installed=true'; echo '      disabledComponents:'
+    sed -n "s|^$2/\\.|$2.|p;s|^$2/||p" "$UNIT/set/off" 2> /dev/null | sort -u | sed 's/^/        /'; echo '      enabledComponents:'; echo '        a.b.C' ;; esac
 case "$*" in "package resolvers receiver")
     printf '  Schemes:\n      android_secret_code:\n        1a2b3c org.f25.settings/.EditionReceiver filter 1\n        1a2b3d a.maker/.TestCodes filter 2\n          Action: "x"\n      content:\n        1a2b3e not.a/.Code filter 3\n' ;; esac
 E
@@ -76,6 +88,9 @@ is "the shortcuts of the settings too" "$(grep -c 'overlay enable --user 0 org.f
 is "and the Wi-Fi chip" "$(stat -c %a "$W/wmt")" 0
 : > "$W/calls"; started 2; ed early; ed boot
 is "after a restart nothing has to be switched off again" "$(grep 'pm disable\|pm default-state' "$W/calls" | grep -vc PlayerActivity) $(off Wifi TestCodes)" "0 11"
+is "Settings is told which pages to leave alone" "$(cat "$W/set/f25_off")" ",.Net,.Shortcut,.Sim,.Sources,.Wifi,"
+grep -v 'Wifi' "$W/set/off" > "$W/x"; mv "$W/x" "$W/set/off"; : > "$W/calls"; ed boot
+is "a page that Settings opened again is closed at the next start" "$(grep 'pm disable\|pm default-state' "$W/calls" | grep -v PlayerActivity)" "pm disable --user 0 com.android.settings/.Wifi"
 is "the chip closes before Android is up" "$(started 3; ed early; stat -c %a "$W/wmt")" 0
 
 # somebody tries codes

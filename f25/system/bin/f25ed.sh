@@ -486,8 +486,20 @@ secrets() {     # the receivers of all other codes of the dialer (*#*#...#*#*)
         /^ *[a-z_.A-Z0-9-]+:$/ { on = ($1 == "android_secret_code:") }
         on && $2 ~ /\// { print $2 }' | grep -v "^$PKG/" | sort -u
 }
+# the pages that should be switched off and are not, as Android sees it
+parts_open() {
+    [ -s "$OWN/parts" ] || return
+    off=" $(echo $(for p in $(cut -d/ -f1 "$OWN/parts" | sort -u); do
+        dumpsys package "$p" < /dev/null | awk '/disabledComponents:/ { on = 1; next } on && !/^ +[a-zA-Z0-9_.$]+$/ { on = 0 } on { print $1 }'; done)) "
+    while read -r p; do
+        c=${p#*/}; case "$c" in .*) c=${p%%/*}$c ;; esac
+        case "$off" in *" $c "*) ;; *) echo "$p" ;; esac
+    done < "$OWN/parts"
+}
 parts() {
     P=$OWN/parts; O=$OWN/others; touch "$P" "$O"
+    # an app may switch its own pages on again (Settings does it with three of them): then they are switched off once more
+    { echo -; parts_open; } > "$P.a"; grep -vxFf "$P.a" "$P" > "$P.b"; mv -f "$P.b" "$P"
     # (a receiver that is switched off is not found again, so it is remembered)
     if holds locked; then { cat "$O"; secrets; } | sort -u > "$O.new"; else : > "$O.new"; fi; mv -f "$O.new" "$O"
     last=; now=
@@ -503,6 +515,9 @@ parts() {
       grep -vxFf "$P.b" "$P.new" | while read -r part; do pm disable --user 0 "$part" < /dev/null > /dev/null 2>&1 && echo "$part"; done
     } | sort -u > "$P.c"
     mv -f "$P.c" "$P"; rm -f "$P.a" "$P.b" "$P.new"
+    # and Settings is told which pages it has to leave alone (scripts/strip_patch/X.smali, turn)
+    list=$(sed -n 's|^com.android.settings/||p' "$P" | tr '\n' ',')
+    if [ -n "$list" ]; then settings put global f25_off ",$list"; else settings delete global f25_off; fi > /dev/null 2>&1
 }
 # a long press on the icon of the settings offers Wi-Fi and the use of data: an overlay without them
 SHORTCUTS=org.f25.fix.noshortcuts
@@ -758,12 +773,7 @@ facts() {
     }
     [ -e "$WMT" ] && if [ "$(stat -c %a "$WMT")" = 0 ]; then echo chip=1; else echo chip=0; fi
     # the pages that were switched off: does Android say so too?
-    off=" $(echo $(for p in $(cut -d/ -f1 "$OWN/parts" 2> /dev/null | sort -u); do
-        dumpsys package "$p" < /dev/null | awk '/disabledComponents:/ { on = 1; next } on && !/^ +[a-zA-Z0-9_.$]+$/ { on = 0 } on { print $1 }'; done)) "
-    n=0; [ -f "$OWN/parts" ] && while read -r p; do
-        c=${p#*/}; case "$c" in .*) c=${p%%/*}$c ;; esac
-        case "$off" in *" $c "*) ;; *) say "check: $p is open"; n=$((n + 1)) ;; esac
-    done < "$OWN/parts"
+    n=0; for p in $(parts_open); do say "check: $p is open"; n=$((n + 1)); done
     echo "parts=$(grep -c . "$OWN/parts" 2> /dev/null)"; echo "parts_left=$n"
     echo "wifi=$(yes sh -c 'cmd wifi status | head -1 | grep -qi enabled')"
     echo "data=$(settings get global mobile_data)"

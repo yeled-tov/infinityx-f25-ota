@@ -199,6 +199,30 @@ def hide(src_dir, dexes_out):
     if n != 1:
         print("patch_strip: the search of the settings is not as expected (%d matches): blocked rows could be found by searching" % n)
         return 3
+    # wherever Settings switches a page of its own on or off, X.turn is asked (it leaves alone what is blocked)
+    n = 0
+    for d in sorted(os.listdir(src_dir)):
+        if not re.match(r"smali(_classes\d+)?$", d):
+            continue
+        for at, _, files in os.walk(os.path.join(src_dir, d, "com")):
+            for f in files:
+                path = os.path.join(at, f)
+                with open(path, encoding="utf-8") as x:
+                    text = x.read()
+                if "->setComponentEnabledSetting(" not in text:
+                    continue
+                text, k = re.subn(r"invoke-virtual(/range)? (\{[^}]*\}), Landroid/content/pm/PackageManager;->setComponentEnabledSetting\(Landroid/content/ComponentName;II\)V",
+                                  r"invoke-static\1 \2, Lorg/f25/heb/X;->turn(Landroid/content/pm/PackageManager;Landroid/content/ComponentName;II)V", text)
+                if not k:
+                    continue
+                with open(path, "w", encoding="utf-8", newline="\n") as x:
+                    x.write(text)
+                n += k if f.startswith("Settings") else 0
+                if (d[6:] or "classes") + ".dex" not in dexes:
+                    dexes.append((d[6:] or "classes") + ".dex")
+    if not n:
+        print("patch_strip: the code that switches the pages of the settings was not found: blocked pages would come back")
+        return 3
     # a phone with blocked pages has no app that searches the settings: the field for it has to go by itself
     path, _ = _find(src_dir, "com/android/settings/search/SearchFeatureProvider.smali")
     text = open(path, encoding="utf-8").read() if path else ""

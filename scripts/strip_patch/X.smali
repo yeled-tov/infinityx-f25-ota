@@ -23,6 +23,18 @@
 #           return r;
 #       } catch (Throwable e) { return own; }
 #   }
+#
+# Settings also switches some of its own pages on and off each time it is opened (Wi-Fi, data usage, casting), and so it would
+# open again what f25ed.sh has closed. The pages in the global setting f25_off (",.Settings$WifiSettingsActivity,...") it
+# has to leave alone. turn is called instead of PackageManager.setComponentEnabledSetting. Java equivalent:
+#
+#   public static void turn(PackageManager pm, ComponentName c, int state, int flags) {
+#       if (state != PackageManager.COMPONENT_ENABLED_STATE_DISABLED) try {
+#           String off = Settings.Global.getString(ActivityThread.currentApplication().getContentResolver(), "f25_off");
+#           if (off != null && off.contains(",".concat(c.getShortClassName()).concat(","))) return;
+#       } catch (Throwable e) { }
+#       pm.setComponentEnabledSetting(c, state, flags);
+#   }
 
 .method public static hidden(Landroidx/preference/Preference;)Z
     .locals 3
@@ -88,4 +100,41 @@
     move-exception v0
     :own
     return-object p1
+.end method
+
+.method public static turn(Landroid/content/pm/PackageManager;Landroid/content/ComponentName;II)V
+    .locals 3
+
+    const/4 v0, 0x2
+    if-eq p2, v0, :go
+
+    :try_start
+    invoke-static {}, Landroid/app/ActivityThread;->currentApplication()Landroid/app/Application;
+    move-result-object v0
+    invoke-virtual {v0}, Landroid/app/Application;->getContentResolver()Landroid/content/ContentResolver;
+    move-result-object v0
+    const-string v1, "f25_off"
+    invoke-static {v0, v1}, Landroid/provider/Settings$Global;->getString(Landroid/content/ContentResolver;Ljava/lang/String;)Ljava/lang/String;
+    move-result-object v0
+    if-eqz v0, :go
+
+    invoke-virtual {p1}, Landroid/content/ComponentName;->getShortClassName()Ljava/lang/String;
+    move-result-object v1
+    const-string v2, ","
+    invoke-virtual {v2, v1}, Ljava/lang/String;->concat(Ljava/lang/String;)Ljava/lang/String;
+    move-result-object v1
+    invoke-virtual {v1, v2}, Ljava/lang/String;->concat(Ljava/lang/String;)Ljava/lang/String;
+    move-result-object v1
+    invoke-virtual {v0, v1}, Ljava/lang/String;->contains(Ljava/lang/CharSequence;)Z
+    move-result v0
+    :try_end
+    .catch Ljava/lang/Throwable; {:try_start .. :try_end} :broken
+    if-eqz v0, :go
+    return-void
+
+    :broken
+    move-exception v0
+    :go
+    invoke-virtual {p0, p1, p2, p3}, Landroid/content/pm/PackageManager;->setComponentEnabledSetting(Landroid/content/ComponentName;II)V
+    return-void
 .end method
