@@ -640,7 +640,7 @@ def build_number():
 
 
 BLOCKED = re.compile(r"wi[-\u2011\u2010]?fi|hotspot|tether|mobile data|data (usage|saver|warning)|cellular|\bvpn\b|private dns|\bapn\b|access point name|developer options"
-                     r"|usb debugging|wireless debugging|erase all|factory reset|unknown apps|add account|add a user|guest|private space|google play(?! services| protect)|chrome|youtube|browser|internet", re.I)
+                     r"|usb debugging|wireless debugging|erase all|factory reset|unknown apps|add account|add a user|guest|private space|google play|chrome|youtube|browser|internet", re.I)
 # "this is blocked" is what they may say
 SAYS_NO = re.compile(r"blocked by|not allowed|isn.t available|not available|unavailable|can.t (use|change)|restricted|don.t have permission|contact your", re.I)
 
@@ -690,7 +690,21 @@ def break_out():
     print('all apps:', apps)
     print(sh('grep chrome /data/system/f25/hidden; pm list packages --user 0 | grep -i chrome; pm list packages -u --user 0 | grep -i chrome;'
              ' dumpsys package com.android.chrome | grep -E "User 0|versionName|codePath|hidden"; dumpsys webviewupdate | head -20'))
-    check('no hidden app in the list of apps', not {'Google Play Store', 'Chrome', 'YouTube', 'Google', 'Play Store'} & set(apps), apps)
+    GONE = {'Google Play Store', 'Chrome', 'YouTube', 'Google', 'Play Store', 'Google Play services', 'Gmail', 'Maps', 'Photos', 'Drive', 'Camera', 'Google Services Framework'}
+    check('no hidden app in the list of apps', not GONE & set(apps), apps)
+    # and with the apps of the system, which the menu of that page adds
+    sh('am force-stop com.android.settings; am start -W -a android.settings.MANAGE_ALL_APPLICATIONS_SETTINGS'); time.sleep(4)
+    menu = re.search(r'content-desc="More options"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',
+                     sh('uiautomator dump /data/local/tmp/ui.xml > /dev/null 2>&1; cat /data/local/tmp/ui.xml'))
+    if menu:
+        x0, y0, x1, y1 = (int(v) for v in menu.groups())
+        sh('input tap %d %d' % ((x0 + x1) // 2, (y0 + y1) // 2)); time.sleep(1.5)
+    check('the menu that shows the apps of the system', bool(menu) and tap('Show system', 0), texts())
+    time.sleep(2)
+    apps = walk(most=60)
+    shot('x-all-system')
+    print('with the system:', apps)
+    check('nor after "show system"', len(apps) > 40 and not GONE & set(apps), (len(apps), sorted(GONE & set(apps))))
     # every page of the settings that has a door to the outside
     sys.path.insert(0, 'scripts')
     import glob
@@ -722,6 +736,7 @@ def break_out():
         sh('input keyevent HOME; am start ' + start); time.sleep(2.5)
         shot('x-page-%02d' % i)
         print('picture %02d: %s' % (i, start))
+    sh('logcat -b crash -c')
     r = restrictions()
     check('all of it is still in force', {'no_config_wifi', 'no_debugging_features', 'no_install_apps'} <= r and not net(), r)
 

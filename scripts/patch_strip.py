@@ -199,8 +199,9 @@ def hide(src_dir, dexes_out):
     if n != 1:
         print("patch_strip: the search of the settings is not as expected (%d matches): blocked rows could be found by searching" % n)
         return 3
-    # wherever Settings switches a page of its own on or off, X.turn is asked (it leaves alone what is blocked)
-    n = 0
+    # wherever Settings switches a page of its own on or off, X.turn is asked (it leaves alone what is blocked), and every list
+    # of apps goes through X.apps (without the hidden ones)
+    n, lists = 0, set()
     for d in sorted(os.listdir(src_dir)):
         if not re.match(r"smali(_classes\d+)?$", d):
             continue
@@ -209,19 +210,28 @@ def hide(src_dir, dexes_out):
                 path = os.path.join(at, f)
                 with open(path, encoding="utf-8") as x:
                     text = x.read()
-                if "->setComponentEnabledSetting(" not in text:
+                if "->setComponentEnabledSetting(" not in text and "->getInstalled" not in text and "ParceledListSlice;->getList(" not in text:
                     continue
                 text, k = re.subn(r"invoke-virtual(/range)? (\{[^}]*\}), Landroid/content/pm/PackageManager;->setComponentEnabledSetting\(Landroid/content/ComponentName;II\)V",
                                   r"invoke-static\1 \2, Lorg/f25/heb/X;->turn(Landroid/content/pm/PackageManager;Landroid/content/ComponentName;II)V", text)
-                if not k:
+                n += k if f.startswith("Settings") else 0
+                text, m = re.subn(r"(invoke-(?:virtual|interface)(?:/range)? \{[^}]*\}, Landroid/content/pm/(?:PackageManager;->getInstalled(?:Applications|Packages)\w*"
+                                  r"|ParceledListSlice;->getList)\([^)\n]*\)Ljava/util/List;\n(?:\s*(?:\.line \d+)?\n)*\s*move-result-object ([vp]\d+)\n)",
+                                  r"\1\n    invoke-static/range {\2 .. \2}, Lorg/f25/heb/X;->apps(Ljava/util/List;)Ljava/util/List;\n\n    move-result-object \2\n", text)
+                if m:
+                    lists.add(f.split("$")[0].split(".")[0])
+                if not k + m:
                     continue
                 with open(path, "w", encoding="utf-8", newline="\n") as x:
                     x.write(text)
-                n += k if f.startswith("Settings") else 0
                 if (d[6:] or "classes") + ".dex" not in dexes:
                     dexes.append((d[6:] or "classes") + ".dex")
     if not n:
         print("patch_strip: the code that switches the pages of the settings was not found: blocked pages would come back")
+        return 3
+    print("patch_strip: lists of apps in " + ", ".join(sorted(lists)))
+    if not {"AppListRepositoryImpl", "ApplicationsState"} <= lists:
+        print("patch_strip: the lists of all apps were not found: hidden apps would be in them")
         return 3
     # a phone with blocked pages has no app that searches the settings: the field for it has to go by itself
     path, _ = _find(src_dir, "com/android/settings/search/SearchFeatureProvider.smali")

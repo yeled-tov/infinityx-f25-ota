@@ -181,7 +181,8 @@ rows() {
             no_vpn) set -- vpn_settings event_vpn ;;
             no_bluetooth) set -- top_level_connected_devices bluetooth_switchbar_screen bt_address bluetooth_show_battery qs_bt_show_dialog ;;
             no_apk|no_install) set -- manage_external_sources ;;
-            no_gms) set -- top_level_services top_level_wb top_level_google search_gesture_press_hold $(gms_rows) ;;
+            no_gms) set -- top_level_services top_level_wb top_level_google search_gesture_press_hold $(gms_rows) \
+                app:$GMS app:com.google.android.gsf ;;            # in no list of apps either (X.apps)
             no_camera) set -- privacy_camera_toggle ;;
             no_sms) set -- premium_sms disable_flash_sms ;;
             no_usb) set -- default_usb_configuration ;;

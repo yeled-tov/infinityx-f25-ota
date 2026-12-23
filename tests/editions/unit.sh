@@ -113,6 +113,7 @@ rm -f "$W/set/over" "$W/set/made"; ed boot
 is "an overlay that got lost is made again" "$(cat "$W/set/over")" "bt,flashlight,location,airplane"
 code $DEV; is "the developer code opens" "$(state dev) $(said)" "1 dev_on 0"
 is "really" "$(last no_debugging_features)$(off Sim Wifi)" 001
+is "Google's services are in no list of apps" "$(hides app:com.google.android.gms app:com.google.android.gsf)" 11
 is "and shows the pages of the SIM to the shop, but not Wi-Fi" "$(hides top_level_network mobile_network_list internet_settings tether_settings)" 0011
 code $DEV; is "and closes" "$(state dev) $(said)" " dev_off 0"
 code $DEV; started 6; ed early; ed boot; is "a restart closes them too" "$(state dev)$(last no_debugging_features)" 1
