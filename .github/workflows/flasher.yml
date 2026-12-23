@@ -76,6 +76,7 @@ jobs:
           & $iscc /Qp "/DVersion=$version" "/DBuilt=$PWD\out" "/O$PWD\setup" flasher\installer.iss; if ($LASTEXITCODE) { exit 1 }
           Get-Item setup\F25-Setup.exe | Select-Object Length, Name; (Get-FileHash setup\F25-Setup.exe).Hash
       - name: Install it, open it, update it while it is open, remove it
+        timeout-minutes: 6
         run: |
           powershell -NoProfile -ExecutionPolicy Bypass -File flasher/tests/install.ps1 setup\F25-Setup.exe shots2
           if ($LASTEXITCODE) { exit 1 }

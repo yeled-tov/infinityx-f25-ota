@@ -26,7 +26,8 @@ Test-That 'without a crash' (-not (Select-String -Path "$data\logs\*" -Pattern '
 Get-Content "$data\logs\*" | Select-Object -Last 12
 $two = Start-Process $app -PassThru; $two.WaitForExit(15000) | Out-Null
 Test-That 'a second one only brings the first to the front' ($two.HasExited -and -not $run.HasExited)
-$p = Start-Process $Setup '/SILENT /SUPPRESSMSGBOXES /NORESTART /again=1' -PassThru -Wait; Start-Sleep 6; Save-Screen '3-updated'
+# (-Wait would wait for the program too, which the installer opens again)
+$p = Start-Process $Setup '/SILENT /SUPPRESSMSGBOXES /NORESTART /again=1' -PassThru; $null = $p.Handle; $p.WaitForExit(90000) | Out-Null; Start-Sleep 6; Save-Screen '3-updated'
 $run.Refresh(); $now = @(Get-Process F25Flasher -ErrorAction SilentlyContinue)
 Test-That 'an update closes it, and it opens again by itself' ($p.ExitCode -eq 0 -and $run.HasExited -and $now.Count -eq 1) "$($p.ExitCode) $($run.HasExited) $($now.Count)"
 $now | Stop-Process -Force; Start-Sleep 1

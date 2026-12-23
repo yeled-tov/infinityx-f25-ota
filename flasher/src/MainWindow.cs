@@ -233,13 +233,20 @@ namespace F25Flasher
         {
             if (Tools.DriverHere) { Connect(); return; }
             Show(PVersion, "עוד דבר אחד, פעם אחת במחשב הזה", "כדי ש־Windows יכיר את הטלפון בזמן הצריבה צריך את מנהל ההתקן של גוגל.",
-                Ui.Card(Ui.Beside(Ui.Circle("\uE72E", 54, "Blue", "BlueSoft"), Ui.Text("בלחיצה על „התקנה” Windows ישאל אם לאפשר לתוכנה לבצע שינויים במחשב. **לוחצים „כן”.**", 17), 18), "Card", "Line", 24), Report(),
+                Ui.Card(DriverSteps(), "Card", "Line", 24), Report(),
                 Ui.Button("התקנה", "Button", delegate { PutDriver(Connect); }, "driver"));
+        }
+        // the second question has "do not install" as its marked button (flasher.yml, windows-asks.png)
+        static UIElement DriverSteps()
+        {
+            return Ui.Stack(16, Ui.Text("אחרי הלחיצה על „התקנה” Windows שואל שתי שאלות:", 17),
+                Do(1, "אם לאפשר לתוכנה לבצע שינויים במחשב. **לוחצים „כן”** (Yes)."),
+                Do(2, "אם להתקין תוכנת התקן של Google LLC. **לוחצים „התקן”** (Install), ולא על הכפתור המסומן."));
         }
         void PutDriver(Action then)
         {
             bool ok = false;
-            Show(At, "מתקין את מנהל ההתקן", "אם מופיעה שאלה של Windows, לוחצים „כן”, ואם הוא שואל על התקנת תוכנה של Google, לוחצים „התקן”.", Ui.Card(Ui.Beside(Ui.Dots("Blue"), Ui.Text("זה לוקח כמה שניות…", 17), 18), "Card", "Line", 26), null);
+            Show(At, "מתקין את מנהל ההתקן", "זה לוקח כמה שניות…", Ui.Stack(12, Ui.Card(DriverSteps(), "Card", "Line", 24), Ui.Card(Ui.Beside(Ui.Dots("Blue"), Ui.Text("מחכה לתשובות של Windows. אם לא רואים שאלה, מסתכלים בשורת המשימות למטה.", 16), 18), "BlueSoft", "BlueSoft", 18)), null);
             Work(delegate { ok = Tools.InstallDriver(); }, delegate { if (ok) then(); else Driver(); }, delegate(Trouble t) { Wrong(t, delegate { PutDriver(then); }); });
         }
 
