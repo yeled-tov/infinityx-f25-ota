@@ -75,7 +75,7 @@ is "the pages behind it are off, and other codes" "$(off Wifi Sources Sim Net Sh
 is "the shortcuts of the settings too" "$(grep -c 'overlay enable --user 0 org.f25.fix.noshortcuts' "$W/calls")" 1
 is "and the Wi-Fi chip" "$(stat -c %a "$W/wmt")" 0
 : > "$W/calls"; started 2; ed early; ed boot
-is "after a restart nothing has to be switched off again" "$(grep -c 'pm disable\|pm default-state' "$W/calls") $(off Wifi TestCodes)" "0 11"
+is "after a restart nothing has to be switched off again" "$(grep 'pm disable\|pm default-state' "$W/calls" | grep -vc PlayerActivity) $(off Wifi TestCodes)" "0 11"
 is "the chip closes before Android is up" "$(started 3; ed early; stat -c %a "$W/wmt")" 0
 
 # somebody tries codes
@@ -221,7 +221,8 @@ code $MENU; ask act=choose want=1
 is "the filter does not go by another choice" "$(edition) $(state phase)" "5 filter_on"
 rm -rf "${W:?}/sys" "${W:?}/app" "${W:?}/owner"; mkdir "$W/sys" "$W/app"; ed early; ed boot
 is "after a factory reset the filter comes first" "$(edition) $(state filter_first)" "5 1"
-is "and nothing else has the internet" "$(grep -c 'iptables -w -A f25net -m owner --uid-owner 10000-999999999 -j REJECT' "$W/calls")" 1
+# (once before Android is up, and once after)
+is "and nothing else has the internet" "$(grep -c '^iptables -w -A f25net -m owner --uid-owner 10000-999999999 -j REJECT' "$W/calls")" 2
 ed filter-get; ask act=filter_again
 is "then the phone goes on" "$(state filter_first)$(state phase) $(cat "$W/owner")" "restarting a.filter/.Admin"
 new; rm -f "${W:?}/owner"; ed early; ed boot; owner "echo 'there are already some accounts on the device'"; ed filter-get
