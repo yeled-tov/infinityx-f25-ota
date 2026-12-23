@@ -247,8 +247,10 @@ pif_apply() {
 # phone, so a hardware attestation must never be attempted - that is exactly what pinned it at Labels: []).
 fp_of() { echo "$1" | tr -d '\\\r\n ' | sed -n 's/.*"FINGERPRINT":"\([^"]*\)".*/\1/p'; }
 pif_sync() {
-    base=$(ota_base); [ -n "$base" ] || return 0
-    new=$(curl -fsSL --connect-timeout 20 --max-time 60 "$base/f25-pif.json") || return 0
+    new=""
+    for base in $(ota_base); do
+        new=$(curl -fsSL --connect-timeout 20 --max-time 60 "$base/f25-pif.json") && [ -n "$new" ] && break
+    done
     case "$new" in *caiman_beta*FINGERPRINT*|*FINGERPRINT*caiman_beta*) ;; *) return 0 ;; esac
     nf=$(fp_of "$new"); [ -n "$nf" ] || return 0
     cur=$(settings get secure spoof_pif_config 2>/dev/null)
@@ -471,16 +473,28 @@ ota_commit() {
 ota_base() {
     b=$(getprop ro.f25.ota_url)                  # since update 9 (the Treble updater gets no URL any more)
     [ -n "$b" ] || b=$(getprop ro.system.ota.json_url)
-    case "$b" in https://*/ota.json) echo "${b%/ota.json}" ;; esac
+    b=${b%/ota.json}
+    # first the public repository that holds only updates, so the source can become private at any time: it is not there
+    # until its owner makes it, and then the phones find it by themselves
+    case "$b" in https://github.com/*/*/releases/latest/download)
+        o=${b#https://github.com/}; o="https://github.com/${o%%/*}/f25-updates/releases/latest/download"
+        [ "$o" = "$b" ] || echo "$o" ;;
+    esac
+    case "$b" in https://*) echo "$b" ;; esac
 }
 
 kv() { echo "$INFO" | grep -m1 "^$1=" | cut -d= -f2- | tr -d '\r'; }
 
 # fetch f25-update.txt into INFO and check it; $1 = quiet (no error state shown)
 ota_fetch() {
-    base=$(ota_base)
+    INFO=""; base=""
+    for base in $(ota_base); do
+        INFO=$(curl -fsSL --connect-timeout 20 --max-time 60 "$base/f25-update.txt")
+        [ -n "$(kv update)" ] && break
+        INFO=""
+    done
     [ -n "$base" ] || { [ "$1" = quiet ] || ota_fail "no json_url" "כתובת העדכונים לא מוגדרת." ""; return 1; }
-    if ! INFO=$(curl -fsSL --connect-timeout 20 --max-time 60 "$base/f25-update.txt"); then
+    if [ -z "$INFO" ]; then
         [ "$1" = quiet ] || ota_fail "cannot fetch f25-update.txt" "אין חיבור לשרת העדכונים. בדוק את החיבור לאינטרנט ונסה שוב." ""
         return 1
     fi

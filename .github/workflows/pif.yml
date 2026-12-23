@@ -14,7 +14,7 @@ permissions:
   contents: write
 
 env:
-  OUT_REPO: ${{ vars.F25_RELEASES_REPO || github.repository }}      # see build.yml
+  OUT_REPO: ${{ secrets.F25_RELEASES_TOKEN && format('{0}/f25-updates', github.repository_owner) || github.repository }}      # see build.yml
 
 concurrency:
   group: pif-refresh

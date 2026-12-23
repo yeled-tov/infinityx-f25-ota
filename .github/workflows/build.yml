@@ -25,11 +25,12 @@ permissions:
   contents: write
 
 # Where the updates are published. By itself this repository; when it is private, a public one that holds only the
-# finished updates, so that every phone can get them without a key:
-#   variable F25_RELEASES_REPO    owner/name of the public repository
-#   secret   F25_RELEASES_TOKEN   a fine-grained token for that repository only, with Contents: read and write
+# finished updates, so that every phone can get them without a key. The phones look there first (ota_base in f25d.sh), so
+# it can be made at any time:
+#   a public repository of the same owner, named f25-updates
+#   secret F25_RELEASES_TOKEN     a fine-grained token for that repository only, with Contents: read and write
 env:
-  OUT_REPO: ${{ vars.F25_RELEASES_REPO || github.repository }}
+  OUT_REPO: ${{ secrets.F25_RELEASES_TOKEN && format('{0}/f25-updates', github.repository_owner) || github.repository }}
 
 concurrency:
   group: build
@@ -43,11 +44,10 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Can the updates be published
-        if: vars.F25_RELEASES_REPO != ''
+        if: env.OUT_REPO != github.repository
         env:
           GH_TOKEN: ${{ secrets.F25_RELEASES_TOKEN }}
         run: |
-          [ -n "$GH_TOKEN" ] || { echo "::error::the secret F25_RELEASES_TOKEN is missing"; exit 1; }
           gh api "repos/$OUT_REPO" -q '"private=\(.private) push=\(.permissions.push)"' | tee repo.txt
           grep -qx 'private=false push=true' repo.txt || { echo "::error::$OUT_REPO has to be public, and the token has to be allowed to write to it"; exit 1; }
           rm -f repo.txt
@@ -75,7 +75,9 @@ jobs:
 
       - name: Self-test (sunset times, and when the Hebrew date changes)
         if: steps.go.outputs.run == 'true'
-        run: bash scripts/test_hebday.sh
+        run: |
+          bash scripts/test_hebday.sh
+          bash tests/updates.sh
 
       - name: Free disk space
         if: steps.go.outputs.run == 'true'
