@@ -712,6 +712,158 @@ def main():
         r = restrictions()
         check('back to an open phone', not hidden() and not (r & {'no_config_wifi', 'no_install_apps', 'no_safe_boot'}), (hidden(), r))
         began = time.time()                           # Wi-Fi was only just switched on again and has to connect first
+        again = until(net, 45)
+        if not again:
+            # Android itself may keep an app that was never opened away from the network: what does it say about this one?
+            uid = re.search(r'(?:appId|userId)=(\d+)', sh('dumpsys package com.android.chrome')).group(1)
+            print('   not in the background. bucket %s, uptime %s' % (sh('am get-standby-bucket com.android.chrome').strip(), sh('uptime').strip()))
+            print(sh('iptables -w -S f25net; ip6tables -w -S f25net; cat /data/system/f25/off; cmd wifi status | sed -n -e 1p -e 5p'))
+            print(sh('dumpsys netpolicy | grep -E "Restrict|Device idle|Power save|UID=%s|App idle|chain|Background" | head -40' % uid))
+            print(sh('dumpsys connectivity trafficcontroller | grep -E "^ *(%s|sUid|mUid|.*MATCH) " | head -20; dumpsys connectivity trafficcontroller | grep -w %s' % (uid, uid)))
+            print(sh('dumpsys battery | head -12; dumpsys deviceidle | grep -E "mState|mLightState|mForceIdle"; cmd appops get com.android.chrome RUN_ANY_IN_BACKGROUND'))
+            sh('am start -W -n com.android.chrome/com.google.android.apps.chrome.Main'); time.sleep(6)
+            shot('10-chrome')
+            again = until(net, 45)
+            sh('input keyevent HOME')
+        check('apps have a network again', again)
+        pages('open')
+        print('   the network came %.0f s after the look at the open phone' % (time.time() - began))
+
+
+def every_app():
+    """everything that has an icon opens, as on the first day of the phone"""
+    for i in sh('cmd package query-activities --brief --user 0 -a android.intent.action.MAIN -c android.intent.category.LAUNCHER').split():
+        if '/' not in i or 'com.android.stk' in i:       # the menu of the SIM card closes itself without a card that has one
+            continue
+        p = i.split('/')[0]
+        sh('am force-stop %s; am start -W -n %s' % (p, i)); time.sleep(6)
+        on = front()
+        check('opens: ' + p, p in on or 'permissioncontroller' in on, on)
+        shot('a-' + p.split('.')[-1])
+    sh('input keyevent HOME')
+
+
+def search_settings():
+    """the search of the settings would find the rows of pages that are gone: there is none"""
+    out = sh('am start -W -a android.settings.APP_SEARCH_SETTINGS 2>&1'); time.sleep(3)
+    check('no search in the settings', 'intelligence' not in front(), (out, front()))
+    sh('input keyevent HOME')
+
+
+def crashes():
+    x = sh('logcat -d -b crash -v brief')
+    who = {}
+    for m in re.finditer(r'Process: ([\w.:]+), PID.*\n.*?: (.*)', x):
+        who.setdefault(m.group(1), m.group(2).strip())
+    own = re.findall(r'(?:.*\n){1}.*Process: .*\n(?:.*\n){0,24}', x)
+    check('no app crashes', not who, who)
+    print('\n'.join(own[:2]))
+    sh('logcat -b crash -c')
+
+
+def main():
+    global KIND
+    helped = KIND == 'rescue'
+    if helped:
+        KIND = 'custom'
+    check('first start', booted(300), sh('logcat -d -s f25ed | tail'))
+    ok = until(lambda: 'EditionActivity' in front(), 60)
+    check('the choice is on the screen', ok, front())
+    if KIND == 'filter':
+        serve()
+        run('push', 'filter/f25-filter.good', '/data/local/tmp/f25-filter.good')
+        if not REAL:
+            # a new phone knows no network; this one would join its own as soon as Wi-Fi is on
+            sh('cmd wifi list-networks | while read -r id rest; do case "$id" in [0-9]*) cmd wifi forget-network $id < /dev/null ;; esac; done;'
+               'svc data disable; cmd wifi set-wifi-enabled disabled')
+    time.sleep(3)
+    shot('1-first')
+    sh('input keyevent HOME'); time.sleep(2); sh('input keyevent BACK'); time.sleep(2)
+    check('home and back do not leave it', 'Edition' in front(), front())
+    if not choose(KIND, True):
+        return
+    time.sleep(8)
+    shot('8-after')
+    if KIND in ('media', 'kosher'):
+        sh('input swipe 320 800 320 200 200'); time.sleep(3)
+        shot('8-drawer')
+        sh('input keyevent HOME')
+    check('the choice is gone', 'Edition' not in front(), front())
+    if helped:
+        rescue()
+        return
+    blocks(KIND)
+    if KIND != 'filter':
+        pages(KIND)
+    if KIND == 'media':
+        if not QUIET:
+            player()
+        crashes()
+    elif KIND in ('open', 'kosher'):
+        check('no player here', 'PlayerActivity' not in sh('cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER'))
+
+    if KIND != 'open':
+        r, h = restrictions(), hidden()
+        before, other = wait_restart()
+        run('reboot', timeout=20); time.sleep(5)
+        check('a restart', until(other, 90, 2) and booted())
+        time.sleep(3)
+        check('after a restart the same is blocked', restrictions() == r and hidden() == h, (sorted(restrictions() ^ r), set(hidden()) ^ set(h)))
+        crashes()
+        if KIND == 'media':
+            messages()
+        if KIND in ('media', 'kosher'):
+            every_app()
+            search_settings()
+
+    crashes()
+
+    # the codes, typed in the dialer
+    dial('13579')
+    check('a wrong code opens nothing', 'Edition' not in front(), front())
+    if KIND not in ('open', 'filter'):
+        dial('4636')
+        check("Android's own page with a switch for mobile data is closed", not re.search('RadioInfo|Testing', front()), front())
+    dial(DEV)
+    ok = until(lambda: 'no_debugging_features' not in restrictions(), 15)
+    check('the second code opens the developer options', ok)
+    if not ok:
+        shot('9-dialled')
+        trace()
+        print('sent by hand:', sh('am broadcast --user 0 -a android.telephony.action.SECRET_CODE -d android_secret_code://' + DEV))
+        time.sleep(4)
+        check('   the same code sent by hand', 'no_debugging_features' not in restrictions())
+        trace()
+    dial(DEV)
+    check('and closes them', until(lambda: 'no_debugging_features' in restrictions(), 15))
+    dial(MENU)
+    opened = until(lambda: 'EditionActivity' in front(), 15)
+    check('the first code opens the menu', opened, front() + sh('logcat -d -s f25ed | tail -5'))
+    time.sleep(2)
+    shot('9-menu-again')
+    crashes()
+    if not opened:
+        return
+    self_check(KIND)
+    crashes()
+    if KIND == 'open':
+        return
+    if KIND == 'filter':
+        check('the card of the open phone', tap(TITLES['open']))
+        check('yes', tap('כן, להגדיר'))
+        check('another choice does not remove the filter', until(lambda: find('הסינון עדיין מנהל', False) or find('The filter is still the manager', False), 20),
+              [t for t, c, b in nodes() if t])
+        shot('9-filter-stays')
+        check('it is still the manager', owner())
+        after_reset()
+        crashes()
+        return
+    if choose('open', False):
+        time.sleep(5)
+        shot('10-open-again')
+        r = restrictions()
+        check('back to an open phone', not hidden() and not (r & {'no_config_wifi', 'no_install_apps', 'no_safe_boot'}), (hidden(), r))
+        began = time.time()                           # Wi-Fi was only just switched on again and has to connect first
         again = until(net, 100)
         check('apps have a network again', again)
         pages('open')
