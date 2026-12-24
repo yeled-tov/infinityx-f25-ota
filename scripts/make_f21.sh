@@ -7,6 +7,7 @@
 #   - the star, the green key and OK of its keypad are known (scripts/f21_keys.py)
 #   - the home screen has four rows and the clock on it is as high as one of them (scripts/f21_launcher.py)
 #   - nothing is drawn blurred: its graphics chip is too weak for that
+#   - its video encoder is used
 #   - Android leaves the light of the keys alone, f25keys switches it (scripts/f21_light.py)
 #   - its graphics chip is woken before the screen's service comes to it (f21/f21gpu.rc)
 #   - a phone with a PIN can be opened: a mistake in the maker's part for the keys is corrected at every start (f21/f21key.sh)
@@ -36,11 +37,18 @@ if python3 "$HERE/f21_light.py" "$IN" "$NET/lineage-res.apk"; then
 else
     echo "::warning::F21: Android switches the light of the keys on for ever; f25keys puts it out twice a minute"
 fi
-for P in /system/product/etc/build.prop /system/system_ext/etc/build.prop; do
+# ro.surface_flinger.supports_background_blur: the graphics chip is too weak. debug.stagefright.c2inputsurface=-1 is for phones whose
+# video encoder is of the new kind (Codec2); it hides those of the old kind (OMX), which this phone has, and then no video is recorded
+found=0
+for P in /system/product/etc/build.prop /system/system_ext/etc/build.prop /system/build.prop; do
     debugfs -R "dump $P $NET/prop" "$IN" > /dev/null 2>&1
-    sed 's/^ro.surface_flinger.supports_background_blur=1$/ro.surface_flinger.supports_background_blur=0/' "$NET/prop" > "$NET/$(echo $P | tr / _)"
-    if ! cmp -s "$NET/prop" "$NET/$(echo $P | tr / _)"; then echo "$NET/$(echo $P | tr / _) $P 0600 replace" >> "$L"; fi
+    N="$NET/$(echo $P | tr / _)"
+    sed -e 's/^ro.surface_flinger.supports_background_blur=1$/ro.surface_flinger.supports_background_blur=0/' \
+        -e 's/^debug.stagefright.c2inputsurface=-1$/debug.stagefright.c2inputsurface=0/' "$NET/prop" > "$N"
+    if ! cmp -s "$NET/prop" "$N"; then echo "$N $P 0600 replace" >> "$L"; fi
+    ! grep -q '^debug.stagefright.c2inputsurface=0$' "$N" || found=1
 done
+[ $found = 1 ] || echo "::warning::F21: the setting for its video encoder was not found, no video may be recorded"
 echo "$HERE/../f21/features.xml /system/etc/permissions/f21-features.xml 0644" >> "$L"
 echo "$NET/netd.o /system/etc/f21/netd.o 0644" >> "$L"
 echo "$NET/netd.o.sha256 /system/etc/f21/netd.o.sha256 0644" >> "$L"
