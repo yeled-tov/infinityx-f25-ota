@@ -252,4 +252,40 @@ ask act=choose want=5
 is "with accounts there is no manager and nothing changes" "$(state fresh) $(state phase) $(state why)" "1 filter_failed accounts"
 list "$(printf '%064d' 1)"; ed filter-get
 is "a damaged file is thrown away" "$(step step) $(step why) $(ls "$W/sys/f25" | grep -c apk)" "error sum 0"
+
+# the apps that the seller put in: installed in the editions they are for, again after a factory reset, and never lost by an update
+cat > "$W/bin/pm" <<'E'
+#!/bin/sh
+echo "pm $*" >> "$UNIT/calls"; mkdir -p "$UNIT/apps"
+case "$1" in
+    install-create) echo "Success: created install session [77]" ;;
+    install-write) for p in "$@"; do :; done; cat >> "$UNIT/session" ;;
+    install-commit) x=$(cat "$UNIT/session"); rm -f "$UNIT/session"; echo "$x" > "$UNIT/apps/${x%%:*}"; echo Success ;;
+    uninstall) rm -f "$UNIT/apps/$4" ;;
+    path) [ "$2" = --user ] || exit 0; [ -f "$UNIT/apps/$4" ] ;;
+esac
+E
+apps_are() { (cd "$W/apps" 2> /dev/null && cat * 2> /dev/null | tr '\n' ' '); }
+wipe() { rm -rf "${W:?}/apps" "${W:?}/sys" "${W:?}/app" "${W:?}/calls"; mkdir -p "$W/sys" "$W/app"; started "$1"; }
+printf 'a.notes:1 ' > "$W/base.apk"; printf 'b' > "$W/config.apk"; printf 'an.office:1' > "$W/office.apk"
+python3 "$HERE/scripts/pack_apps.py" "$W/pack" "34:a.notes:$W/base.apk,$W/config.apk" "3:an.office:$W/office.apk" > /dev/null; export F25ED_PACK=$W/pack
+new; wipe 1; ed early; ed boot
+is "no edition, no apps of the seller" "$(apps_are)" ""
+ask act=choose want=4
+is "a kosher phone gets what is for it, in all its parts" "$(apps_are)" "a.notes:1 b "
+is "and shows it" "$(cat "$W/sys/f25/allowed")" a.notes
+rm -f "${W:?}/calls"; ed boot
+is "it is installed once" "$(grep -c install-create "$W/calls")" 0
+wipe 2; ed early; ed boot
+is "after a factory reset it is there again" "$(edition) $(apps_are)" "4 a.notes:1 b "
+code $MENU; ask act=choose want=3
+is "the one with a player gets the office too" "$(apps_are)$(tr '\n' ' ' < "$W/sys/f25/allowed")" "a.notes:1 b an.office:1 a.notes an.office "
+code $MENU; ask act=choose want=4
+is "and loses it when it becomes a kosher one" "$(apps_are)$(tr '\n' ' ' < "$W/sys/f25/allowed")" "a.notes:1 b a.notes "
+printf 'a.notes:2 ' > "$W/base.apk"; python3 "$HERE/scripts/pack_apps.py" "$W/pack" "34:a.notes:$W/base.apk" > /dev/null; ed boot
+is "a newer file is installed over it" "$(apps_are) $(grep -c 'pm uninstall --user 0 a.notes' "$W/calls")" "a.notes:2   0"
+python3 "$HERE/scripts/pack_apps.py" "$W/pack" "3:an.office:$W/office.apk" > /dev/null; ed boot; rm -f "$W/pack"; ed boot
+is "what left the pack stays on the phone" "$(apps_are)$(cat "$W/sys/f25/allowed")" "a.notes:2  a.notes"
+head -c 20000 /dev/urandom > "$W/pack"; wipe 3; ed early; ed boot
+is "a pack that is none is left alone" "$(edition) $(apps_are)" "4 "
 exit $bad

@@ -24,6 +24,7 @@ NEW=${F25ED_NEW:-/metadata/f25/new}                      # written by the progra
 CODES=${F25ED_CODES:-/system/etc/f25-codes}       # what the four codes of the dialer become (scripts/make_codes.py)
 PARTS=${F25ED_PARTS:-/system/etc/f25-parts}       # the pages of the settings behind what may be blocked (scripts/settings_parts.py)
 IMS=${F25ED_IMS:-/system/etc/f25-ims.apk.gz}      # MediaTek's part for calls over the network (VoLTE)
+PACK=${F25ED_PACK:-/dev/block/mapper/f25apps}     # apps that the seller put in with the program of the shop
 FILTER=${F25ED_FILTER:-/system/etc/f25-filter}   # which filter: where it is downloaded, its package, who signs it
 WMT=${F25ED_WMT:-/dev/wmtWifi}                    # the switch of the Wi-Fi chip in this phone
 HOME_PAGE=$PKG/.EditionHome
@@ -485,6 +486,58 @@ player() {
     pm $w --user 0 $PKG/.PlayerActivity > /dev/null 2>&1
 }
 
+# Apps for phones that cannot install any (a calendar, notes, a siddur). They are not a part of this system: the seller has their
+# files, and the program of the shop writes them into a partition of their own beside the system, where a factory reset does
+# not reach. It is a tar; its first file is an index of 8 KB: "f25apps 1", and for every app "EDITIONS PACKAGE STAMP"
+# ("34 com.example.notes 5f3a": for the editions 3 and 4). The others are PACKAGE/*.apk, more than one where Google splits an app.
+pack_index() {
+    [ -e "$PACK" ] || return
+    dd if="$PACK" bs=512 skip=1 count=16 2> /dev/null | tr -d '\0' | {
+        read -r a b; [ "$a $b" = "f25apps 1" ] || exit
+        while read -r e p s rest; do
+            case "$e$s" in ''|*[!0-9a-f]*) continue ;; esac; case "$p" in ''|-*|.*|*[!A-Za-z0-9._]*) continue ;; esac
+            echo "$e $p $s"
+        done
+    }
+}
+pack_put() {
+    d=$OWN/pack; rm -rf "${d:?}"; mkdir -p "$d"; n=0; why=; id=
+    tar -xf "$PACK" -C "$d" "$1" 2> /dev/null
+    for f in "$d/$1"/*.apk; do [ -s "$f" ] && n=$((n + $(stat -c %s "$f"))); done
+    [ $n -gt 0 ] && id=$(pm install-create --user 0 -r --bypass-low-target-sdk-block -i $PKG -S $n < /dev/null 2>&1 | sed -n 's/.*\[\([0-9]*\)\].*/\1/p')
+    if [ -n "$id" ]; then
+        for f in "$d/$1"/*.apk; do pm install-write -S "$(stat -c %s "$f")" "$id" "${f##*/}" - < "$f" > /dev/null 2>&1; done
+        why=$(pm install-commit "$id" < /dev/null 2>&1)
+    fi
+    rm -rf "${d:?}"
+    case "$why" in *Success*) say "$1 came with the phone"; return 0 ;; esac
+    say "$1 was not installed: ${why:-its file cannot be read}"; return 1
+}
+# installs what belongs to this edition, and takes away what came for another one. An app that is no longer in the pack, or a
+# pack that is gone, changes nothing: the customer's notes are in there.
+pack() {
+    I=$OWN/packed; [ -f "$I" ] || : > "$I"; e=$(edition)
+    pack_index > "$I.all"
+    while read -r for p s; do
+        case "$for" in
+            *"$e"*)
+                if ! grep -qxF "$p $s" "$I" || ! pm path --user 0 "$p" < /dev/null > /dev/null 2>&1; then
+                    pack_put "$p" < /dev/null || continue
+                    pack_note "$p" "$I"; echo "$p $s" >> "$I"
+                    # its reminders: nobody could allow them later
+                    pm grant --user 0 "$p" android.permission.POST_NOTIFICATIONS < /dev/null > /dev/null 2>&1
+                fi
+                grep -qxF "$p" "$OWN/allowed" 2> /dev/null || echo "$p" >> "$OWN/allowed" ;;
+            *)
+                grep -q "^$p " "$I" || continue
+                pm uninstall --user 0 "$p" < /dev/null > /dev/null 2>&1; say "$p does not belong to edition $e"
+                pack_note "$p" "$I"; pack_note "$p" "$OWN/allowed" ;;
+        esac
+    done < "$I.all"
+    rm -f "$I.all"
+}
+pack_note() { grep -v -e "^$1 " -e "^$1\$" "$2" > "$2.new" 2> /dev/null; mv -f "$2.new" "$2"; }      # forgets it in this list
+
 # The pages behind what is blocked do not open either, from wherever somebody asks for them: a shortcut of an icon, a widget,
 # another app, another code of the dialer. Android itself remembers what is switched off, so only changes take time.
 secrets() {     # the receivers of all other codes of the dialer (*#*#...#*#*)
@@ -591,6 +644,7 @@ enforce() {
     # opening first: the package manager refuses some changes while a restriction is on
     firewall
     restrict no_uninstall_apps 0; restrict no_install_apps 0
+    pack
     apps $1
     player
     shortcuts
