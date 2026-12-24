@@ -204,7 +204,8 @@ rows() {
     offline && out="$out private_dns_settings adaptive_connectivity
         data_settings network_traffic_mode qs_show_data_usage software_update_category system_update_settings
         additional_system_update_settings location_data_sharing_updates privacy_app_data_sharing_updates top_level_support"
-    strict && out="$out reset_dashboard top_level_supervision gaming_mode computer_control_automation"
+    strict && out="$out reset_dashboard top_level_supervision supervision_web_content_filters web_content_filters_browser_filter
+        web_content_filters_search_filter gaming_mode computer_control_automation"
     [ "$(edition)" -ge 2 ] && out="$out radio_info_settings system_multiuser cloned_apps interact_across_profiles device_diagnostics
         spoofing pm_downgrade_allowed hide_developer_status_settings private_space"
     all=,; dev=0; dev_on && dev=1
