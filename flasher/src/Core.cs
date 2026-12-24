@@ -59,7 +59,9 @@ namespace F25Flasher
             }
         }
 
-        public static string Size(long bytes)
+        // (the marks keep "1.2 GB" in its order inside Hebrew)
+        public static string Size(long bytes) { return "\u200E" + Plain(bytes) + "\u200E"; }
+        static string Plain(long bytes)
         {
             if (bytes >= 1L << 30) return (bytes / (double)(1L << 30)).ToString("0.0", CultureInfo.InvariantCulture) + " GB";
             return Math.Max(1, bytes >> 20) + " MB";

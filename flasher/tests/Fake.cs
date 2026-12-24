@@ -45,6 +45,25 @@ static class Fake
             }
             if (all == "shell dumpsys battery") { Console.Write("Current Battery Service state:\n  AC powered: false\n  level: " + G("battery", "80") + "\n  scale: 100\n"); return 0; }
             if (all == "shell dumpsys account") { Console.Write("User UserInfo{0:Owner:c13}:\n  Accounts: 1\n" + (G("account", "") != "" ? "    Account {name=somebody@example.com, type=com.google}\n" : "")); return 0; }
+            // the apps that are installed in it: "package=file.apk+file.apk;..." of FAKE_DIR/../apk
+            if (all == "shell pm list packages -3 -f") { foreach (string x in G("apps", "").Split(';')) if (x != "") Console.Write("package:/data/app/~~a==/" + x.Split('=')[0] + "-b==/base.apk=" + x.Split('=')[0] + "\r\n"); return 0; }
+            foreach (string x in G("apps", "").Split(';'))
+            {
+                if (x == "") continue;
+                string name = x.Split('=')[0], at = "/data/app/~~a==/" + name + "-b==/"; string[] files = x.Split('=')[1].Split('+');
+                if (all == "shell pm path " + name) { for (int i = 0; i < files.Length; i++) Console.Write("package:" + at + (i == 0 ? "base" : "split" + i) + ".apk\r\n"); return 0; }
+                for (int i = 0; i < files.Length; i++)
+                {
+                    string there = at + (i == 0 ? "base" : "split" + i) + ".apk", here = Path.Combine(dir, "..", "apk", files[i]);
+                    if (a[2] == "pull" && a[3] == there) { if (G("nopull", "") != "") return E("adb: error: failed to stat\n", 1); File.Copy(here, a[4], true); return E(there + ": 1 file pulled\n", 0); }
+                    if (all.StartsWith("shell unzip -p '" + there + "' "))
+                        using (System.IO.Compression.ZipArchive z = System.IO.Compression.ZipFile.OpenRead(here))
+                        {
+                            System.IO.Compression.ZipArchiveEntry e = z.GetEntry(a[3].Split(' ')[3]); if (e == null) return 0;
+                            using (Stream s = e.Open()) using (MemoryStream m = new MemoryStream()) { s.CopyTo(m); Console.Write(Convert.ToBase64String(m.ToArray(), Base64FormattingOptions.InsertLineBreaks) + "\n"); return 0; }
+                        }
+                }
+            }
             if (all == "reboot bootloader") { To(G("stuck", "") != "" ? "none" : "fastboot"); return 0; }
             return E("unknown command\n", 1);
         }
@@ -86,7 +105,7 @@ static class Fake
         }
         if (locked) return E("FAILED (remote: 'not allowed in locked state')\nfastboot: error: Command failed\n", 1);
         if (a[2] == "erase") { if (d) return E("FAILED (remote: 'not here')\n", 1); return Okay("Erasing '" + a[3] + "' "); }
-        if (all.StartsWith("--disable-verity --disable-verification flash vbmeta ") || all.StartsWith("flash md_udc "))
+        if (all.StartsWith("--disable-verity --disable-verification flash vbmeta ") || all.StartsWith("flash md_udc ") || d && all.StartsWith("flash f25apps "))
         {
             string f = a[a.Length - 1];
             using (FileStream s = File.OpenRead(f)) { byte[] b = new byte[2048]; s.Read(b, 0, b.Length); Again(delegate { File.AppendAllText(dir + "calls.txt", "  " + s.Length + " " + BitConverter.ToString(b, 0, 4) + "\n"); }); }
@@ -105,7 +124,7 @@ static class Fake
             }
             return E("Finished. Total time: 140.1s\n", 0);
         }
-        if (d && (a[2] == "delete-logical-partition" || a[2] == "snapshot-update")) return Okay(a[2] + " ");
+        if (d && (a[2] == "delete-logical-partition" || a[2] == "create-logical-partition" || a[2] == "snapshot-update")) return Okay(a[2] + " ");
         if (d && a[2] == "resize-logical-partition") return long.Parse(a[4]) > long.Parse(G("room", "5905580032")) ? E("Resizing FAILED (remote: 'Not enough space to resize partition')\nfastboot: error: Command failed\n", 1) : Okay("Resizing '" + a[3] + "' ");
         return E("FAILED (remote: 'unknown command')\nfastboot: error: Command failed\n", 1);
     }

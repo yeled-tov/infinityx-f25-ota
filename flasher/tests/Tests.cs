@@ -1,4 +1,4 @@
-// The program without a phone and without the internet: Tests.exe files|flash|cuts|window|google WORK_DIR FAKE_DIR HTTP_BASE [SHOTS_DIR]
+// The program without a phone and without the internet: Tests.exe files|flash|packs|cuts|window|google WORK_DIR FAKE_DIR HTTP_BASE [SHOTS_DIR]
 // HTTP_BASE is served by tests/server.py. The stand-in phone is described in FAKE_DIR/phone.txt.
 using System;
 using System.Collections.Generic;
@@ -31,11 +31,18 @@ namespace F25Flasher
         {
             Console.OutputEncoding = System.Text.Encoding.UTF8;
             if (a[0] == "published") { App.Folder = Path.GetFullPath(a[1]); Store.Open(); App.StartLog(); Published(); Console.WriteLine(bad + " failed"); return bad == 0 ? 0 : 1; }
+            // pack HOME OUT.tar APK[,APK...] ...: what the program makes of real apps
+            if (a[0] == "pack")
+            {
+                App.Folder = Path.GetFullPath(a[1]);
+                for (int i = 3; i < a.Length; i++) { PackApp x = Pack.Add(a[i].Split(','), Pack.Both); Console.WriteLine(x.Package + " | " + x.Title + " | " + x.Version + " | " + x.Files.Length + " | " + x.Size); }
+                Console.WriteLine(Pack.Write(Path.GetFullPath(a[2]))); return 0;
+            }
             work = Path.GetFullPath(a[1]); fake = Path.GetFullPath(a[2]); web = a[3]; shots = a.Length > 4 ? Path.GetFullPath(a[4]) : null;
             App.Folder = Path.Combine(work, "program"); Tools.Fixed = fake; Net.Pause = 100; Store.Testing = true;
             App.Sources = new string[] { web + "none/", web + "22/" };
             Store.Open(); App.StartLog();
-            if (a[0] == "files") Files(); else if (a[0] == "flash") Engine(); else if (a[0] == "cuts") Cuts(); else if (a[0] == "google") Google(); else Window();
+            if (a[0] == "files") { Files(); Apps(); } else if (a[0] == "flash") Engine(); else if (a[0] == "packs") Packs(); else if (a[0] == "cuts") Cuts(); else if (a[0] == "google") Google(); else Window();
             Console.WriteLine(bad + " failed");
             return bad == 0 ? 0 : 1;
         }
@@ -113,6 +120,38 @@ namespace F25Flasher
             App.Sources = new string[] { web + "none/", web + "22/" };
         }
 
+        static string Sample(string name) { return Path.Combine(work, "apk", name); }
+        static string Said(PackApp a) { return a.Package + "|" + a.Title + "|" + a.Version + "|" + a.Editions + "|" + a.Files.Length; }
+
+        // the apps for a blocked phone
+        static void Apps()
+        {
+            Is("no apps at first", Pack.All().Count, 0);
+            Is("an app in parts, with a name in Hebrew", Said(Pack.Add(new string[] { Sample("luach-arm64.apk"), Sample("luach.apk") }, Pack.Both)), "org.example.luach|לוח שנה|9.1|34|2");
+            Is("one without Hebrew", Said(Pack.Add(new string[] { Sample("notes.apk") }, Pack.Player)), "org.example.notes|Notes|4|3|1");
+            Is("a name inside the app itself", Said(Pack.Add(new string[] { Sample("siddur.apk") }, Pack.Both)), "org.example.siddur|סידור|3.1.11|34|1");
+            Is("one that says no name", Said(Pack.Add(new string[] { Sample("no-name.apk") }, Pack.Both)), "org.example.bare|org.example.bare|1|34|1");
+            Is("only a part of an app", TroubleOf(delegate { Pack.Add(new string[] { Sample("luach-arm64.apk") }, Pack.Both); }), "זה רק חלק מאפליקציה");
+            Is("two apps at once", TroubleOf(delegate { Pack.Add(new string[] { Sample("notes.apk"), Sample("siddur.apk") }, Pack.Both); }), "אלה קבצים של שתי אפליקציות");
+            foreach (string x in new string[] { "not-an-app.apk", "zip.apk" }) Is("not an app: " + x, TroubleOf(delegate { Pack.Add(new string[] { Sample(x) }, Pack.Both); }), "זה לא קובץ של אפליקציה");
+            Pack.Add(new string[] { Sample("notes.apk") }, Pack.Both); Is("the same one again takes its place", Pack.All().Count + " " + Pack.All().Find(delegate(PackApp a) { return a.Package == "org.example.notes"; }).Editions, "4 34");
+            Pack.For(Pack.All().Find(delegate(PackApp a) { return a.Package == "org.example.notes"; }), Pack.Player);
+            string f = Path.Combine(work, "apps.tar"); long size = Pack.Write(f);
+            Is("whole megabytes, as a partition is", size % (1 << 20) + " " + (size == new FileInfo(f).Length), "0 True");
+            // as the phone reads it (tests/all.py asks a real tar too)
+            byte[] b = File.ReadAllBytes(f); List<string> names = new List<string>(); bool sums = true;
+            for (int o = 0; b[o] != 0; )
+            {
+                int sum = 0; for (int i = 0; i < 512; i++) sum += i >= 148 && i < 156 ? 32 : b[o + i];
+                sums &= Convert.ToInt32(System.Text.Encoding.ASCII.GetString(b, o + 148, 6), 8) == sum;
+                names.Add(System.Text.Encoding.ASCII.GetString(b, o, 100).TrimEnd('\0')); o += 512 + (Convert.ToInt32(System.Text.Encoding.ASCII.GetString(b, o + 124, 11), 8) + 511) / 512 * 512;
+            }
+            Is("its files", string.Join(" ", names.OrderBy(x => x, StringComparer.Ordinal)), "f25apps org.example.bare/0.apk org.example.luach/0.apk org.example.luach/1.apk org.example.notes/0.apk org.example.siddur/0.apk"); Yes("their sums", sums, "");
+            string index = System.Text.Encoding.ASCII.GetString(b, 512, 8192).TrimEnd('\0');
+            Is("what it says", string.Join(" ", index.Split('\n').Where(x => x != "").Select(x => x.Contains("org.") ? x.Substring(0, x.LastIndexOf(' ')) : x).OrderBy(x => x, StringComparer.Ordinal)), "3 org.example.notes 34 org.example.bare 34 org.example.luach 34 org.example.siddur f25apps 1");
+            foreach (PackApp a in Pack.All()) App.Remove(a.Dir); Is("and none again", Pack.All().Count, 0);
+        }
+
         // the real tools and the real driver, from Google's address
         static void Google()
         {
@@ -132,6 +171,7 @@ namespace F25Flasher
             return new SystemVersion { Update = 23, Image = f, ImageSize = 4096 };
         }
 
+        static bool? packed;
         static string Flash(bool erase, out string seen)
         {
             Phone p = Look.Now(); Look.Details(p); List<string> s = new List<string>(); string r;
@@ -139,7 +179,7 @@ namespace F25Flasher
             f.Say = delegate(int i, double part, string t) { if (i < at) s.Add("back"); if (i == at && part < last - 0.001 && part != 0) s.Add("less"); at = i; last = part; };
             f.Wants = delegate(Need n) { s.Add(n.ToString()); };
             try { f.Work(); r = "done"; } catch (Trouble t) { r = t.Title + (f.Touched ? " (touched)" : ""); }
-            seen = string.Join(",", s); return r;
+            seen = string.Join(",", s); packed = f.Packed; return r;
         }
 
         static void Engine()
@@ -198,6 +238,24 @@ namespace F25Flasher
             Phone("mode=fastboot", "locked=no", "soc=no");
             Is("a weak battery", Flash(true, out seen), "הסוללה חלשה מדי");
 
+        }
+
+        static void Packs()
+        {
+            string seen;
+            // the apps for a blocked phone: after the system, before the system gets the rest of the room
+            foreach (string x in new string[] { "siddur.apk", "notes.apk" }) Pack.Add(new string[] { Sample(x) }, Pack.Both);
+            Phone("mode=device", "props=" + NewPhone); Is("a phone with apps", Flash(true, out seen) + " " + packed, "done True");
+            string[] order = { "fastboot delete-logical-partition system_ext_a", "fastboot flash system ", "fastboot create-logical-partition f25apps 1048576", "fastboot flash f25apps ", "  1048576 66-32-35-61", "fastboot resize-logical-partition system_a 6442450944", "fastboot reboot" };
+            string calls = string.Join("\n", Calls), missing = ""; int from = 0; foreach (string o in order) { int i = calls.IndexOf(o, from, StringComparison.Ordinal); if (i < 0) { missing = o; break; } from = i + 1; } Is("they come after the system", missing, "");
+            Phone("mode=device", "props=" + OurPhone, "locked=no", "parts=system_a,vendor_a,f25apps"); Is("a phone that had others", Flash(false, out seen) + " " + packed, "done True");
+            calls = string.Join("\n", Calls); Yes("they go before the system comes", calls.IndexOf("delete-logical-partition f25apps") > 0 && calls.IndexOf("delete-logical-partition f25apps") < calls.IndexOf("flash system") && !calls.Contains("erase"), calls);
+            Phone("mode=device", "props=" + OurPhone, "locked=no", "fail=create-logical-partition", "text=FAILED (remote: 'Not enough space')"); Is("a phone without room for them", Flash(true, out seen) + " " + packed, "done False"); Yes("nothing is written to a partition that is not there", !string.Join("\n", Calls).Contains("flash f25apps"), "");
+            Phone("mode=device", "props=" + OurPhone, "locked=no", "fail=flash f25apps", "text=FAILED (remote: 'something')"); Is("one that does not take them", Flash(true, out seen) + " " + packed, "done False"); Yes("keeps no half of them", Calls.Any(x => x == "fastboot delete-logical-partition f25apps"), string.Join(",", Calls));
+            Phone("mode=device", "props=" + OurPhone, "locked=no", "fail=flash f25apps", "text=FAILED (Write to device failed (No such device))", "lost=1"); Is("the cable, in the middle of them", Flash(true, out seen), "החיבור לטלפון נקטע (touched)");
+            foreach (PackApp a in Pack.All()) App.Remove(a.Dir);
+            Phone("mode=device", "props=" + OurPhone, "locked=no", "parts=system_a,vendor_a,f25apps"); Is("no apps on this computer", Flash(false, out seen) + " " + packed, "done "); Yes("an update leaves those of the phone", !string.Join("\n", Calls).Contains("f25apps"), string.Join(",", Calls));
+            Phone("mode=device", "props=" + OurPhone, "locked=no", "parts=system_a,vendor_a,f25apps"); Flash(true, out seen); Yes("a phone that starts afresh has none", string.Join("\n", Calls).Contains("delete-logical-partition f25apps"), string.Join(",", Calls));
         }
 
         static void Cuts()

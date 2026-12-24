@@ -207,7 +207,7 @@ namespace F25Flasher
             Work(delegate { Awake(true); try { f.Work(); } finally { Awake(false); } },
                 delegate
                 {
-                    writing = false; Calm(); int n = (int)Store.Settings.Number("flashed") + 1; Store.Keep("flashed", n.ToString()); Finished(all, DateTime.UtcNow - from, n);
+                    writing = false; Calm(); int n = (int)Store.Settings.Number("flashed") + 1; Store.Keep("flashed", n.ToString()); Finished(all, DateTime.UtcNow - from, n, f.Packed);
                 },
                 delegate(Trouble t) { writing = false; Calm(); Stopped(t, f.Touched); });
         }
@@ -234,8 +234,11 @@ namespace F25Flasher
         }
 
         // ---------- 6: the end ----------
-        void Finished(bool all, TimeSpan took, int count)
+        void Finished(bool all, TimeSpan took, int count, bool? packed)
         {
+            List<PackApp> apps = packed == null ? new List<PackApp>() : Pack.All(); string names = ""; foreach (PackApp a in apps) names += (names == "" ? "" : ", ") + "\u200F" + a.Title + "\u200F";
+            UIElement more = packed == null || names == "" ? null : packed == true ? Ui.Card(Ui.Beside(Ui.Icon(AppIcon, 22, "Blue"), Ui.Text("**בגרסה כשרה יופיעו לבד גם:** " + names + ".", 15), 14), "BlueSoft", "BlueSoft", 15)
+                : Ui.Card(Ui.Beside(Ui.Icon("\uE7BA", 22, "Warn"), Ui.Text("**האפליקציות לטלפון כשר לא נכנסו:** אין בטלפון הזה מספיק מקום להן. כל השאר עובד כרגיל.", 15), 14), "WarnSoft", "Warn", 15);
             System.Media.SystemSounds.Asterisk.Play();
             StackPanel what = all ? Ui.Stack(13,
                     Do(1, "**מנתקים את הכבל.** הטלפון עולה עכשיו. בפעם הראשונה זה לוקח עד " + (Kind.Now == Kind.F21 ? 8 : 5) + " דקות."),
@@ -243,7 +246,7 @@ namespace F25Flasher
                 : Ui.Stack(13, Do(1, "**מנתקים את הכבל.** הטלפון עולה עם המערכת החדשה, ועם כל מה שהיה בו."));
             string counted = count == 1 ? "זה הטלפון הראשון שנצרב במחשב הזה." : "נצרבו במחשב הזה " + count + " טלפונים.";
             Show(PDone, all ? "הטלפון מוכן" : "הטלפון מעודכן", use.Title + " נצרב בהצלחה, " + App.Time(took.TotalSeconds) + ". " + counted,
-                Ui.Stack(16, Ui.Card(Ui.Beside(Ui.Circle("\uE73E", 92, "Good", "GoodSoft"), what, 28), "Card", "Line", 28)), Report(),
+                Ui.Stack(16, Ui.Card(Ui.Beside(Ui.Circle("\uE73E", 92, "Good", "GoodSoft"), what, 28), "Card", "Line", 28), more), Report(),
                 Ui.Button("טלפון נוסף", "Button", delegate { flashedBefore = false; Connect(); }, "another"), Ui.Button("סיום", "Second", Close, "finish"));
         }
     }

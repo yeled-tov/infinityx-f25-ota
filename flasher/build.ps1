@@ -15,6 +15,6 @@ $tests = Get-ChildItem (Join-Path $here 'tests\Tests*.cs') | ForEach-Object { $_
 & "$fw\csc.exe" $common /target:exe "/out:$Out\Tests.exe" "/win32manifest:$here\data\app.manifest" /main:F25Flasher.Tests $refs $data $src $tests
 if ($LASTEXITCODE) { exit 1 }
 New-Item -ItemType Directory -Force "$Out\fake" | Out-Null
-& "$fw\csc.exe" $common /target:exe "/out:$Out\fake\adb.exe" "$here\tests\Fake.cs"
+& "$fw\csc.exe" $common /target:exe "/out:$Out\fake\adb.exe" $refs "$here\tests\Fake.cs"
 if ($LASTEXITCODE) { exit 1 }
 Copy-Item "$Out\fake\adb.exe" "$Out\fake\fastboot.exe" -Force

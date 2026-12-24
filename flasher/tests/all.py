@@ -1,14 +1,15 @@
 """All tests of the program at the same time: all.py OUT_DIR [SHOTS_DIR] [only...]"""
-import os, shutil, subprocess, sys, tempfile, time
+import os, shutil, subprocess, sys, tarfile, tempfile, time
 
 out, shots = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2]) if len(sys.argv) > 2 else None
 here = os.path.dirname(os.path.abspath(__file__))
-names = sys.argv[3:] or ['files', 'flash', 'cuts', 'window', 'google']
+names = sys.argv[3:] or ['files', 'flash', 'packs', 'cuts', 'window', 'google']
 runs = []
 for i, name in enumerate(names):
     w = tempfile.mkdtemp(prefix='f25-' + name + '-'); port = 8460 + i
     shutil.copytree(out + '/fake', w + '/fake'); shutil.copy(out + '/Tests.exe', w)
     subprocess.run([sys.executable, here + '/xz_files.py', w + '/xz'], check=True)
+    subprocess.run([sys.executable, here + '/apk_files.py', w + '/apk'], check=True)
     server = subprocess.Popen([sys.executable, here + '/server.py', w, str(port)], stdout=subprocess.PIPE)
     server.stdout.readline()                                   # it serves
     log = open(w + '/log.txt', 'wb')
@@ -21,6 +22,13 @@ for name, w, server, p, began in runs:
     except subprocess.TimeoutExpired:
         p.kill(); code = 'too long'
     server.kill()
+    # what the phone will read, read by another program
+    if name == 'files' and code == 0:
+        with tarfile.open(w + '/apps.tar') as t:
+            for m in t.getmembers():
+                n = m.name.split('/')[0]
+                if m.isfile() and n != 'f25apps' and t.extractfile(m).read() not in [open(w + '/apk/' + f, 'rb').read() for f in os.listdir(w + '/apk')]:
+                    code = 'the tar holds something else: ' + m.name
     text = open(w + '/log.txt', encoding='utf8', errors='replace').read()
     sys.stdout.buffer.write(('=== %s: %s, %d s\n%s\n' % (name, code, time.time() - began, text)).encode('utf8')); sys.stdout.flush()
     if code != 0:

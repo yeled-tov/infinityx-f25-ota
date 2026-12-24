@@ -24,6 +24,7 @@ namespace F25Flasher
         public Action<int, double, string> Say = delegate { };       // step, how much of it (0 to 1), a word about it
         public Action<Need> Wants = delegate { };                    // the person has to press something on the phone
         public bool Touched;                                         // something on the phone was already changed
+        public bool? Packed;                                         // the apps for a blocked phone are in it; null: there are none
 
         public Flasher(Phone p, SystemVersion v, bool erase, Func<bool> stop) { phone = p; version = v; this.erase = erase; this.stop = stop; }
 
@@ -95,6 +96,11 @@ namespace F25Flasher
         public void Work()
         {
             App.Log("flashing " + kind.Id + " " + version.Title + ", erase=" + erase);
+            // the apps for a blocked phone, before anything happens to it
+            string pack = Path.Combine(App.Folder, "work", "apps.tar"); long packed = 0;
+            if (Pack.All().Count > 0)
+                try { packed = Pack.Write(pack); App.Log("apps: " + packed); }
+                catch (IOException e) { if (Net.Full(e)) throw new Trouble("אין מקום פנוי בכונן", "מפנים מקום במחשב ומנסים שוב.", e); throw; }
             // 1. the bootloader
             Say(Reboot, 0, "");
             if (phone.Mode == Mode.Android || phone.Mode == Mode.Recovery) { Answer a = Cli.Adb(20, "-s", phone.Serial, "reboot", "bootloader"); App.Log("adb reboot bootloader -> " + a.Code + " " + a.Text.Trim()); }
@@ -160,6 +166,10 @@ namespace F25Flasher
             if (kind == Kind.F21) foreach (string x in new string[] { "product", "system_ext", "system" })
                     { string n = x + (slot == "a" ? "_b" : "_a"); if (Look.Var(phone, "is-logical:" + n) == "yes") Do(60, "delete-logical-partition", n); }
 
+            // the apps of the time before make room. (With none on this computer, those that a phone has stay in it, unless it is erased)
+            bool had = (packed > 0 || erase) && Look.Var(phone, "is-logical:" + Pack.Partition) == "yes";
+            if (had) Do(60, "delete-logical-partition", Pack.Partition);
+
             // 6. the system
             Say(System, 0, "הטלפון חייב להישאר מחובר");
             int part = 0, parts = 1; bool writing = false; string heard = "";
@@ -178,6 +188,7 @@ namespace F25Flasher
                 Say(System, done, part > 2 ? "נשאר " + App.Time(t / done * (1 - done)) : "הטלפון חייב להישאר מחובר");
             }, "flash", "system", version.Image), "הצריבה נכשלה");
             Say(System, 0.99, "");
+            if (packed > 0) Packed = Apps(pack, packed);
             // room for the updates that come after this one
             foreach (long size in kind.Room)
                 if (size <= version.ImageSize || Good(Do(60, "resize-logical-partition", "system_" + slot, size.ToString(CultureInfo.InvariantCulture)))) break;
@@ -187,6 +198,18 @@ namespace F25Flasher
             Must(Do(30, "reboot"), "ההפעלה מחדש נכשלה");
             App.Log("done");
             Say(Start, 1, "");
+        }
+
+        // a partition of its own, where f25ed.sh looks for them. A phone without room for them works as before
+        bool Apps(string file, long size)
+        {
+            Say(System, 0.99, "מוסיף את האפליקציות לטלפון כשר");
+            if (!Good(Do(60, "create-logical-partition", Pack.Partition, size.ToString(CultureInfo.InvariantCulture)))) { App.Log("no room for the apps"); return false; }
+            Answer a = Do(240, "flash", Pack.Partition, file);
+            if (Good(a)) return true;
+            Trouble t = Explain(a, "");
+            if (t.Title != "" && t.Title != "אין בטלפון מקום למערכת") throw t;       // the cable
+            Do(60, "delete-logical-partition", Pack.Partition); return false;
         }
 
         static bool Good(Answer a) { return a.Ok && !a.Text.Contains("FAILED"); }

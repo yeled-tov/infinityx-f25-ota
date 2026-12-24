@@ -31,7 +31,7 @@ namespace F25Flasher
         {
             List<string> r = new List<string>();
             foreach (DependencyObject o in All(w)) { TextBlock t = o as TextBlock; if (t != null && t.IsVisible) r.Add(t.Inlines.Count > 0 ? string.Concat(t.Inlines.OfType<Run>().Select(x => x.Text)) : t.Text); }
-            return string.Join("\n", r).Replace("\u200E", "");
+            return string.Join("\n", r).Replace("\u200E", "").Replace("\u200F", "");
         }
         static bool Says(string s, int seconds = 15) { bool ok = Until(delegate { return Words().Contains(s); }, seconds); Yes("the window says: " + s, ok, ok ? "" : Words().Replace("\n", " | ")); return ok; }
         static void Press(string id)
@@ -68,6 +68,18 @@ namespace F25Flasher
             w.Show(); w.Begin();
 
             Says("צריך להוריד פעם אחת"); Shot("version");
+            // the apps for a blocked phone: from the phone of the seller, from a file, for one edition, and away again
+            Press("apps"); Says("עוד אין כאן אפליקציות"); Shot("apps-none"); Press("from-phone"); Says("מאיזה טלפון להעתיק"); Shot("apps-connect");
+            Phone("mode=unauthorized"); Says("מסתכלים על הטלפון"); Phone("mode=device", "apps="); Says("לא נמצאו אפליקציות"); Press("apps");
+            Phone("mode=device", "apps=org.example.luach=luach.apk+luach-arm64.apk;org.example.notes=notes.apk;org.example.siddur=siddur.apk;com.google.android.keep=no-name.apk"); Press("from-phone"); Says("אילו אפליקציות להוסיף"); Says("לוח שנה  ·  9.1");
+            Yes("an app of Google is not offered", Find("app-com.google.android.keep") == null, ""); Yes("nothing is added before something is chosen", !Find("add").IsEnabled, "");
+            Press("app-org.example.luach"); Press("app-org.example.notes"); Shot("apps-choose"); Press("add"); Says("מותקנות לבד בכל טלפון כשר"); Until(delegate { return Find("remove-org.example.luach") != null; }, 10);
+            Is("they are on this computer", string.Join(" ", Pack.All().Select(x => x.Package + ":" + x.Files.Length).OrderBy(x => x)), "org.example.luach:2 org.example.notes:1");
+            Phone("mode=device", "nopull=1", "apps=org.example.siddur=siddur.apk"); Press("from-phone"); Press("app-org.example.siddur"); Press("add"); Says("לא הועתקה"); Shot("apps-not-copied"); Press("apps");
+            w.FromFile(new string[] { Sample("siddur.apk") }); Until(delegate { return Find("remove-org.example.siddur") != null; }, 10); w.FromFile(new string[] { Sample("zip.apk") }); Says("זה לא קובץ של אפליקציה"); Press("apps");
+            Press("player-org.example.notes"); Is("one of them only for the edition with a player", Pack.All().Find(x => x.Package == "org.example.notes").Editions, "3"); Shot("apps");
+            Press("remove-org.example.luach"); Until(delegate { return Find("remove-org.example.luach") == null; }, 5); Is("one goes away", Pack.All().Count, 2);
+            Phone("mode=none"); Press("back"); Says("אפליקציות לטלפון כשר (2)"); Says("צריך להוריד פעם אחת");
             Press("download"); Says("מוריד את עדכון 23"); Until(delegate { return Words().Contains("MB לשנייה"); }, 5); Shot("downloading");
             Says("מחברים את הטלפון", 30); Says("מחכה לטלפון"); Shot("connect");
             Press("tab-old"); Shot("connect-old"); Press("tab-new");
@@ -84,7 +96,7 @@ namespace F25Flasher
             Press("go"); Says("לוחצים פעם אחת על כפתור הגברת העוצמה"); Shot("press");
             w.Close(); Pump(50); Yes("it does not close in the middle", w.IsVisible, ""); Says("הצריבה עוד לא הסתיימה"); Shot("close"); Press("stay");
             Says("נשאר", 30); Shot("flashing");
-            Says("נצרב בהצלחה", 60); Shot("done"); Is("one phone is counted", Store.Settings["flashed"], "1");
+            Says("נצרב בהצלחה", 60); Says("בגרסה כשרה יופיעו לבד גם: Notes, סידור"); Shot("done"); foreach (PackApp x in Pack.All()) App.Remove(x.Dir); Is("one phone is counted", Store.Settings["flashed"], "1");
 
             // a phone of ours, only updated
             Phone("mode=device", "locked=no", "props=" + OurPhone); Press("another"); Says("כבר עם המערכת שלנו, עדכון 22"); Says("מה עושים בטלפון הזה?"); Press("how-keep"); Shot("ours");

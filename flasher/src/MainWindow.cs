@@ -171,25 +171,26 @@ namespace F25Flasher
         {
             UIElement news = null;
             if (program != null) news = Ui.Card(Ui.Beside(Ui.Icon("\uE896", 20, "Blue"), Ui.Text("יש גרסה חדשה של תוכנת הצריבה (" + Ui.En(program["version"]) + ").", 15), 14, Ui.Button("עדכון התוכנה", "Link", delegate { NewProgram(program); }, "program")), "BlueSoft", "BlueSoft", 14);
-            Button file = Ui.Button("יש לי כבר את הקובץ במחשב", "Link", OwnFile, "own-file"); file.HorizontalAlignment = HorizontalAlignment.Left;
+            Button file = Ui.Button("יש לי כבר את הקובץ במחשב", "Link", OwnFile, "own-file"); int own = Pack.All().Count;
+            StackPanel links = Ui.Line(26, file, Ui.Button("אפליקציות לטלפון כשר" + (own > 0 ? " (" + own + ")" : ""), "Link", Apps, "apps"));
             string head = Head, under = Under;
             if (here != null && newest != null && newest.Update > here.Update)
             {
                 Show(PVersion, "יש עדכון חדש", "להוריד אותו עכשיו, או להמשיך עם הגרסה שכבר נמצאת במחשב?", Ui.Stack(14, Kinds(), news,
                     Kept(newest, "חדש. הורדה של " + App.Size(newest.Size) + ". כשהיא תסתיים, " + here.Title + " יימחק מהמחשב.", "\uE896", "Blue", "BlueSoft"),
-                    Kept(here, "נמצא במחשב ומוכן לצריבה.", "\uE73E", "Good", "GoodSoft"), file), Report(),
+                    Kept(here, "נמצא במחשב ומוכן לצריבה.", "\uE73E", "Good", "GoodSoft"), links), Report(),
                     Ui.Button("הורדת העדכון", "Button", delegate { Download(newest); }, "download"), Ui.Button("להמשיך עם " + here.Title, "Second", delegate { Use(here); }, "use-here"));
             }
             else if (here != null)
                 Show(PVersion, head, under, Ui.Stack(14, Kinds(), news,
-                    Kept(here, no != null ? "נמצא במחשב. אין כרגע חיבור לאינטרנט, ולכן לא ידוע אם יש עדכון חדש." : newest == null ? "נמצא במחשב ומוכן לצריבה." : "נמצא במחשב ומוכן לצריבה. זו הגרסה האחרונה.", "\uE73E", "Good", "GoodSoft"), file), Report(),
+                    Kept(here, no != null ? "נמצא במחשב. אין כרגע חיבור לאינטרנט, ולכן לא ידוע אם יש עדכון חדש." : newest == null ? "נמצא במחשב ומוכן לצריבה." : "נמצא במחשב ומוכן לצריבה. זו הגרסה האחרונה.", "\uE73E", "Good", "GoodSoft"), links), Report(),
                     Ui.Button("המשך", "Button", delegate { Use(here); }, "use-here"));
             else if (newest != null)
                 Show(PVersion, head, under, Ui.Stack(14, Kinds(), news,
-                    Kept(newest, "צריך להוריד פעם אחת (" + App.Size(newest.Size) + "). אחר כך צורבים ממנה כמה טלפונים שרוצים, גם בלי אינטרנט.", "\uE896", "Blue", "BlueSoft"), file), Report(),
+                    Kept(newest, "צריך להוריד פעם אחת (" + App.Size(newest.Size) + "). אחר כך צורבים ממנה כמה טלפונים שרוצים, גם בלי אינטרנט.", "\uE896", "Blue", "BlueSoft"), links), Report(),
                     Ui.Button("הורדה", "Button", delegate { Download(newest); }, "download"));
             else
-                Show(PVersion, no != null ? no.Title : "אין עדיין גרסה ל־" + Kind.Now.Id, no != null ? no.Help : "אפשר לנסות שוב מאוחר יותר, או לבחור קובץ שכבר נמצא במחשב.", Ui.Stack(14, Kinds(), news, file), Report(),
+                Show(PVersion, no != null ? no.Title : "אין עדיין גרסה ל־" + Kind.Now.Id, no != null ? no.Help : "אפשר לנסות שוב מאוחר יותר, או לבחור קובץ שכבר נמצא במחשב.", Ui.Stack(14, Kinds(), news, links), Report(),
                     Ui.Button("ניסיון נוסף", "Button", Begin, "again"));
         }
 
