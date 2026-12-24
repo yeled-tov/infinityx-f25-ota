@@ -582,8 +582,8 @@
     <string name="cf_title">מתקן אנשי קשר</string>
     <string name="cf_link_sum">קידומת המדינה בכל המספרים: להוסיף או להוריד, ולכתוב את כולם באותה צורה</string>
     <string name="cf_hint">כל שינוי מוצג כאן לפני שהוא נעשה, ואפשר לבטל. שום דבר לא יוצא מהטלפון.</string>
-    <string name="cf_without">בלי קידומת המדינה (050-123-4567)</string>
-    <string name="cf_with">עם קידומת המדינה (\u2066+972 50-123-4567\u2069)</string>
+    <string name="cf_without">בלי קידומת המדינה (050\u2011123\u20114567)</string>
+    <string name="cf_with">עם קידומת המדינה (\u2066+972\u00A050\u2011123\u20114567\u2069)</string>
     <string name="cf_country">המדינה שלך</string>
     <string name="cf_look">איך המספר נכתב</string>
     <string name="cf_as">כמו שהוא כתוב היום</string>
@@ -610,6 +610,7 @@
     <string name="rh_link_sum">מה אפליקציות של בנק ותשלום רואות כשהן מחפשות רוט</string>
     <string name="rh_hint">העמוד בודק את הטלפון כמו שאפליקציה של בנק בודקת אותו. הרוט של הגרסה עצמה עובד רק בשביל ההגדרות האלה, ואפליקציות לא יכולות לראות אותו או להשתמש בו.</string>
     <string name="rh_su">נמצאו קבצים של רוט</string>
+    <string name="rh_su_sum">האפליקציות שמסומנות למטה לא רואות אותם</string>
     <string name="rh_su_no">אין שום קובץ של רוט</string>
     <string name="rh_app">מותקנת אפליקציה של רוט</string>
     <string name="rh_app_sum">אם זו Magisk: בהגדרות שלה יש אפשרות להסתיר את האפליקציה עצמה</string>

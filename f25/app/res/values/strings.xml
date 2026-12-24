@@ -580,8 +580,8 @@
     <string name="cf_title">Contact numbers</string>
     <string name="cf_link_sum">The country prefix in every number: add it or take it off, and write them all alike</string>
     <string name="cf_hint">Every change is shown here before it is made, and can be undone. Nothing leaves the phone.</string>
-    <string name="cf_without">Without the country prefix (050-123-4567)</string>
-    <string name="cf_with">With the country prefix (+972 50-123-4567)</string>
+    <string name="cf_without">Without the country prefix (050\u2011123\u20114567)</string>
+    <string name="cf_with">With the country prefix (+972\u00A050\u2011123\u20114567)</string>
     <string name="cf_country">Your country</string>
     <string name="cf_look">How a number is written</string>
     <string name="cf_as">As it is today</string>
@@ -608,6 +608,7 @@
     <string name="rh_link_sum">What banking and payment apps see when they look for root</string>
     <string name="rh_hint">This page looks at the phone the way a banking app does. The root of this version works only for these settings; no app can see it or use it.</string>
     <string name="rh_su">There are root files</string>
+    <string name="rh_su_sum">The apps marked below do not see them</string>
     <string name="rh_su_no">No root file at all</string>
     <string name="rh_app">A root app is installed</string>
     <string name="rh_app_sum">If it is Magisk: its settings can hide the app itself</string>

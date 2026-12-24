@@ -77,7 +77,7 @@ public class RootActivity extends CardsActivity {
         public void run() {
             File f = Conf.file(RootActivity.this, "root");
             if (f.exists()) state = MainActivity.readKv(f);
-            else if (++waited > 200) state = Collections.emptyMap();
+            else if (++waited > 600) state = Collections.emptyMap();
             if (state == null) handler.postDelayed(this, 300);
             else rebuild();
         }
@@ -130,7 +130,9 @@ public class RootActivity extends CardsActivity {
         for (String a : APPS) app |= here(a);
         boolean release = "release-keys".equals(Build.TAGS) && "user".equals(Build.TYPE) && !"1".equals(property("ro.debuggable"));
         boolean locked = "green".equals(property("ro.boot.verifiedbootstate")) && !"0".equals(property("ro.boot.flash.locked"));
-        mark(files ? NOTE : GOOD, getString(files ? R.string.rh_su : R.string.rh_su_no), "");
+        // the page itself is not one of the apps that Magisk hides from
+        boolean hides = state != null && "1".equals(state.get("on")) && !list("hidden").isEmpty();
+        mark(files ? NOTE : GOOD, getString(files ? R.string.rh_su : R.string.rh_su_no), files && hides ? getString(R.string.rh_su_sum) : "");
         mark(app ? NOTE : GOOD, getString(app ? R.string.rh_app : R.string.rh_app_no), app ? getString(R.string.rh_app_sum) : "");
         mark(locked ? GOOD : BAD, getString(locked ? R.string.rh_boot : R.string.rh_boot_no), "");
         mark(release ? GOOD : BAD, getString(release ? R.string.rh_build : R.string.rh_build_no), "");
@@ -232,6 +234,13 @@ public class RootActivity extends CardsActivity {
             String label = String.valueOf(a.loadLabel(pm));
             if (apps.containsKey(label) && !a.packageName.equals(apps.get(label))) label += " (" + a.packageName + ")";
             apps.put(label, a.packageName);
+        }
+        for (String g : GOOGLE) {
+            try {                                        // Google's services have no icon, and they are the ones that look
+                if (!apps.containsValue(g)) apps.put(String.valueOf(pm.getApplicationInfo(g, 0).loadLabel(pm)), g);
+            } catch (PackageManager.NameNotFoundException e) {
+                // not on this phone
+            }
         }
         return apps;
     }

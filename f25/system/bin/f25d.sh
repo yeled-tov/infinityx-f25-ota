@@ -753,6 +753,8 @@ ota_boot() {
     ota_cleanup
 }
 
+conf_stamp() { stat -c '%y %s' "$CONF" 2> /dev/null; }
+
 # the app asks by writing KEY=<unix time>; each request is handled once and only if it is recent
 req_new() {
     v=$(grep -m1 "^$1=" "$CONF" 2> /dev/null | cut -d= -f2 | tr -cd '0-9' | cut -c1-10)
@@ -1098,6 +1100,7 @@ case "$1" in
         tail -n 400 "$LOG" > "$LOG.tmp" 2> /dev/null; mv -f "$LOG.tmp" "$LOG"; chmod 0644 "$LOG"
         say "start (update $(getprop ro.f25.update), root $(grep -m1 ' / ' /proc/mounts | cut -d' ' -f1))"
         ensure_dir
+        conf_time=$(conf_stamp)
         sh /system/bin/f25ed.sh boot                     # the edition of the phone and what it blocks
         FORCE=1; apply_all; FORCE=0
         # the key settings switch ring / vibrate / silent; silent needs Do Not Disturb access
@@ -1113,7 +1116,12 @@ case "$1" in
         ( sleep 240; while true; do pif_sync; hebdate_refresh; start_bg ota_check quiet; sleep 43200; done ) < /dev/null > /dev/null 2>&1 &
         while true; do
             while [ ! -d "$DIR" ]; do sleep 30; done
+            # what was asked while nobody listened (all of the above takes a minute on the F21, and the page that chooses the
+            # edition is open by then): one second after the listening began
+            ( sleep 1; [ "$(conf_stamp)" = "$conf_time" ] || sh "$0" w "$DIR" f25.conf
+              [ ! -f "$DIR/edition.req" ] || sh "$0" w "$DIR" edition.req ) < /dev/null > /dev/null 2>&1 &
             inotifyd "$0" "$DIR:wy"
+            conf_time=$(conf_stamp)
             sleep 5
         done ;;
     apply|"")

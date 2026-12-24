@@ -29,6 +29,7 @@ abstract class CardsActivity extends Activity {
     protected int accent, primary, secondary;
     protected LinearLayout page, root;                 // the scrolling column, and the card being filled
     private ScrollView scroll;
+    private int place, landed = -1;                    // where the user is; where the page could be put (-1: not yet)
 
     interface Pick {
         void picked(int which);
@@ -58,22 +59,26 @@ abstract class CardsActivity extends Activity {
     /** another page in the same window: it begins at its top */
     protected final void rebuildFromTop() {
         scroll = null;
+        place = 0;
         rebuild();
     }
 
     protected final void rebuild() {
-        final int y = scroll == null ? 0 : scroll.getScrollY();
-        scroll = new ScrollView(this);
+        // a page that is short for a moment (it is asking, or working) does not lose the place of the user
+        if (scroll != null && landed >= 0 && scroll.getScrollY() != landed) place = scroll.getScrollY();
+        landed = -1;
+        final ScrollView s = scroll = new ScrollView(this);
         page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setPadding(dp(16), dp(8), dp(16), dp(32));
         scroll.addView(page);
         build();
         setContentView(scroll);
-        scroll.post(new Runnable() {
+        s.post(new Runnable() {
             @Override
             public void run() {
-                scroll.scrollTo(0, y);
+                s.scrollTo(0, place);
+                if (s == scroll) landed = s.getScrollY();
             }
         });
     }
