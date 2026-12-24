@@ -23,6 +23,10 @@ services.jar - the Play Store closes by itself. The Play Integrity part tells th
 the system, which is Android 17, throws the app out for that. Now such a receiver is registered, and closed to other apps, which
 is the safe one of the two answers.
 
+services.jar - a new phone on the cable. Before the first questions are answered, Google's setup turns on adb for the trade-in
+machines of shops, and through it a computer may skip the questions and get a full adb until the next start (which then empties
+the phone). A phone that waits for its edition, or that was reset and gets its blocks back, must not have such a door.
+
 Only a few instructions change, in place, so the files keep their size and everything in them its position.
 
 usage: patch_jars.py SYSTEM.img OUTDIR       writes framework.jar, services.jar and services.jar.prof there, those that changed
@@ -235,6 +239,20 @@ def receiver(x):
     return True
 
 
+def tradein(x):
+    """TradeInModeService.startTradeInMode: do nothing"""
+    w = x.method('Lcom/android/server/TradeInModeService;->startTradeInMode')
+    if not w:
+        return False
+    u = x.units(w)
+    # it says so in the log, sets persist.adb.tradeinmode, switches adb on
+    if u[0] & 0xff != 0x1a or u[-1] != 0x000e or not any(
+            u[i] & 0xff == 0x6e and x.m(u[i + 1]).endswith('TradeInModeService;->setAdbEnabled') for i in range(len(u) - 2)):
+        raise Unknown('startTradeInMode')
+    x.write(w, 0, [0x000e] + [0] * (len(u) - 2))                             # return-void
+    return True
+
+
 def resource(arsc, kind, name):
     """the number of a resource, and where its values are: [(kind of the value, place of the value)]"""
     d = arsc
@@ -363,7 +381,7 @@ def main():
         fonts = (font(number),)
     except (Unknown, ValueError) as e:
         print('::warning::the number of %s: %s' % (FONT, e)); fonts = ()
-    for jar, changes in (('framework.jar', (deny, defaults, keyboard) + fonts), ('services.jar', (receiver,))):
+    for jar, changes in (('framework.jar', (deny, defaults, keyboard) + fonts), ('services.jar', (receiver, tradein))):
         try:
             new, crcs = replace(get(jar), changes)
             files = {jar: new}
