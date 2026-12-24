@@ -3,7 +3,7 @@
 # usage: unit.sh [shell]
 SH=${1:-mksh}; ED=$(cd "$(dirname "$0")/../.." && pwd)/f25/system/bin/f25ed.sh
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; mkdir "$W/bin"
-for c in pm am cmd settings svc log dpm iptables ip6tables chown chcon getprop reboot; do printf '#!/bin/sh\necho "%s $*" >> "%s/calls"\nexit 0\n' $c "$W" > "$W/bin/$c"; done
+for c in pm am cmd settings svc log dpm iptables ip6tables chown chcon getprop setprop reboot; do printf '#!/bin/sh\necho "%s $*" >> "%s/calls"\nexit 0\n' $c "$W" > "$W/bin/$c"; done
 for c in iptables ip6tables; do printf '#!/bin/sh\nsed "s/^/%s: /" >> "%s/calls"\n' $c "$W" > "$W/bin/$c-restore"; done
 # these two remember: what is hidden is written with one and looked up with it again
 export UNIT=$W
@@ -55,6 +55,7 @@ export F25ED_BOOT=$W/boot_id F25ED_UP=$W/up F25ED_WMT=$W/wmt F25ED_FILES=$W/file
 # the phone was switched on: number, seconds ago. The switch of the Wi-Fi chip is a new file then
 started() { echo "start-$1" > "$W/boot_id"; echo "${2:-100}.5 7.0" > "$W/up"; touch "$W/wmt"; chmod 660 "$W/wmt"; }
 off() { for k in "$@"; do if grep -q "\.$k\$" "$W/sys/f25/parts" 2> /dev/null; then printf 1; else printf 0; fi; done; }
+debug() { grep -c 'setprop persist.sys.usb.config none' "$W/calls"; }
 said() { grep -o 'SAY --es what [a-z_]* --ei n [0-9]*' "$W/calls" | tail -1 | sed 's/.*what //;s/ --ei n / /'; }
 last() { grep "set-user-restriction --user 0 $1 " "$W/calls" | tail -1 | grep -o '.$'; }
 new() { rm -rf "$W/sys" "$W/sys."* "$W/keep" "$W/app" "$W/calls" "$W/set" "$W/ims"; mkdir -p "$W/sys" "$W/keep" "$W/app"; started 1; export F25ED_SYS=$W/sys F25ED_KEEP=$W/keep/f25 F25ED_DIR=$W/app F25ED_FILTER=$W/filter F25ED_NEW=$W/none; }
@@ -66,6 +67,7 @@ state() { grep -m1 "^$1=" "$W/app/edition" | cut -d= -f2; }
 
 new; touch "$W/sys/packages.xml"; ed early; ed boot
 is "a phone in use is left alone" "$(edition)$(ls "$W/sys/f25" | grep fresh)" 0
+is "nor its debugging" "$(debug)" 0
 is "and nothing is restricted" "$(grep -c "set-user-restriction\|pm hide" "$W/calls")" 0
 ask act=choose want=4
 is "it cannot be locked without the code" "$(edition) $(state phase)" "0 refused"
@@ -76,6 +78,7 @@ ask act=close; ask act=choose want=4; is "until it is closed" "$(edition) $(stat
 
 new; ed early; ed boot
 is "a new phone asks" "$(state fresh)" 1
+is "and lets no computer in before" "$(debug)" 1
 ask act=choose want=1; is "an open phone" "$(edition)" 1
 is "with nothing blocked, also not the developer options" "$(grep 'set-user-restriction' "$W/calls" | grep -c ' 1$')$(grep -c 'adb_enabled 0' "$W/calls")$(off Wifi Shortcut)" 0000
 
@@ -153,9 +156,10 @@ ed boot; ed boot
 is "and nobody turns it on again later" "$(grep -c 'set-wifi-enabled enabled\|DATA --es to on' "$W/calls")" 2
 code $MENU; ask act=choose want=2 no_wifi=1 no_sms=1
 
-rm -rf "$W/sys" "$W/app"; mkdir "$W/sys" "$W/app"; ed early; ed boot       # a factory reset
+: > "$W/calls"; rm -rf "$W/sys" "$W/app"; mkdir "$W/sys" "$W/app"; ed early; ed boot       # a factory reset
 is "after a factory reset the pages are off again" "$(off Wifi Shortcut) $(stat -c %a "$W/wmt")" "11 0"
 is "after a factory reset the same phone" "$(edition) $(state no_wifi)$(state fresh)" "2 1"
+is "and no computer gets in before the blocks" "$(debug)" 1
 code $MENU; is "with the same code" "$(state phase)" open
 rm -rf "$W/sys" "$W/app"; mkdir "$W/sys" "$W/app"; sed -i '/^end=/d' "$W/keep/f25/edition"; ed early; ed boot
 is "a damaged record is not used" "$(state fresh)" 1

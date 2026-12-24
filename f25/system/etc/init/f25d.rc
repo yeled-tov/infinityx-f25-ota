@@ -29,6 +29,17 @@ service f25ed /system/bin/sh /system/bin/f25ed.sh early
     oneshot
     disabled
 
+# debugging asks before it lets a computer in (f25adb.sh); the modules are there by now, and nobody has started it yet
+service f25adb /system/bin/sh /system/bin/f25adb.sh
+    user root
+    group root
+    seclabel u:r:phhsu_daemon:s0
+    oneshot
+    disabled
+
+on load-bpf-programs
+    exec_start f25adb
+
 on zygote-start
     start f25commit
     start f25ed

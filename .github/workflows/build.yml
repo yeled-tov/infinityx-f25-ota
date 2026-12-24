@@ -208,6 +208,14 @@ jobs:
           echo "extra/f25-txn.conf /system/etc/f25-txn.conf 0644" >> inject.list
           echo "f25/system/bin/f25d.sh /system/bin/f25d.sh 0755" >> inject.list
           bash scripts/check_sh.sh f25/system/bin/*.sh f21/*.sh
+          # debugging asks before it lets a computer in
+          echo "f25/system/bin/f25adb.sh /system/bin/f25adb.sh 0755" >> inject.list
+          if python3 scripts/patch_adbd.py system.img extra/adbd; then
+            echo "extra/adbd /system/etc/f25/adbd 0644" >> inject.list
+            echo "extra/adbd.sha256 /system/etc/f25/adbd.sha256 0644" >> inject.list
+          else
+            echo "::warning::debugging: the program is not the one that is known (see the line above)"
+          fi
           echo "f25/system/bin/f25ed.sh /system/bin/f25ed.sh 0755" >> inject.list
           echo "f25/system/etc/f25-filter /system/etc/f25-filter 0644" >> inject.list
           # Pixel build fingerprint for the built-in, process-scoped Play Integrity fix (f25d turns it on per device).

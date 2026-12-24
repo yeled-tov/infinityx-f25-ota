@@ -709,10 +709,13 @@ early() {
     if [ -s "$ST" ]; then shut; guard; return; fi
     mkdir -p "$OWN"
     [ -n "$flashed" ] && ! used_before && { rm -f "$KEEP/edition"; say "flashed by a computer: like out of the box"; }
-    if [ -f "$OWN/fresh" ]; then :                       # switched off before an edition was chosen
-    elif used_before; then
+    if [ ! -f "$OWN/fresh" ] && used_before; then
         printf 'edition=0\nend=1\n' > "$OWN/w"; save "$OWN/w"; rm -f "$OWN/w"
         say "a phone in use: nothing is changed"; return
+    fi
+    # an empty phone: this system comes with debugging switched on, so a computer could come in before the edition is in force
+    setprop persist.sys.usb.config none
+    if [ -f "$OWN/fresh" ]; then :                       # switched off before an edition was chosen
     elif valid "$KEEP/edition" && [ "$(val edition "$KEEP/edition")" != 0 ]; then
         cp "$KEEP/edition" "$ST"; touch "$OWN/reset"
         say "after a factory reset: edition $(edition) again"
