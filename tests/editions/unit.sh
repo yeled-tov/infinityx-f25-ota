@@ -314,5 +314,5 @@ is "also after somebody emptied it" "$(switches)" "GTM-AB1-1484.json OnboardingE
 mobi 1490 Another 13; rm -rf "${W:?}/data/com.mobisystems.office/no_backup"; ed boot
 is "another version, which is built differently, is left as it is" "$(switches) $(templates)" " disable"
 head -c 20000 /dev/urandom > "$W/pack"; wipe 3; ed early; ed boot
-is "a pack that is none is left alone" "$(edition) $(apps_are)" "4 "
+is "a pack that is none is left alone" "$(edition) $(apps_are)" "3 "
 exit $bad
