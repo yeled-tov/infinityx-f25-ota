@@ -342,12 +342,15 @@ def blocks(kind):
     if kind == 'custom':
         check('no Wi-Fi settings', {'no_config_wifi', 'no_change_wifi_state'} <= r, r)
         check('Wi-Fi is off', 'disabled' in sh('cmd wifi status | head -1').lower(), sh('cmd wifi status | head -1'))
-        check('mobile data stays free', 'no_config_mobile_networks' not in r)
+        check('mobile data stays free', 'no_config_mobile_networks' not in r and '1' in mobile_data(), sh('settings list global | grep mobile_data'))
         check('no store, no camera', 'com.android.vending' in h and not re.search('camera|vending', ' '.join(icons)), icons)
         check('the messages stayed', 'messaging' in ' '.join(icons), icons)
         return
     check('mobile data is off', mobile_data() == {'0'}, sh('settings list global | grep mobile_data'))
-    check('no internet settings', {'no_config_wifi', 'no_config_mobile_networks', 'no_config_tethering', 'no_config_vpn'} <= r, r)
+    inside = sh('dumpsys activity service com.android.phone | grep mDataEnabledSettings')
+    check('and locked inside the phone service', 'THERMAL=false' in inside and 'THERMAL=true' not in inside, inside)
+    check('no internet settings', {'no_config_wifi', 'no_config_tethering', 'no_config_vpn'} <= r, r)
+    check('but the ones of the SIM', 'no_config_mobile_networks' not in r, r)
     check('no installing, no accounts, no reset', {'no_install_apps', 'no_modify_accounts', 'no_factory_reset'} <= r, r)
     check('an app has no network', not net())
     check('Google services have no network', not net('com.google.android.gms'))
@@ -414,10 +417,20 @@ def pages(kind):
         check('without Wi-Fi in it', 'SIMs' in net and not has(net, 'wi-fi', 'wi\u2011fi') and 'Internet' not in net, net)
         check('no tile for Wi-Fi, one for mobile data', not {'internet', 'wifi'} & set(got) and ('cell' in got or 'cell' not in offer), (got, offer))
         return
-    check('no networks at all', not has(home, NETWORK, 'internet', 'hotspot', 'wi-fi', 'wi\u2011fi'), home)
+    net = walk('-a android.settings.WIRELESS_SETTINGS')
+    shot('s5-network')
+    check('the page of networks has the SIM and the airplane mode', NETWORK in home and 'SIMs' in net and 'Airplane mode' in net, (home, net))
+    check('and nothing that is blocked', not [t for t in home + net if BLOCKED.search(t)], (home, net))
+    sim = walk('-a android.settings.NETWORK_OPERATOR_SETTINGS', 14)
+    shot('s6-sim')
+    check('the page of the SIM is as it was', has(sim, 'access point names') and has(sim, 'network'), sim)
+    check('without the data', not [t for t in sim if BLOCKED.search(t) or 'roaming' in t.lower()], sim)
+    sims = walk('-a android.settings.MANAGE_ALL_SIM_PROFILES_SETTINGS')
+    shot('s7-sims')
+    check('nor in the list of SIMs', len(sims) > 1 and not has(sims, 'data'), sims)
     check('no way to reset', not has(system, 'Reset'), system)
     check('no accounts, no Google', not has(home, 'accounts', 'google'), (home, sh('settings get global f25_hide')))
-    check('no field to search in', not has(home, 'search settings'), home)
+    check('the settings can be searched', has(home, 'search settings'), home)
     check('no tile for a network', not {'internet', 'wifi', 'cell', 'hotspot', 'vpn', 'saver', 'cast'} & set(got + offer), (got, offer))
     check('and none in the panel', 'Flashlight' in panel and not has(panel, 'internet', 'hotspot', 'mobile data', 'androidwifi'), panel)
     check('no updates from the internet', 'System updates' not in f25, f25)
@@ -615,9 +628,22 @@ def every_app():
 
 
 def search_settings():
-    """the search of the settings would find the rows of pages that are gone: there is none"""
-    out = sh('am start -W -a android.settings.APP_SEARCH_SETTINGS 2>&1'); time.sleep(3)
-    check('no search in the settings', 'intelligence' not in front(), (out, front()))
+    """the search of the settings is there, and finds nothing that is blocked"""
+    def found(word):
+        sh('input keyevent HOME; am force-stop com.google.android.settings.intelligence; am force-stop com.android.settings; am start -W -a android.settings.SETTINGS')
+        until(lambda: find('earch settings', False), 20); tap('earch settings', 2, False)       # the field a person taps
+        until(lambda: 'intelligence' in front(), 20); time.sleep(2)
+        sh("input text '%s'" % word.replace(' ', '%s')); time.sleep(3)
+        sh('input keyevent ESCAPE'); time.sleep(1)                                               # the keyboard hides what it finds
+        return [t for t in texts() if t.lower() != word]
+    check('the search finds a page', until(lambda: any('Dark theme' in t for t in found('dark theme')), 90), (front(), texts()))
+    shot('q-search')
+    check('and the access points of the SIM', any('ccess point' in t for t in found('access point')), texts())
+    for word in ('wifi', 'hotspot', 'tethering', 'mobile data', 'data usage', 'vpn', 'developer', 'wireless debugging', 'google', 'add account', 'reset'):
+        said = found(word); hits = [t for t in said if BLOCKED.search(t)]
+        check('it does not find: ' + word, not hits, said)
+        if hits:
+            shot('q-' + word.replace(' ', '-'))
     sh('input keyevent HOME')
 
 
@@ -667,8 +693,8 @@ def access_point():
     sh("content delete --uri content://telephony/carriers --where \"numeric='%s'\"" % new)
 
 
-BLOCKED = re.compile(r"wi[-\u2011\u2010]?fi|hotspot|tether|mobile data|data (usage|saver|warning)|cellular|\bvpn\b|private dns|\bapn\b|access point name|developer options"
-                     r"|usb debugging|wireless debugging|erase all|factory reset|unknown apps|add account|add a user|guest|private space|google play|chrome|youtube|browser|internet", re.I)
+BLOCKED = re.compile(r"wi[-\u2011\u2010]?fi|hotspot|tether|mobile data|data (usage|saver|warning)|cellular data|\bvpn\b|private dns|developer options"
+                     r"|usb debugging|wireless debugging|erase all|factory reset|unknown apps|add account|add a user|guest|private space|google play|chrome|youtube|browser|(?<!network & )internet", re.I)
 # "this is blocked" is what they may say
 SAYS_NO = re.compile(r"blocked by|not allowed|isn.t available|not available|unavailable|can.t (use|change)|restricted|don.t have permission|contact your", re.I)
 
@@ -697,9 +723,26 @@ android.intent.action.MANAGE_NETWORK_USAGE android.intent.action.CREATE_SHORTCUT
 android.settings.LOCALE_SETTINGS android.settings.MANAGE_DEFAULT_APPS_SETTINGS android.settings.NOTIFICATION_SETTINGS""".split()
 
 
+# pages by their class, the way the search and other pages open them. The last one has to open, or this shows nothing
+CLASSES = """wifi.ConfigureWifiSettings network.NetworkProviderSettings wifi.tether.WifiTetherSettings network.tether.TetherSettings datausage.DataUsageSummary
+datausage.DataUsageList datausage.BillingCycleSettings vpn2.VpnSettings network.PrivateDnsSettings accounts.AccountDashboardFragment users.UserSettings
+development.DevelopmentSettingsDashboardFragment development.AdbWirelessDebuggingFragment system.ResetDashboardFragment display.DarkModeSettingsFragment""".split()
+
+
+def switches():
+    """whoever gets to a switch, or types what a switch does: nothing connects"""
+    online = lambda: re.search(r'mDataConnectionState=2', sh('dumpsys telephony.registry'))
+    sh('svc data enable; settings put global mobile_data 1; settings put global mobile_data1 1'); time.sleep(12)
+    check('mobile data that is switched on connects nothing', not online() and not net(), sh('dumpsys telephony.registry | grep mDataConnectionState'))
+    sh('svc data disable')
+    said = sh('cmd wifi start-softap f25test open 2>&1; sleep 3; cmd wifi status | head -3; cmd wifi stop-softap 2>&1')
+    check('and nothing goes through a hotspot', '-j REJECT' in sh('iptables -w -S f25fwd'), said)
+
+
 def break_out():
     """every way around the blocks of the kosher phone that a person, a shortcut or another app could take"""
     build_number()
+    switches()
     check('no shortcut on the icon of the settings', not shortcuts(), shortcuts())
     makers = sh('cmd package query-activities --brief --user 0 -a android.intent.action.CREATE_SHORTCUT | grep /').split()
     check('no widget that is a shortcut into the settings', not [m for m in makers if 'com.android.settings/' in m], makers)
@@ -743,12 +786,16 @@ def break_out():
     half = os.environ.get('F25_HALF')
     if half:
         doors = doors[int(half)::2]
-    asks = [] if half == '1' else ['-a ' + a for a in ACTIONS] + ['-a android.intent.action.VIEW -d https://www.example.com', '-a android.intent.action.VIEW -d market://details?id=x']
+    by_class = ["-n com.android.settings/.SubSettings --es :settings:show_fragment com.android.settings." + c for c in CLASSES]
+    asks = [] if half == '1' else by_class + ['-a ' + a for a in ACTIONS] + ['-a android.intent.action.VIEW -d https://www.example.com', '-a android.intent.action.VIEW -d market://details?id=x']
     print(len(doors), 'doors,', len(asks), 'requests')
     crashes()
     bad_pages = []
     seen = look_at(asks + doors)
     sh('logcat -b crash -c')                                  # many pages expect more than their name, and stop
+    if half != '1':
+        opened = [c for c, b in zip(CLASSES, by_class) if 'com.android.settings/' in seen[b][0]]
+        check('no page opens by its class', opened == CLASSES[-1:], opened)
     for start, (on, said) in seen.items():
         if 'NetworkTransparencyActivity' in on:               # of Google's services: tells how much they used, and leads nowhere
             continue

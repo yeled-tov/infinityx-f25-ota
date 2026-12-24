@@ -296,6 +296,7 @@
         <!-- the codes of the dialer: only the phone app may send them -->
         <receiver
             android:name=".EditionReceiver"
+            android:directBootAware="true"
             android:exported="true"
             android:permission="android.permission.MODIFY_PHONE_STATE">
             <intent-filter>
@@ -305,6 +306,10 @@
             <!-- a code that was called instead of typed; every other call goes on at once -->
             <intent-filter android:priority="900">
                 <action android:name="android.intent.action.NEW_OUTGOING_CALL" />
+            </intent-filter>
+            <!-- a SIM is ready: where the mobile data is blocked, it is for this SIM too (MobileData) -->
+            <intent-filter>
+                <action android:name="android.telephony.action.CARRIER_CONFIG_CHANGED" />
             </intent-filter>
             <!-- somebody emptied an app in the settings -->
             <intent-filter>

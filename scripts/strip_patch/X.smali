@@ -55,6 +55,45 @@
 #           return r.size() == all.size() ? all : r;
 #       } catch (Throwable e) { return all; }
 #   }
+#
+# A page may be asked for by its class too, which no switched off entry stops: the search of the settings does it, and so do
+# rows of other pages. All of them end in SettingsActivity.switchToFragment, and there closed is asked first. The beginnings of
+# the class names that are closed are in the global setting f25_pages (",com.android.settings.wifi.,..."); the search is not
+# told about these pages at all (pages). Java equivalent:
+#
+#   private static boolean shut(String page) {
+#       for (String p : all("f25_pages").split(",")) if (!p.isEmpty() && page.startsWith(p)) return true;
+#       return false;
+#   }
+#   public static boolean closed(Activity a, String page) {
+#       try { if (!shut(page)) return false; } catch (Throwable e) { return false; }
+#       a.finish();
+#       return true;
+#   }
+#   public static Collection pages(Collection all) {
+#       try {
+#           ArrayList r = new ArrayList();
+#           for (Object o : all) if (!shut(((SearchIndexableData) o).getTargetClass().getName())) r.add(o);
+#           return r;
+#       } catch (Throwable e) { return all; }
+#   }
+#
+# The page with the SIMs is not made of rows that have keys. Its switch of the mobile data, the choice of a SIM for the data
+# (dataSim), and what the search knows of the page of a SIM (found) ask by themselves. Java equivalent:
+#
+#   private static boolean listed(String key) { return all("f25_hide").contains("," + key + ","); }
+#   public static boolean nodata() { try { return listed("mobile_data_enable"); } catch (Throwable e) { return false; } }
+#   public static void dataSim(...) { if (!nodata()) CreatePrimarySimListPreference(...); }
+#   public static MobileNetworkSettingsSearchResult found(MobileNetworkSettingsSearchResult r) {
+#       try { return listed(r.getKey()) ? null : r; } catch (Throwable e) { return r; }
+#   }
+#
+# The row of the networks on the first page says "Mobile, Wi-Fi, hotspot". Where only the SIM is left on its page, it says so:
+#
+#   public static String line(String own) {
+#       try { if (!nodata() || !shut("com.android.settings.wifi.")) return own; } catch (Throwable e) { return own; }
+#       return Locale.getDefault().getLanguage() is Hebrew ? "כרטיס SIM, מצב טיסה" : "SIM, airplane mode";
+#   }
 
 .method public static hidden(Landroidx/preference/Preference;)Z
     .locals 3
@@ -225,4 +264,209 @@
     :go
     invoke-virtual {p0, p1, p2, p3}, Landroid/content/pm/PackageManager;->setComponentEnabledSetting(Landroid/content/ComponentName;II)V
     return-void
+.end method
+
+# the value of a global setting; it throws where there is none, and every caller takes that for "nothing is blocked"
+.method private static all(Ljava/lang/String;)Ljava/lang/String;
+    .locals 1
+
+    invoke-static {}, Landroid/app/ActivityThread;->currentApplication()Landroid/app/Application;
+    move-result-object v0
+    invoke-virtual {v0}, Landroid/app/Application;->getContentResolver()Landroid/content/ContentResolver;
+    move-result-object v0
+    invoke-static {v0, p0}, Landroid/provider/Settings$Global;->getString(Landroid/content/ContentResolver;Ljava/lang/String;)Ljava/lang/String;
+    move-result-object v0
+    return-object v0
+.end method
+
+.method private static shut(Ljava/lang/String;)Z
+    .locals 4
+
+    const-string v0, "f25_pages"
+    invoke-static {v0}, Lorg/f25/heb/X;->all(Ljava/lang/String;)Ljava/lang/String;
+    move-result-object v0
+    if-eqz v0, :no
+    const-string v1, ","
+    invoke-virtual {v0, v1}, Ljava/lang/String;->split(Ljava/lang/String;)[Ljava/lang/String;
+    move-result-object v0
+    array-length v1, v0
+
+    :next
+    add-int/lit8 v1, v1, -0x1
+    if-ltz v1, :no
+    aget-object v2, v0, v1
+    invoke-virtual {v2}, Ljava/lang/String;->isEmpty()Z
+    move-result v3
+    if-nez v3, :next
+    invoke-virtual {p0, v2}, Ljava/lang/String;->startsWith(Ljava/lang/String;)Z
+    move-result v3
+    if-eqz v3, :next
+    const/4 v0, 0x1
+    return v0
+
+    :no
+    const/4 v0, 0x0
+    return v0
+.end method
+
+.method public static closed(Landroid/app/Activity;Ljava/lang/String;)Z
+    .locals 1
+
+    :try_start
+    invoke-static {p1}, Lorg/f25/heb/X;->shut(Ljava/lang/String;)Z
+    move-result v0
+    :try_end
+    .catch Ljava/lang/Throwable; {:try_start .. :try_end} :broken
+    if-eqz v0, :no
+    invoke-virtual {p0}, Landroid/app/Activity;->finish()V
+    const/4 v0, 0x1
+    return v0
+
+    :broken
+    move-exception v0
+    :no
+    const/4 v0, 0x0
+    return v0
+.end method
+
+.method public static pages(Ljava/util/Collection;)Ljava/util/Collection;
+    .locals 5
+
+    :try_start
+    new-instance v0, Ljava/util/ArrayList;
+    invoke-direct {v0}, Ljava/util/ArrayList;-><init>()V
+    invoke-interface {p0}, Ljava/util/Collection;->iterator()Ljava/util/Iterator;
+    move-result-object v1
+
+    :next
+    invoke-interface {v1}, Ljava/util/Iterator;->hasNext()Z
+    move-result v2
+    if-eqz v2, :end
+    invoke-interface {v1}, Ljava/util/Iterator;->next()Ljava/lang/Object;
+    move-result-object v2
+    move-object v3, v2
+    check-cast v3, Lcom/android/settingslib/search/SearchIndexableData;
+    invoke-virtual {v3}, Lcom/android/settingslib/search/SearchIndexableData;->getTargetClass()Ljava/lang/Class;
+    move-result-object v3
+    invoke-virtual {v3}, Ljava/lang/Class;->getName()Ljava/lang/String;
+    move-result-object v3
+    invoke-static {v3}, Lorg/f25/heb/X;->shut(Ljava/lang/String;)Z
+    move-result v4
+    if-nez v4, :next
+    invoke-virtual {v0, v2}, Ljava/util/ArrayList;->add(Ljava/lang/Object;)Z
+    goto :next
+    :try_end
+    .catch Ljava/lang/Throwable; {:try_start .. :try_end} :broken
+
+    :end
+    return-object v0
+
+    :broken
+    move-exception v0
+    return-object p0
+.end method
+
+.method private static listed(Ljava/lang/String;)Z
+    .locals 2
+
+    const-string v0, "f25_hide"
+    invoke-static {v0}, Lorg/f25/heb/X;->all(Ljava/lang/String;)Ljava/lang/String;
+    move-result-object v0
+    if-eqz v0, :no
+    const-string v1, ","
+    invoke-virtual {v1, p0}, Ljava/lang/String;->concat(Ljava/lang/String;)Ljava/lang/String;
+    move-result-object p0
+    invoke-virtual {p0, v1}, Ljava/lang/String;->concat(Ljava/lang/String;)Ljava/lang/String;
+    move-result-object p0
+    invoke-virtual {v0, p0}, Ljava/lang/String;->contains(Ljava/lang/CharSequence;)Z
+    move-result v0
+    return v0
+
+    :no
+    const/4 v0, 0x0
+    return v0
+.end method
+
+.method public static nodata()Z
+    .locals 1
+
+    :try_start
+    const-string v0, "mobile_data_enable"
+    invoke-static {v0}, Lorg/f25/heb/X;->listed(Ljava/lang/String;)Z
+    move-result v0
+    :try_end
+    .catch Ljava/lang/Throwable; {:try_start .. :try_end} :broken
+    return v0
+
+    :broken
+    move-exception v0
+    const/4 v0, 0x0
+    return v0
+.end method
+
+.method public static dataSim(Ljava/lang/String;Ljava/util/List;Landroidx/compose/runtime/MutableIntState;Landroidx/compose/ui/graphics/vector/ImageVector;Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;I)V
+    .locals 1
+
+    invoke-static {}, Lorg/f25/heb/X;->nodata()Z
+    move-result v0
+    if-nez v0, :no
+    invoke-static/range {p0 .. p6}, Lcom/android/settings/spa/network/SimOnboardingPrimarySimKt;->CreatePrimarySimListPreference(Ljava/lang/String;Ljava/util/List;Landroidx/compose/runtime/MutableIntState;Landroidx/compose/ui/graphics/vector/ImageVector;Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;I)V
+
+    :no
+    return-void
+.end method
+
+.method public static found(Lcom/android/settings/network/telephony/MobileNetworkSettingsSearchIndex$MobileNetworkSettingsSearchResult;)Lcom/android/settings/network/telephony/MobileNetworkSettingsSearchIndex$MobileNetworkSettingsSearchResult;
+    .locals 1
+
+    if-eqz p0, :own
+    :try_start
+    invoke-virtual {p0}, Lcom/android/settings/network/telephony/MobileNetworkSettingsSearchIndex$MobileNetworkSettingsSearchResult;->getKey()Ljava/lang/String;
+    move-result-object v0
+    invoke-static {v0}, Lorg/f25/heb/X;->listed(Ljava/lang/String;)Z
+    move-result v0
+    :try_end
+    .catch Ljava/lang/Throwable; {:try_start .. :try_end} :broken
+    if-eqz v0, :own
+    const/4 p0, 0x0
+    return-object p0
+
+    :broken
+    move-exception v0
+    :own
+    return-object p0
+.end method
+
+.method public static line(Ljava/lang/String;)Ljava/lang/String;
+    .locals 2
+
+    :try_start
+    invoke-static {}, Lorg/f25/heb/X;->nodata()Z
+    move-result v0
+    if-eqz v0, :own
+    const-string v0, "com.android.settings.wifi."
+    invoke-static {v0}, Lorg/f25/heb/X;->shut(Ljava/lang/String;)Z
+    move-result v0
+    if-eqz v0, :own
+    invoke-static {}, Ljava/util/Locale;->getDefault()Ljava/util/Locale;
+    move-result-object v0
+    invoke-virtual {v0}, Ljava/util/Locale;->getLanguage()Ljava/lang/String;
+    move-result-object v0
+    const-string v1, "iw,he"
+    invoke-virtual {v1, v0}, Ljava/lang/String;->contains(Ljava/lang/CharSequence;)Z
+    move-result v0
+    :try_end
+    .catch Ljava/lang/Throwable; {:try_start .. :try_end} :broken
+    if-eqz v0, :other
+    const-string p0, "\u05db\u05e8\u05d8\u05d9\u05e1 SIM, \u05de\u05e6\u05d1 \u05d8\u05d9\u05e1\u05d4"
+    return-object p0
+
+    :other
+    const-string p0, "SIM, airplane mode"
+    return-object p0
+
+    :broken
+    move-exception v0
+    :own
+    return-object p0
 .end method

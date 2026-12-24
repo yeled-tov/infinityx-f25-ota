@@ -124,7 +124,9 @@ restrictions() {
     rule no_change_wifi_state no_wifi no_net
     rule no_add_wifi_config no_wifi no_net
     rule no_wifi_direct no_wifi no_net
-    rule no_config_mobile_networks no_data no_net
+    # (Android's own block of the mobile network takes all pages of the SIM away, also calls and access points. Only the data is
+    # blocked, inside the phone service: radios, MobileData)
+    restrict no_config_mobile_networks 0
     rule no_data_roaming no_roaming no_data no_net
     rule no_config_tethering no_hotspot no_net
     rule no_wifi_tethering no_hotspot no_net
@@ -172,12 +174,13 @@ rows() {
     for i in $ITEMS; do
         blocked "$i" || { offline && case "$i" in no_wifi|no_data|no_hotspot|no_vpn) true ;; *) false ;; esac; } || continue
         case "$i" in
-            no_wifi) set -- internet_settings wifi_calling wifi_display_settings wifi_ip_address saved_accesspoints_wifi_mac_address \
+            no_wifi) set -- internet_settings wifi_calling calling_category wifi_display_settings wifi_ip_address saved_accesspoints_wifi_mac_address \
                 wifi_mac_address wifi_standard_icon location_services_wifi_scanning change_wifi_state install_wifi_certificate \
                 sleep_mode_wifi_toggle network_reset_bluetooth_wifi_pref ;;
-            no_data) set -- main_toggle_mobile_data provider_model_mobile_network mobile_network_list restrict_background_parent_entry \
-                data_saver unrestricted_access sleep_mode_cellular_toggle network_reset_mobile_network_settings_pref mobile_data_enable \
-                auto_data_switch data_usage_summary billing_preference button_roaming_key ;;
+            # of the pages of the SIM only what is about the data. Pictures in messages (MMS) go over it too
+            no_data) set -- main_toggle_mobile_data restrict_background_parent_entry data_saver unrestricted_access sleep_mode_cellular_toggle \
+                network_reset_mobile_network_settings_pref mobile_data_enable auto_data_switch data_usage_summary billing_preference \
+                billing_preference_catalyst button_roaming_key status_header mms_message sim_mobile_datas_preference_key ;;
             no_roaming) set -- button_roaming_key ;;
             no_hotspot) set -- tether_settings event_hotspot ;;
             no_vpn) set -- vpn_settings event_vpn ;;
@@ -197,21 +200,57 @@ rows() {
         esac
         out="$out $*"
     done
-    # without internet the whole page of networks goes; the airplane mode stays in the quick settings
-    offline && out="$out top_level_network private_dns_settings adaptive_connectivity
-        data_settings cellular_security_network_internet network_traffic_mode qs_show_data_usage software_update_category system_update_settings
-        additional_system_update_settings location_data_sharing_updates privacy_app_data_sharing_updates top_level_support
-        cellular_security_settings_privacy"
+    # without internet: what is only about the internet. The page of networks stays, with the SIM and the airplane mode
+    offline && out="$out private_dns_settings adaptive_connectivity
+        data_settings network_traffic_mode qs_show_data_usage software_update_category system_update_settings
+        additional_system_update_settings location_data_sharing_updates privacy_app_data_sharing_updates top_level_support"
     strict && out="$out reset_dashboard top_level_supervision gaming_mode computer_control_automation"
     [ "$(edition)" -ge 2 ] && out="$out radio_info_settings system_multiuser cloned_apps interact_across_profiles device_diagnostics
         spoofing pm_downgrade_allowed hide_developer_status_settings private_space"
     all=,; dev=0; dev_on && dev=1
     for i in $out; do
-        # the shop needs the pages of the SIM when it opened the phone with the code for the developer options
-        case "$i" in mobile_network_list|top_level_network|radio_info_settings) [ $dev = 1 ] && continue ;; esac
+        # the shop may need this one, when it opened the phone with the code for the developer options
+        [ "$i$dev" = radio_info_settings1 ] && continue
         case "$all" in *",$i,"*) ;; *) all="$all$i," ;; esac
     done
-    if [ "$all" = , ]; then settings delete global f25_hide > /dev/null 2>&1; else settings put global f25_hide "$all"; fi
+    [ "$all" = , ] && all=
+    changed=; for_settings f25_hide "$all" && changed=1; for_settings f25_pages "$(pages)" && changed=1
+    # the search of the settings remembers every row it ever saw: it looks at all of them again
+    [ -n "$changed" ] && for p in $FINDERS; do pm clear --user 0 $p < /dev/null > /dev/null 2>&1; done
+    return 0
+}
+# for_settings NAME VALUE: says yes if it was another one until now
+for_settings() {
+    was=$(settings get global "$1" 2> /dev/null); [ "$was" = null ] && was=
+    [ "$was" = "$2" ] && return 1
+    if [ -n "$2" ]; then settings put global "$1" "$2"; else settings delete global "$1"; fi > /dev/null 2>&1
+}
+# The pages of the settings by the beginning of their classes. Our Settings opens none of these, whoever asks for it - a row of
+# another page, its search, a shortcut, an app - and its search does not know them (scripts/strip_patch/X.smali, closed).
+pages() {
+    list=
+    for i in no_wifi no_data no_hotspot no_vpn no_bluetooth no_accounts no_apk no_usb no_location no_time no_gms no_reset locked debug strict; do
+        holds $i || continue
+        case $i in
+            no_wifi) set -- wifi. network.NetworkProviderSettings location.WifiScanning ;;
+            no_data) set -- datausage. ;;
+            no_hotspot) set -- network.tether. wifi.tether. ;;
+            no_vpn) set -- vpn2. network.PrivateDns ;;
+            no_bluetooth) set -- bluetooth. connecteddevice. location.BluetoothScanning ;;
+            no_accounts) set -- accounts. backup. dashboard.profileselector.ProfileSelectAccount dashboard.profileselector.ProfileAccounts ;;
+            no_apk) set -- applications.appinfo.ExternalSources ;;
+            no_usb) set -- connecteddevice.usb. deviceinfo.PublicVolume deviceinfo.PrivateVolume deviceinfo.StorageWizard ;;
+            no_location) set -- location. ;;
+            no_time) set -- datetime. ;;
+            no_gms) set -- security.ContentProtection ;;
+            no_reset) set -- system.ResetDashboard ;;
+            locked) set -- users. privatespace. applications.specialaccess.interactacrossprofiles. ;;
+            debug) set -- development. ;;
+            strict) set -- supervision. ;;
+        esac
+        for c in "$@"; do list="$list,com.android.settings.$c"; done
+    done
+    echo "${list:+$list,}"
 }
 
 # The tiles of the quick settings: the ones that are blocked are taken out of the panel, and out of the list a tile can be
@@ -303,8 +342,7 @@ gms_cut() {
     pm path $GMS > /dev/null 2>&1 || return 0
     for t in iptables ip6tables; do $t -w -S f25net | grep -q -- "--uid-owner $(gms_uid) -j REJECT" || return 1; done
 }
-# The search of the settings knows every row of every page, also of the pages that are gone. Without it Settings shows no
-# search field.
+# The search of the settings. It is told only about what is not blocked (rows, pages), so it stays.
 FINDERS="com.android.settings.intelligence com.google.android.settings.intelligence"
 CAMERAS="org.lineageos.aperture com.google.android.apps.googlecamera.fishfood"
 YOUTUBE="com.google.android.youtube com.google.android.apps.youtube.music com.google.android.apps.youtube.kids"
@@ -314,7 +352,7 @@ GALLERIES="org.lineageos.glimpse com.google.android.apps.photos com.android.gall
 # what a kosher phone may show; everything else with an icon is hidden, whatever a later version of the system brings
 KOSHER="com.android.dialer com.google.android.dialer com.android.contacts com.google.android.contacts com.android.deskclock
 com.google.android.deskclock com.android.calculator2 com.google.android.calculator com.android.settings com.android.stk
-com.android.launcher3 com.google.android.apps.nexuslauncher com.android.emergency $PKG"
+com.android.launcher3 com.google.android.apps.nexuslauncher com.android.emergency $FINDERS $PKG"
 
 icons() {
     cmd package query-activities --brief --user 0 -a android.intent.action.MAIN -c android.intent.category.LAUNCHER 2> /dev/null |
@@ -332,7 +370,6 @@ category() { with -a android.intent.action.MAIN -c "android.intent.category.$1";
 because() { w=$1; shift; for p in $*; do echo "$p $w"; done; }
 to_hide() {
     blocked no_gms && because no_gms $GOOGLE
-    for i in no_net no_wifi no_data no_hotspot no_bluetooth no_accounts no_location; do blocked $i && because $i $FINDERS; done
     blocked no_play && because no_play com.android.vending
     blocked no_browser && because no_browser com.android.chrome $(browsers)
     blocked no_net && because no_net com.android.chrome $(browsers)
@@ -361,7 +398,7 @@ holds() {
         strict) strict ;;
         locked) [ "$(edition)" -ge 2 ] ;;
         offline) offline ;;
-        sim) { blocked no_data || blocked no_net; } && ! dev_on ;;
+        debug) [ "$(edition)" -ge 2 ] && ! dev_on ;;
         no_apk) blocked no_apk || blocked no_install ;;
         no_wifi|no_data|no_hotspot|no_vpn) blocked "$1" || offline ;;
         *) blocked "$1" ;;
@@ -376,11 +413,10 @@ apps() {
     if [ "$1" = new ]; then
         rm -f "$OWN/rescued"
         while read -r p w; do pm unhide --user 0 "$p" < /dev/null > /dev/null 2>&1; done < "$H"
-        # the search of the settings forgets the rows it knew
-        for p in $FINDERS; do pm clear --user 0 $p > /dev/null 2>&1; done
         : > "$H"
     fi
-    { to_hide; while read -r p w; do holds "$w" && echo "$p $w"; done < "$H"; } | sort -u > "$H.new"
+    # (until update 23 the search of the settings was hidden too)
+    { to_hide; while read -r p w; do case " $FINDERS " in *" $p "*) continue ;; esac; holds "$w" && echo "$p $w"; done < "$H"; } | sort -u > "$H.new"
     while read -r p w; do grep -q "^$p " "$H.new" || pm unhide --user 0 "$p" < /dev/null > /dev/null 2>&1; done < "$H"
     : > "$H.now"
     while read -r p w; do
@@ -610,7 +646,9 @@ shortcuts() {
     pm path $SHORTCUTS > /dev/null 2>&1 && cmd overlay $w --user 0 $SHORTCUTS > /dev/null 2>&1
 }
 
-# the switch of the mobile data; the phone app takes nothing from us, so our own app does it (MobileData)
+# The mobile data; the phone app takes nothing from us, so our own app does it (MobileData). "off" is more than the switch: the
+# phone service itself is told to connect no data, whatever the switch says. Calls (VoLTE) go on. It forgets this when it starts
+# again or gets another SIM; then the app says it again, by itself (EditionReceiver).
 data_to() { am broadcast --user 0 -f 0x20 -n "$PKG/.EditionReceiver" -a org.f25.settings.DATA --es to "$1"; }
 # turn WHAT ON OFF ITEM...: off while one of the items is blocked; back on if it was this that turned it off
 turn() {
@@ -640,10 +678,15 @@ radios() {
 lend() {
     [ "$(edition)" -ge 2 ] && [ ! -f "$OWN/filter_first" ] && [ ! -f "$OWN/lent" ] || return
     touch "$OWN/lent"; chip open
+    [ -f "$DIR/edition" ] && { cat "$DIR/edition"; echo lent=1; } | give edition      # (the app leaves the data alone meanwhile)
     for item in $RADIO; do restrict $item 0; done
     blocked no_data || blocked no_net && data_to on
 }
-take_back() { [ -f "$OWN/lent" ] || return; rm -f "$OWN/lent"; radios; restrictions; chip; }
+take_back() {
+    [ -f "$OWN/lent" ] || return; rm -f "$OWN/lent"
+    [ -f "$DIR/edition" ] && grep -v '^lent=' "$DIR/edition" | give edition
+    radios; restrictions; chip
+}
 
 # what the app may know: the edition and what is blocked
 tell() {
@@ -657,6 +700,7 @@ tell() {
         [ -n "$1" ] && echo "phase=$1"
         [ -n "$2" ] && echo "why=$2"
         [ -f "$OWN/filter_first" ] && echo "filter_first=1"
+        [ -f "$OWN/lent" ] && echo "lent=1"
         echo "t=$(date +%s)"
     } > "$DIR/.edition.tmp"
     chown "$(stat -c '%u:%g' "$DIR")" "$DIR/.edition.tmp"; chmod 600 "$DIR/.edition.tmp"
@@ -818,6 +862,11 @@ boot() {
     # what a code opened ended with the restart (dev_on, apps_on)
     rm -f "$OWN"/open_* "$OWN/lent"
     pm grant --user 0 $PKG android.permission.PROCESS_OUTGOING_CALLS > /dev/null 2>&1      # EditionReceiver: a code that was called
+    # The clock on the screen that is off: this system comes with it, but in these phones the whole screen has to shine for it,
+    # and that empties the battery. A new phone begins without it; whoever wants it switches it on.
+    if [ -f "$OWN/fresh" ] || [ -f "$OWN/reset" ]; then
+        [ "$(settings get secure doze_always_on)" = null ] && settings put secure doze_always_on 0
+    fi
     if [ -f "$OWN/fresh" ]; then
         tell
         # the choice is the home screen of this phone until it is made

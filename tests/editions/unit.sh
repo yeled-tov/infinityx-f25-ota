@@ -50,7 +50,7 @@ bad=0
 HERE=$(dirname "$ED")/../../..; MENU=31415 DEV=271 RESET=1618 APPS=5772
 F25_CODES="menu=$MENU dev=$DEV reset=$RESET apps=$APPS" python3 "$HERE/scripts/make_codes.py" "$W/codes" --rounds 100 > /dev/null; export F25ED_CODES=$W/codes
 code() { ask act=dial "key=$(python3 "$HERE/scripts/make_codes.py" --key "$W/codes" "$1")"; }
-printf 'no_wifi com.android.settings/.Wifi\nno_apk com.android.settings/.Sources\nsim com.android.settings/.Sim\noffline com.android.settings/.Net\nlocked com.android.settings/.Shortcut\n' > "$W/parts"; export F25ED_PARTS=$W/parts
+printf 'no_wifi com.android.settings/.Wifi\nno_apk com.android.settings/.Sources\nno_data com.android.settings/.Data\noffline com.android.settings/.Net\nlocked com.android.settings/.Shortcut\n' > "$W/parts"; export F25ED_PARTS=$W/parts
 export F25ED_BOOT=$W/boot_id F25ED_UP=$W/up F25ED_WMT=$W/wmt F25ED_FILES=$W/files
 # the phone was switched on: number, seconds ago. The switch of the Wi-Fi chip is a new file then
 started() { echo "start-$1" > "$W/boot_id"; echo "${2:-100}.5 7.0" > "$W/up"; touch "$W/wmt"; chmod 660 "$W/wmt"; }
@@ -69,6 +69,7 @@ new; touch "$W/sys/packages.xml"; ed early; ed boot
 is "a phone in use is left alone" "$(edition)$(ls "$W/sys/f25" | grep fresh)" 0
 is "nor its debugging" "$(debug)" 0
 is "and nothing is restricted" "$(grep -c "set-user-restriction\|pm hide" "$W/calls")" 0
+is "nor is its clock on the dark screen touched" "$(grep -c doze "$W/calls")" 0
 ask act=choose want=4
 is "it cannot be locked without the code" "$(edition) $(state phase)" "0 refused"
 is "nothing was kept for after a reset" "$(ls "$W/keep")" ""
@@ -79,6 +80,7 @@ ask act=close; ask act=choose want=4; is "until it is closed" "$(edition) $(stat
 new; ed early; ed boot
 is "a new phone asks" "$(state fresh)" 1
 is "and lets no computer in before" "$(debug)" 1
+is "and its screen is really off when it is off" "$(cat "$W/set/doze_always_on")" 0
 ask act=choose want=1; is "an open phone" "$(edition)" 1
 is "with nothing blocked, also not the developer options" "$(grep 'set-user-restriction' "$W/calls" | grep -c ' 1$')$(grep -c 'adb_enabled 0' "$W/calls")$(off Wifi Shortcut)" 0000
 
@@ -87,12 +89,12 @@ ask act=choose want=4
 is "kosher" "$(edition) $(ls "$W/sys/f25" | grep fresh)" "4 "
 ask act=choose want=1
 is "no other choice without the code" "$(edition) $(state phase)" "4 refused"
-is "the pages behind it are off, and other codes" "$(off Wifi Sources Sim Net Shortcut TestCodes) $(grep -c 'pm disable --user 0 com.android.settings/.Wifi' "$W/calls")$(grep -c 'pm disable.*EditionReceiver\|pm disable.*not.a' "$W/calls")" "111111 10"
+is "the pages behind it are off, and other codes" "$(off Wifi Sources Data Net Shortcut TestCodes) $(grep -c 'pm disable --user 0 com.android.settings/.Wifi' "$W/calls")$(grep -c 'pm disable.*EditionReceiver\|pm disable.*not.a' "$W/calls")" "111111 10"
 is "the shortcuts of the settings too" "$(grep -c 'overlay enable --user 0 org.f25.fix.noshortcuts' "$W/calls")" 1
 is "and the Wi-Fi chip" "$(stat -c %a "$W/wmt")" 0
 : > "$W/calls"; started 2; ed early; ed boot
 is "after a restart nothing has to be switched off again" "$(grep 'pm disable\|pm default-state' "$W/calls" | grep -vc PlayerActivity) $(off Wifi TestCodes)" "0 11"
-is "Settings is told which pages to leave alone" "$(cat "$W/set/f25_off")" ",.Net,.Shortcut,.Sim,.Sources,.Wifi,"
+is "Settings is told which pages to leave alone" "$(cat "$W/set/f25_off")" ",.Data,.Net,.Shortcut,.Sources,.Wifi,"
 grep -v 'Wifi' "$W/set/off" > "$W/x"; mv "$W/x" "$W/set/off"; : > "$W/calls"; ed boot
 is "a page that Settings opened again is closed at the next start" "$(grep 'pm disable\|pm default-state' "$W/calls" | grep -v PlayerActivity)" "pm disable --user 0 com.android.settings/.Wifi"
 is "the chip closes before Android is up" "$(started 3; ed early; stat -c %a "$W/wmt")" 0
@@ -111,15 +113,21 @@ echo "4400.0 1" > "$W/up"; code $MENU; is "the right one opens, and all is forgo
 echo "5100.0 1" > "$W/up"; ask act=choose want=1; is "after ten minutes the menu is closed again" "$(edition) $(state phase)" "4 refused"
 code $MENU; started 5; ask act=choose want=1; is "and after a restart" "$(edition) $(state phase)" "4 refused"
 hides() { for k in "$@"; do case "$(cat "$W/set/f25_hide" 2> /dev/null)" in *",$k,"*) printf 1 ;; *) printf 0 ;; esac; done; }
-is "a kosher phone shows no network, hotspot, SIM or reset" "$(hides top_level_network internet_settings mobile_network_list tether_settings vpn_settings factory_reset top_level_accounts airplane_mode_on top_level_display)" 111111100
+# shut CLASS...: is this page of the settings closed?
+shut() { for k in "$@"; do y=0; for p in $(tr , ' ' < "$W/set/f25_pages" 2> /dev/null); do case "com.android.settings.$k" in "$p"*) y=1 ;; esac; done; printf $y; done; }
+is "a kosher phone keeps the settings of its SIM" "$(hides top_level_network mobile_network_list airplane_mode_on telephony_apn_key enhanced_4g_lte choose_network_key top_level_display)" 0000000
+is "with pages that open" "$(shut network.NetworkDashboardFragment network.telephony.MobileNetworkSettings network.apn.ApnSettings DisplaySettings MainClear)$(last no_config_mobile_networks)" 000000
+is "but no Wi-Fi, hotspot, data, accounts or reset" "$(hides internet_settings tether_settings mobile_data_enable data_usage_summary billing_preference_catalyst vpn_settings factory_reset top_level_accounts)" 11111111
+is "nor the pages behind them" "$(shut wifi.ConfigureWifiSettings network.NetworkProviderSettings network.tether.TetherSettings datausage.DataUsageSummary vpn2.VpnSettings accounts.AccountDashboardFragment development.AdbWirelessDebuggingFragment system.ResetDashboardFragment)" 11111111
+is "and what was read into the search before is forgotten, once" "$(grep -c 'pm clear --user 0 com.android.settings.intelligence' "$W/calls")" 0
 is "and offers no such tile" "$(cat "$W/set/over") $(cat "$W/set/sysui_qs_tiles")" "bt,flashlight,location,airplane bt,flashlight,dnd,airplane,rotation,battery,screenrecord"
 rm -f "$W/set/over" "$W/set/made"; ed boot
 is "an overlay that got lost is made again" "$(cat "$W/set/over")" "bt,flashlight,location,airplane"
 code $DEV; is "the developer code opens" "$(state dev) $(said)" "1 dev_on 0"
-is "really" "$(last no_debugging_features)$(off Sim Wifi)" 001
+is "really, and nothing else" "$(last no_debugging_features)$(shut development.AdbWirelessDebuggingFragment wifi.WifiInfo)$(off Data Wifi)" 00111
 is "Google's services are in no list of apps" "$(hides app:com.google.android.gms app:com.google.android.gsf)" 11
-is "and shows the pages of the SIM to the shop, but not Wi-Fi" "$(hides top_level_network mobile_network_list internet_settings tether_settings)" 0011
-code $DEV; is "and closes" "$(state dev) $(said)" " dev_off 0"
+is "and shows the shop the page with the state of the network, but not Wi-Fi or data" "$(hides radio_info_settings internet_settings mobile_data_enable)" 011
+code $DEV; is "and closes" "$(state dev) $(said) $(shut development.AdbWirelessDebuggingFragment)" " dev_off 0 1"
 code $DEV; started 6; ed early; ed boot; is "a restart closes them too" "$(state dev)$(last no_debugging_features)" 1
 code $RESET; is "the code of the reset opens Android's page" "$(grep -c 'am start.*FactoryResetActivity' "$W/calls") $(last no_factory_reset)" "1 0"
 echo "2000.0 1" > "$W/up"; ed late; is "for ten minutes" "$(last no_factory_reset)" 1
@@ -144,13 +152,13 @@ code $MENU; is "the menu code" "$(state phase)" open
 is "the codes are not written anywhere" "$(grep -rlE "=($MENU|$DEV|$RESET|$APPS)$" "$W/sys" "$W/keep" "$W/app" | wc -l)" 0
 ask act=choose want=2 no_wifi=1 no_sms=1
 is "made to measure, by the code" "$(edition) $(state no_wifi)$(state no_sms)$(state no_camera)" "2 11"
-is "and other pages" "$(off Wifi Sources Sim Net Shortcut)" 10001
+is "and other pages" "$(off Wifi Sources Data Net Shortcut)" 10001
 is "without Wi-Fi only its rows are gone" "$(hides internet_settings wifi_mac_address top_level_network mobile_network_list tether_settings factory_reset radio_info_settings)" 1100001
 is "and mobile data has a tile again" "$(cat "$W/set/over")" "bt,flashlight,cell,hotspot,vpn,location,airplane,dns,sync"
 is "Wi-Fi stays off, the rest that was off is on again" "$(tr '\n' ' ' < "$W/sys/f25/off")$(grep -c 'DATA --es to on\|sensor_privacy disable' "$W/calls")" "wifi 2"
 code $MENU; ask act=choose want=1
-is "a regular phone has all its pages and codes" "$(off Wifi Sources Sim Net Shortcut TestCodes) $(grep -c 'pm default-state --user 0 a.maker/.TestCodes' "$W/calls") $(last no_debugging_features)" "000000 1 0"
-is "a regular phone shows everything" "$(ls "$W/set" | grep -c f25_hide)$(ls "$W/sys/f25" "$W/set" | grep -cE '^(tiles|over)$')" 00
+is "a regular phone has all its pages and codes" "$(off Wifi Sources Data Net Shortcut TestCodes) $(grep -c 'pm default-state --user 0 a.maker/.TestCodes' "$W/calls") $(last no_debugging_features)" "000000 1 0"
+is "a regular phone shows everything" "$(ls "$W/set" | grep -c "f25_hide\|f25_pages")$(ls "$W/sys/f25" "$W/set" | grep -cE '^(tiles|over)$')" 00
 is "a regular phone gets its Wi-Fi back" "$(edition) $(cat "$W/sys/f25/off")$(grep -c 'set-wifi-enabled enabled' "$W/calls")" "1 1"
 ed boot; ed boot
 is "and nobody turns it on again later" "$(grep -c 'set-wifi-enabled enabled\|DATA --es to on' "$W/calls")" 2
@@ -188,7 +196,10 @@ for t in 0 1; do
     is "a player, without messages: $t" "$(edition) $(state no_sms) $(state no_camera)" "3 ${t#0} "
     is "   its messages app" "$(grep -c 'pm hide --user 0 com.google.android.apps.messaging' "$W/calls")$(grep -c 'set-user-restriction --user 0 no_sms 1' "$W/calls")" $t$t
 done
-is "Google's services stay, the search of the settings goes" "$(grep -c 'pm hide --user 0 com.google.android.gms$' "$W/calls")$(grep -c 'pm hide --user 0 com.android.settings.intelligence' "$W/calls")" 01
+is "Google's services stay, and the search of the settings" "$(grep -c 'pm hide --user 0 com.google.android.gms$' "$W/calls")$(grep -c 'pm hide --user 0 .*settings.intelligence' "$W/calls")" 00
+is "it reads the settings again" "$(grep -c 'pm clear --user 0 com.android.settings.intelligence' "$W/calls")" 1
+echo "com.android.settings.intelligence no_net" >> "$W/sys/f25/hidden"; ed boot
+is "until update 23 it was hidden: it comes back" "$(grep -c 'pm unhide --user 0 com.android.settings.intelligence' "$W/calls")$(grep -c intelligence "$W/sys/f25/hidden")" 10
 rm -rf "$W/sys" "$W/app"; mkdir "$W/sys" "$W/app"; ed early; ed boot
 is "a factory reset does not bring the messages back" "$(edition) $(state no_sms)" "3 1"
 

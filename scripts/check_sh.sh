@@ -4,7 +4,7 @@
 bad=0
 for f in "$@"; do
     sh -n "$f" || bad=1
-    for n in autoload functions hash history integer local login nameref nohup r stop suspend type source; do
+    for n in autoload functions global hash history integer local login nameref nohup r stop suspend type source; do
         grep -nE "^[[:space:]]*$n[[:space:]]*\\(\\)" "$f" && { echo "$f: \"$n\" is an alias in Android's shell, choose another name"; bad=1; }
     done
     # f25d runs as phhsu_daemon: SELinux lets no app hand it an open file or the rows of an answer, so this always says "nothing",

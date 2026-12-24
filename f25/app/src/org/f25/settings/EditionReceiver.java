@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
+import android.telephony.CarrierConfigManager;
 import android.util.Log;
 import android.widget.Toast;
 
@@ -43,12 +44,16 @@ public class EditionReceiver extends BroadcastReceiver {
             MainActivity.writeKv(Conf.file(c, "edition.req"), m);
             return;
         }
+        // a SIM is ready: also one that was put in now, and all of them when the phone service started again
+        final boolean sim = action.equals(CarrierConfigManager.ACTION_CARRIER_CONFIG_CHANGED);
+        if (sim && !MobileData.blocked(c)) return;
         final boolean data = action.equals("org.f25.settings.DATA");
-        if (data || action.equals("org.f25.settings.APN")) {
+        if (sim || data || action.equals("org.f25.settings.APN")) {
             final PendingResult later = goAsync();
             new Thread(() -> {
                 try {
-                    if (data) MobileData.set(c, i.getStringExtra("to"));
+                    if (sim) MobileData.set(c, "off");
+                    else if (data) MobileData.set(c, i.getStringExtra("to"));
                     else Apn.ims(c, i.getStringExtra("net"));
                 } finally {
                     later.finish();

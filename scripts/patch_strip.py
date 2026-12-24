@@ -23,7 +23,7 @@ Two steps, with apktool (d / b) run by the caller in between:
   patch_strip.py settings DIR                   # launcher only: our entry in its settings list (P.smali); same exit codes
   patch_strip.py hold DIR                       # launcher only: the long press on the navigation handle works without Google's app
   patch_strip.py dial DIR ACTIVITY              # launcher and dialer: a digit of the keypad begins to dial (K.smali)
-  patch_strip.py hide DIR DEXES                 # Settings only: rows that are blocked are not shown (X.smali); writes the dex names
+  patch_strip.py hide DIR DEXES                 # Settings only: blocked rows and pages are not there (X.smali); writes the dex names
   apktool b DIR -> BUILT.apk
   patch_strip.py splice ORIG.apk BUILT.apk DEX OUT.apk   # swap the dex (or a,b), re-attach the signing block, verify cert
 
@@ -242,6 +242,78 @@ def _find(src_dir, name):
     return None, None
 
 
+def _first(text, method, code):
+    """text with code at the very beginning of a method (a regex of its name and parameters); None if it is not there once,
+    or has no register of its own"""
+    text, n = re.subn(r"(\.method [^\n]*\b%s[^\n]*\n)(\s*\.locals [1-9]\d*\n)" % method, lambda m: m[1] + m[2] + "\n" + code + "\n", text)
+    return text if n == 1 else None
+
+
+GAP = r"(?:\s*(?:\.line \d+)?\n)*"
+
+
+def _closed(text):
+    return _first(text, r"switchToFragment\(Ljava/lang/String;", """    invoke-static {p0, p1}, Lorg/f25/heb/X;->closed(Landroid/app/Activity;Ljava/lang/String;)Z
+
+    move-result v0
+
+    if-eqz v0, :f25_open
+
+    return-void
+
+    :f25_open""")
+
+
+def _pages(text):
+    text, n = re.subn(r"(->getProviderValues\(\)Ljava/util/Collection;\n" + GAP + r"\s*move-result-object ([vp]\d+)\n)",
+                      r"\1\n    invoke-static {\2}, Lorg/f25/heb/X;->pages(Ljava/util/Collection;)Ljava/util/Collection;\n\n    move-result-object \2\n", text)
+    return text if n >= 3 else None                  # the pages, their loose rows, and the rows that change
+
+
+def _found(text):
+    text, n = re.subn(r"(->getSearchResult\(I\)(L[\w/$]+;)\n" + GAP + r"\s*move-result-object ([vp]\d+)\n)",
+                      r"\1\n    invoke-static {\3}, Lorg/f25/heb/X;->found(\2)\2\n\n    move-result-object \3\n", text)
+    return text if n else None
+
+
+def _line(text):
+    text, n = re.subn(r"(\.method public getSummary\(\)[^\n]*\n(?:(?!\.end method)[^\n]*\n)*?[^\n]*->getString\(I\)Ljava/lang/String;\n" + GAP
+                      + r"\s*move-result-object ([vp]\d+)\n)",
+                      r"\1\n    invoke-static {\2}, Lorg/f25/heb/X;->line(Ljava/lang/String;)Ljava/lang/String;\n\n    move-result-object \2\n", text)
+    return text if n == 1 else None
+
+
+NODATA = """    invoke-static {}, Lorg/f25/heb/X;->nodata()Z
+
+    move-result v0
+
+    if-eqz v0, :f25_data
+
+%s
+    :f25_data"""
+
+
+def _sims(text):
+    text = _first(text, r"MobileDataSectionImpl\(", NODATA % "    return-void\n")
+    if not text:
+        return None
+    at = text.find("->getDataList()")               # the third choice of a SIM on this page: the one for the data
+    call = "Lcom/android/settings/spa/network/SimOnboardingPrimarySimKt;->CreatePrimarySimListPreference("
+    at = text.find(call, at) if at > 0 else -1
+    if at < 0 or text.count("->getDataList()") != 1:
+        return None
+    return text[:at] + "Lorg/f25/heb/X;->dataSim(" + text[at + len(call):]
+
+
+def _sims_found(text):
+    return _first(text, r"getSearchItems\(", NODATA % """    invoke-static {}, Lkotlin/collections/CollectionsKt;->emptyList()Ljava/util/List;
+
+    move-result-object v0
+
+    return-object v0
+""")
+
+
 def hide(src_dir, dexes_out):
     """Every page asks Preference.isVisible for each of its rows, whatever built the page: there X.hidden is asked first."""
     path, dex = _find(src_dir, "androidx/preference/Preference.smali")
@@ -320,12 +392,24 @@ def hide(src_dir, dexes_out):
     if "ApplicationsState" not in lists or not any(x.startswith("AppListRepositoryImpl") for x in lists):
         print("patch_strip: the lists of all apps were not found: hidden apps would be in them")
         return 3
-    # a phone with blocked pages has no app that searches the settings: the field for it has to go by itself
-    path, _ = _find(src_dir, "com/android/settings/search/SearchFeatureProvider.smali")
-    text = open(path, encoding="utf-8").read() if path else ""
-    body = text[text.find("initSearchToolbar("):]
-    if not path or "->isPackageEnabled(" not in body.split(".end method")[0]:
-        print("::warning::Settings may keep a search field that opens nothing in a phone with blocked pages")
+    # a page asked for by its class, the pages the search is told about, and the page with the SIMs, whose rows have no keys
+    for name, what, change in (
+            ("com/android/settings/SettingsActivity.smali", "the place where every page is opened", _closed),
+            ("com/android/settings/search/SettingsSearchIndexablesProvider.smali", "the list of pages for the search", _pages),
+            ("com/android/settings/network/telephony/MobileNetworkSettingsSearchIndex.smali", "what the search knows of a SIM", _found),
+            ("com/android/settings/spa/network/NetworkCellularGroupProviderKt.smali", "the switch of the mobile data in the list of SIMs", _sims),
+            ("com/android/settings/spa/network/NetworkCellularGroupProvider.smali", "what the search knows of the list of SIMs", _sims_found),
+            ("com/android/settings/network/TopLevelNetworkEntryPreferenceController.smali", "the line under the row of the networks", _line)):
+        path, dex = _find(src_dir, name)
+        text = open(path, encoding="utf-8").read() if path else ""
+        text = change(text)
+        if not text:
+            print("patch_strip: %s was not found: what is blocked could be reached there" % what)
+            return 3
+        with open(path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+        if dex not in dexes:
+            dexes.append(dex)
     with open(dexes_out, "w", encoding="utf-8") as f:
         f.write(",".join(dexes))
     print("patch_strip: blocked rows are left out of Settings (%s)" % ", ".join(dexes))

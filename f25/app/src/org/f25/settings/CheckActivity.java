@@ -156,7 +156,7 @@ public class CheckActivity extends CardsActivity {
             case EditionActivity.FILTER: return says("filter");
             case "no_net": return !reached && says("wall");
             case "no_wifi": return restricted("no_config_wifi", "no_change_wifi_state") && off(Settings.Global.WIFI_ON) && says("wall") && !"0".equals(facts.get("chip"));
-            case "no_data": return restricted("no_config_mobile_networks") && !MobileData.isOn(this) && says("wall");
+            case "no_data": return MobileData.isLocked(this) && !MobileData.isOn(this) && says("wall");
             case "no_roaming": return restricted("no_data_roaming");
             case "no_hotspot": return restricted("no_config_tethering") && says("through");
             case "no_bluetooth": return restricted("no_bluetooth") && off(Settings.Global.BLUETOOTH_ON);
