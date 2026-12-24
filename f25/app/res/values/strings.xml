@@ -417,7 +417,7 @@
     <string name="ed_sms_no">Without messages</string>
     <string name="ed_sms_no_sum">The messages app is gone, and none can be received</string>
     <string name="ed_kosher">Fully kosher</string>
-    <string name="ed_kosher_sum">Calls, contacts, clock and calculator only</string>
+    <string name="ed_kosher_sum">Calls, contacts, clock and calculator. No messages, no camera, no internet</string>
     <string name="ed_custom_hint">What is switched on is blocked</string>
     <string name="ed_group_net">Internet and connections</string>
     <string name="ed_group_apps">Apps</string>

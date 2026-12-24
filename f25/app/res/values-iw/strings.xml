@@ -417,7 +417,7 @@
     <string name="ed_sms_no">בלי הודעות</string>
     <string name="ed_sms_no_sum">אפליקציית ההודעות נעלמת, וגם אי אפשר לקבל הודעות</string>
     <string name="ed_kosher">כשר לגמרי</string>
-    <string name="ed_kosher_sum">רק שיחות, אנשי קשר, שעון ומחשבון</string>
+    <string name="ed_kosher_sum">שיחות, אנשי קשר, שעון ומחשבון. בלי הודעות, בלי מצלמה ובלי אינטרנט</string>
     <string name="ed_custom_hint">מה שמדליקים כאן – נחסם</string>
     <string name="ed_group_net">אינטרנט וחיבורים</string>
     <string name="ed_group_apps">אפליקציות</string>
