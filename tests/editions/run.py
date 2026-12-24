@@ -694,7 +694,7 @@ def access_point():
 
 
 BLOCKED = re.compile(r"wi[-\u2011\u2010]?fi|hotspot|tether|mobile data|data (usage|saver|warning)|cellular data|\bvpn\b|private dns|developer options"
-                     r"|usb debugging|wireless debugging|erase all|factory reset|unknown apps|add account|add a user|guest|private space|google play|chrome|youtube|browser|(?<!network & )internet", re.I)
+                     r"|usb debugging|wireless debugging|erase all|factory reset|unknown apps|add account|add a user|guest|private space|google play(?! system update licen)|google account|chrome|youtube|browser|(?<!network & )internet", re.I)
 # "this is blocked" is what they may say
 SAYS_NO = re.compile(r"blocked by|not allowed|isn.t available|not available|unavailable|can.t (use|change)|restricted|don.t have permission|contact your", re.I)
 

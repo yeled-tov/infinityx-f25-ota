@@ -43,6 +43,7 @@ locked com.android.settings/.TestingSettingsBroadcastReceiver
 locked com.android.phone/.settings.RadioInfo
 locked com.android.phone/.settings.BandMode
 no_gms com.google.android.gms/.app.search.GmsSearchIndexablesProvider
+no_gms com.google.android.gms/.accountsettings.content.SettingsSearchContentProvider
 no_gms com.google.android.settings.intelligence/.modules.search.askpixel.indexing.AskPixelIndexablesProvider
 no_gms com.google.android.settings.intelligence/.modules.searchcontent.impl.SettingsIntelligenceSearchIndexProvider'''
 

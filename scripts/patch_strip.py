@@ -270,6 +270,20 @@ def _pages(text):
     return text if n >= 3 else None                  # the pages, their loose rows, and the rows that change
 
 
+def _live(text):
+    """the rows that are no page's own: Google's rows on our pages, and those of the new kind of page"""
+    n = 0
+
+    def one(m):
+        nonlocal n
+        body, k = re.subn(r"( *)return-object ([vp]\d+)\n", r"\1invoke-static {\2}, Lorg/f25/heb/X;->rest(Landroid/database/Cursor;)Landroid/database/Cursor;\n\n"
+                          r"\1move-result-object \2\n\n\1return-object \2\n", m[0])
+        n += k > 0
+        return body
+    text = re.sub(r"\.method [^\n]*query(?:Dynamic)?RawData\(\[Ljava/lang/String;\)Landroid/database/Cursor;\n(?:(?!\.end method)[^\n]*\n)*", one, text)
+    return text if n == 2 else None
+
+
 def _found(text):
     text, n = re.subn(r"(->getSearchResult\(I\)(L[\w/$]+;)\n" + GAP + r"\s*move-result-object ([vp]\d+)\n)",
                       r"\1\n    invoke-static {\3}, Lorg/f25/heb/X;->found(\2)\2\n\n    move-result-object \3\n", text)
@@ -396,6 +410,7 @@ def hide(src_dir, dexes_out):
     for name, what, change in (
             ("com/android/settings/SettingsActivity.smali", "the place where every page is opened", _closed),
             ("com/android/settings/search/SettingsSearchIndexablesProvider.smali", "the list of pages for the search", _pages),
+            ("com/android/settings/search/SettingsSearchIndexablesProvider.smali", "the rows the search asks for each time", _live),
             ("com/android/settings/network/telephony/MobileNetworkSettingsSearchIndex.smali", "what the search knows of a SIM", _found),
             ("com/android/settings/spa/network/NetworkCellularGroupProviderKt.smali", "the switch of the mobile data in the list of SIMs", _sims),
             ("com/android/settings/spa/network/NetworkCellularGroupProvider.smali", "what the search knows of the list of SIMs", _sims_found),

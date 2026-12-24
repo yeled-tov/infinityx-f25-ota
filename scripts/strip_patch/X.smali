@@ -88,6 +88,15 @@
 #       try { return listed(r.getKey()) ? null : r; } catch (Throwable e) { return r; }
 #   }
 #
+# Some rows are not a page's own (Google's rows on our pages, the new kind of page): the search gets them as a table, with the key in
+# column 12 (SearchIndexablesContract.COLUMN_INDEX_RAW_KEY). The keys of the new kind are "CS:page/row".
+#
+#   public static Cursor rest(Cursor c) {
+#       MatrixCursor m = new MatrixCursor(c.getColumnNames());
+#       while (c.moveToNext()) if (!listed(key without its page)) m.addRow(the same values);
+#       return m;
+#   }
+#
 # The row of the networks on the first page says "Mobile, Wi-Fi, hotspot". Where only the SIM is left on its page, it says so:
 #
 #   public static String line(String own) {
@@ -468,5 +477,81 @@
     :broken
     move-exception v0
     :own
+    return-object p0
+.end method
+
+.method public static rest(Landroid/database/Cursor;)Landroid/database/Cursor;
+    .locals 6
+
+    :try_start
+    new-instance v0, Landroid/database/MatrixCursor;
+    invoke-interface {p0}, Landroid/database/Cursor;->getColumnNames()[Ljava/lang/String;
+    move-result-object v1
+    invoke-direct {v0, v1}, Landroid/database/MatrixCursor;-><init>([Ljava/lang/String;)V
+    array-length v1, v1
+    const/4 v2, -0x1
+    invoke-interface {p0, v2}, Landroid/database/Cursor;->moveToPosition(I)Z
+
+    :next
+    invoke-interface {p0}, Landroid/database/Cursor;->moveToNext()Z
+    move-result v2
+    if-eqz v2, :end
+    const/16 v2, 0xc
+    invoke-interface {p0, v2}, Landroid/database/Cursor;->getString(I)Ljava/lang/String;
+    move-result-object v2
+    if-eqz v2, :keep
+    const/16 v3, 0x2f
+    invoke-virtual {v2, v3}, Ljava/lang/String;->lastIndexOf(I)I
+    move-result v3
+    add-int/lit8 v3, v3, 0x1
+    invoke-virtual {v2, v3}, Ljava/lang/String;->substring(I)Ljava/lang/String;
+    move-result-object v2
+    invoke-static {v2}, Lorg/f25/heb/X;->listed(Ljava/lang/String;)Z
+    move-result v2
+    if-nez v2, :next
+
+    :keep
+    new-array v2, v1, [Ljava/lang/Object;
+    const/4 v3, 0x0
+
+    :column
+    if-ge v3, v1, :row
+    invoke-interface {p0, v3}, Landroid/database/Cursor;->getType(I)I
+    move-result v4
+    const/4 v5, 0x1
+    if-eq v4, v5, :number
+    const/4 v5, 0x4
+    if-eq v4, v5, :bytes
+    invoke-interface {p0, v3}, Landroid/database/Cursor;->getString(I)Ljava/lang/String;
+    move-result-object v4
+    goto :put
+
+    :number
+    invoke-interface {p0, v3}, Landroid/database/Cursor;->getInt(I)I
+    move-result v4
+    invoke-static {v4}, Ljava/lang/Integer;->valueOf(I)Ljava/lang/Integer;
+    move-result-object v4
+    goto :put
+
+    :bytes
+    invoke-interface {p0, v3}, Landroid/database/Cursor;->getBlob(I)[B
+    move-result-object v4
+
+    :put
+    aput-object v4, v2, v3
+    add-int/lit8 v3, v3, 0x1
+    goto :column
+
+    :row
+    invoke-virtual {v0, v2}, Landroid/database/MatrixCursor;->addRow([Ljava/lang/Object;)V
+    goto :next
+    :try_end
+    .catch Ljava/lang/Throwable; {:try_start .. :try_end} :broken
+
+    :end
+    return-object v0
+
+    :broken
+    move-exception v0
     return-object p0
 .end method
