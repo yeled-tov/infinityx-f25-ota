@@ -192,6 +192,7 @@ namespace F25Flasher
         {
             Dictionary<string, string> v = new Dictionary<string, string>();
             foreach (Match m in Regex.Matches(Cli.Adb(20, "-s", p.Serial, "shell", "getprop").Text, @"^\[([^\]]+)\]: \[(.*)\]$", RegexOptions.Multiline)) v[m.Groups[1].Value] = m.Groups[2].Value;
+            if (v.Count == 0) { App.Log("no answer from Android: the phone is gone"); p.Mode = Mode.None; return; }
             Func<string, string> g = delegate(string k) { string s; return v.TryGetValue(k, out s) ? s : ""; };
             p.Release = g("ro.build.version.release"); p.Build = g("ro.build.display.id"); p.Board = g("ro.board.platform");
             int n; p.Update = int.TryParse(g("ro.f25.update"), out n) ? n : 0; p.Ours = p.Update > 0;
@@ -212,26 +213,30 @@ namespace F25Flasher
             App.Log("Android: model=" + p.Model + " vendor=" + vendor + " board=" + p.Board + " release=" + p.Release + " build=" + p.Build + " update=" + p.Update + " battery=" + p.Battery + " locked=" + p.Locked + " unlock allowed=" + p.UnlockAllowed + " is=" + (p.Is == null ? "?" : p.Is.Id) + " Google account=" + (p.Accounts > 0));
         }
 
-        public static string Var(Phone p, string name)
+        public static string Var(Phone p, string name, int seconds = 15)
         {
-            Match m = Regex.Match(Cli.Fastboot(15, "-s", p.Serial, "getvar", name).Text, "^(?:\\(bootloader\\) )?" + Regex.Escape(name) + ":[ \t]*(.*)$", RegexOptions.Multiline);
+            // unplugged while it was asked: then nobody answers, and every other question would only wait too
+            if (p.Mode == Mode.None) return "";
+            Answer a = Cli.Fastboot(seconds, "-s", p.Serial, "getvar", name);
+            if (a.TimedOut) { App.Log("no answer about " + name + ": the phone is gone"); p.Mode = Mode.None; return ""; }
+            Match m = Regex.Match(a.Text, "^(?:\\(bootloader\\) )?" + Regex.Escape(name) + ":[ \t]*(.*)$", RegexOptions.Multiline);
             return m.Success ? m.Groups[1].Value.Trim() : "";
         }
 
         static void FromFastboot(Phone p)
         {
-            if (p.Mode == Mode.Fastbootd || Var(p, "is-userspace") == "yes") { p.Mode = Mode.Fastbootd; p.Slot = Var(p, "current-slot").TrimStart('_'); return; }
-            p.Product = Var(p, "product"); p.Slot = Var(p, "current-slot").TrimStart('_');
+            if (p.Mode == Mode.Fastbootd || Var(p, "is-userspace", 8) == "yes") { p.Mode = Mode.Fastbootd; p.Slot = Var(p, "current-slot", 8).TrimStart('_'); return; }
+            p.Product = Var(p, "product", 8); p.Slot = Var(p, "current-slot", 8).TrimStart('_');
             string board = p.Product.ToUpperInvariant(), sizes = "";
             foreach (Kind k in Kind.All) if (Array.IndexOf(k.Boards, board) >= 0) p.Is = k;
             if (board == Kind.CommonBoard)
             {
-                sizes = Var(p, "partition-size:super").ToLowerInvariant().Replace("0x", "") + " " + Var(p, "partition-size:md_udc").ToLowerInvariant().Replace("0x", "");
+                sizes = Var(p, "partition-size:super", 8).ToLowerInvariant().Replace("0x", "") + " " + Var(p, "partition-size:md_udc", 8).ToLowerInvariant().Replace("0x", "");
                 if (sizes == "100000000 169a000") p.Is = Kind.F21;
             }
-            string u = Var(p, "unlocked"); p.Unlocked = u == "yes" ? true : u == "no" ? false : (bool?)null;
-            string b = Var(p, "battery-soc-ok"); p.BatteryGood = b == "yes" ? true : b == "no" ? false : (bool?)null;
-            Match m = Regex.Match(Var(p, "battery-voltage"), @"\d+"); if (m.Success) p.Volts = int.Parse(m.Value, CultureInfo.InvariantCulture);
+            string u = Var(p, "unlocked", 8); p.Unlocked = u == "yes" ? true : u == "no" ? false : (bool?)null;
+            string b = Var(p, "battery-soc-ok", 8); p.BatteryGood = b == "yes" ? true : b == "no" ? false : (bool?)null;
+            Match m = Regex.Match(Var(p, "battery-voltage", 8), @"\d+"); if (m.Success) p.Volts = int.Parse(m.Value, CultureInfo.InvariantCulture);
             App.Log("bootloader: product=" + p.Product + (sizes == "" ? "" : " (" + sizes + ")") + " is=" + (p.Is == null ? "?" : p.Is.Id) + " unlocked=" + u + " slot=" + p.Slot + " battery=" + b + " " + p.Volts);
         }
     }

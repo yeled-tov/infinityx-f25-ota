@@ -50,6 +50,7 @@ static class Fake
         }
         string mode = Mode;
         if (mode != "fastboot" && mode != "fastbootd") { E("< waiting for " + serial + " >\n", 0); Thread.Sleep(60000); return 1; }
+        if (G("vanish", "") != "" && a[2] == "getvar") { To("none"); E("< waiting for " + serial + " >\n", 0); Thread.Sleep(60000); return 1; }
         string fail = G("fail", "");
         if (fail != "" && all.Contains(fail))
         {

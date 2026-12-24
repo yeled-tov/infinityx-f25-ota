@@ -119,6 +119,8 @@ namespace F25Flasher
             Says("הטלפון ענה"); Yes("it was asked", !File.Exists(starts), ""); Shot("f21-starting");
             Phone("mode=fastboot", "locked=no", "piece=20", "product=k61v1_64_bsp", F21Super, F21Keys, F21Parts); Says("במצב צריבה"); Press("look-again"); Phone("mode=none"); Says("מחברים את הטלפון");
             Press("tab-new");
+            // unplugged at the very moment it is looked at: the program goes on looking
+            Phone("mode=fastboot", "vanish=yes"); Yes("it was unplugged", Until(delegate { try { return File.ReadAllText(Path.Combine(fake, "phone.txt")).Contains("mode=none"); } catch (IOException) { return false; } }, 10), "");
             Phone("mode=device", "piece=20", "props=" + OldF21, "product=k61v1_64_bsp", F21Super, F21Keys, F21Parts); Says("הטלפון הוא F21"); Shot("f21-found");
             Press("next"); Press("agree-1"); Press("agree-2"); Press("agree-3"); Press("go"); Says("נצרב בהצלחה", 60); Shot("f21-done"); Is("it is remembered", Store.Settings["phone"], "F21");
             Yes("no code is written anywhere", !Words().Contains("*#"), "");
