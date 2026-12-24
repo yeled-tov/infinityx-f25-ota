@@ -201,8 +201,9 @@ is "Google's services stay, and the search of the settings" "$(grep -c 'pm hide 
 is "it reads the settings again" "$(grep -c 'pm clear --user 0 com.android.settings.intelligence' "$W/calls")" 1
 echo "com.android.settings.intelligence no_net" >> "$W/sys/f25/hidden"; ed boot
 is "until update 23 it was hidden: it comes back" "$(grep -c 'pm unhide --user 0 com.android.settings.intelligence' "$W/calls")$(grep -c intelligence "$W/sys/f25/hidden")" 10
-rm -rf "$W/sys" "$W/app"; mkdir "$W/sys" "$W/app"; ed early; ed boot
+rm -rf "$W/sys" "$W/app"; mkdir "$W/sys" "$W/app"; : > "$W/calls"; ed early; ed boot
 is "a factory reset does not bring the messages back" "$(edition) $(state no_sms)" "3 1"
+is "it closes everything behind a page, and restarts" "$(grep -c 'set-home-activity.*EditionHome' "$W/calls") $(grep -c 'pm disable .*EditionHome' "$W/calls") $(state phase) $(ls "$W/sys/f25/reset" 2> /dev/null)" "1 1 restarting "
 
 # VoLTE: its part is installed once, before anything is chosen, and never on a phone in use
 printf 'the part' | gzip -c > "$W/ims.gz"; echo mtkradioex > "$W/vintf"; export F25ED_IMS=$W/ims.gz F25ED_VINTF=$W/vintf

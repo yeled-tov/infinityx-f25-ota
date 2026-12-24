@@ -154,7 +154,10 @@ public class EditionActivity extends CardsActivity {
             for (String k : picked.keySet()) picked.put(k, b.getBoolean(k));
         }
         if (again()) at = PAGE_GET;
-        else if (!fresh(this) && !"open".equals(m.get("phase")) && at != PAGE_WORKING) finish();   // only the code opens it
+        else if ("working".equals(m.get("phase")) || "restarting".equals(m.get("phase"))) {      // as after a factory reset
+            at = PAGE_WORKING;
+            handler.postDelayed(watch, 500);
+        } else if (!fresh(this) && !"open".equals(m.get("phase")) && at != PAGE_WORKING) finish();   // only the code opens it
     }
 
     @Override

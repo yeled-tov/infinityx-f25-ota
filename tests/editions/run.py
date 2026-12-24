@@ -944,11 +944,18 @@ def codes():
     check('and later it opens the menu', until(lambda: 'EditionActivity' in front(), 20), front())
 
 
-def erase(before, other):
+def erase(before, other, kosher=False):
     """what the recovery of a real phone does (the emulator has none): everything in the phone goes, except what is not in /data"""
     sh('stop; for d in /data/* /data/.[a-z]*; do case "$d" in /data/gsi|/data/lost+found) ;; *) rm -rf "$d" 2> /dev/null ;; esac; done; ls -A /data; sync', 90)
     sh('(sleep 1; echo b > /proc/sysrq-trigger) > /dev/null 2>&1 &'); time.sleep(8)
-    check('it comes up', until(other, 200, 3) and booted(300))
+    if kosher:                                            # it closes everything behind a page of its own, and restarts
+        check('it comes up', until(other, 200, 2))
+        before, other = wait_restart()
+        seen = until(lambda: 'Edition' in front() and front(), 240, 2)
+        shot('w-closing')
+        check('nothing is seen until it is closed', seen, front())
+        check('then it restarts', until(other, 300, 3))
+    check('it is up', until(other, 200, 3) and booted(300))
     check('everything was erased', not sh('ls /data/local/tmp/was-here 2> /dev/null').strip(), sh('ls -la /data/local/tmp'))
     time.sleep(10)
 
@@ -971,7 +978,8 @@ def wipe():
     shot('w-pressed')
     print(sh('logcat -d | grep -iE "MasterClear|RecoverySystem|FactoryReset|rebootWipe" | tail -12'))
     check('Android begins to erase the phone', until(lambda: 'FACTORY RESET' in sh('logcat -d -s MasterClear'), 20))
-    erase(before, other)
+    erase(before, other, kosher=True)
+    check('its home screen is the usual one', until(lambda: 'auncher' in front(), 60), front())
     print(sh('logcat -d -s f25ed | tail -12; ls -la /data/system/f25 /mnt/vendor/nvcfg/f25'))
     shot('w-after')
     check('it is the same kosher phone', 'edition 4' in sh('sh /system/bin/f25ed.sh show') and {'no_config_wifi', 'no_install_apps', 'no_debugging_features'} <= restrictions() and hidden(), (restrictions(), hidden()))

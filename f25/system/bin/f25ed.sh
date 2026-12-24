@@ -812,7 +812,16 @@ used_before() {
     done
     return 1
 }
-packages_up() { n=0; until pm path android > /dev/null 2>&1; do sleep 0.3; n=$((n + 1)); [ $n -gt 600 ] && return 1; done; }
+# (an F21 that was just erased needs five minutes until there is an answer)
+packages_up() { n=0; until pm path android > /dev/null 2>&1; do sleep 0.3; n=$((n + 1)); [ $n -gt 6000 ] && return 1; done; }
+# our page instead of the usual questions of a new phone: it is the home screen, so nothing else can be reached
+page_first() { wizard_off; pm enable --user 0 "$HOME_PAGE" > /dev/null 2>&1; }
+page_show() {
+    page_first
+    cmd package set-home-activity --user 0 "$HOME_PAGE" > /dev/null 2>&1
+    am start --user 0 -n "$PKG/.EditionActivity" > /dev/null 2>&1
+}
+page_gone() { pm disable --user 0 "$HOME_PAGE" > /dev/null 2>&1; }
 
 # If Android does not come up on a blocked phone, one of the hidden apps may be something it cannot start without (its
 # system process then starts again and again). Then all hidden apps are shown again: without this file Android sees every
@@ -852,14 +861,13 @@ early() {
         blocked filter && touch "$OWN/filter_first"      # the reset removed the filter: it comes before anything else
         shut
         packages_up || return
-        if [ -f "$OWN/filter_first" ]; then wizard_off; pm enable --user 0 "$HOME_PAGE" > /dev/null 2>&1; elif strict; then wizard_off; fi
+        if [ -f "$OWN/filter_first" ] || strict; then page_first; fi
         return
     else
         touch "$OWN/fresh"; say "first start: an edition has to be chosen"
     fi
     packages_up || return
-    wizard_off
-    pm enable --user 0 "$HOME_PAGE" > /dev/null 2>&1
+    page_first
 }
 wizard_off() { for w in $WIZARDS; do pm path $w > /dev/null 2>&1 && pm disable-user --user 0 $w > /dev/null 2>&1; done; }
 wizard_on() { for w in $WIZARDS; do pm enable --user 0 $w > /dev/null 2>&1; done; }
@@ -875,23 +883,18 @@ boot() {
     fi
     if [ -f "$OWN/fresh" ]; then
         tell
-        # the choice is the home screen of this phone until it is made
-        cmd package set-home-activity --user 0 "$HOME_PAGE" > /dev/null 2>&1
-        am start --user 0 -n "$PKG/.EditionActivity" > /dev/null 2>&1
+        page_show                                        # the choice is the home screen of this phone until it is made
         volte                                            # takes effect with the restart after the choice
         return
     fi
     # the copy that survives a factory reset is there too
     [ "$(edition)" = 0 ] || cmp -s "$ST" "$KEEP/edition" || { cp "$ST" "$OWN/w"; save "$OWN/w"; rm -f "$OWN/w"; }
     new=; volte && [ ! -f "$OWN/volte" ] && { touch "$OWN/volte"; new=1; }      # a restart for it, once
+    # a kosher phone after a factory reset has all its apps again: nobody sees them until they are closed, and then it restarts
+    if [ -f "$OWN/reset" ] && strict; then tell working; page_show; new=1; fi
     enforce
-    if [ -f "$OWN/filter_first" ]; then
-        tell
-        cmd package set-home-activity --user 0 "$HOME_PAGE" > /dev/null 2>&1
-        am start --user 0 -n "$PKG/.EditionActivity" > /dev/null 2>&1
-        return
-    fi
-    if [ -f "$OWN/reset" ]; then strict && provisioned; rm -f "$OWN/reset"; fi
+    if [ -f "$OWN/filter_first" ]; then tell; page_show; return; fi
+    if [ -f "$OWN/reset" ]; then strict && { provisioned; page_gone; }; rm -f "$OWN/reset"; fi
     [ -n "$new" ] && { restart; return; }
     tell
     [ "$(edition)" -ge 2 ] && later 240                  # Google's services put themselves in order after the start
@@ -1038,7 +1041,7 @@ request() {
                 if filter_install; then
                     rm -f "$OWN/filter_first" "$OWN/reset"
                     if blocked no_gms; then provisioned; else wizard_on; fi
-                    pm disable --user 0 "$HOME_PAGE" > /dev/null 2>&1
+                    page_gone
                     restart
                 else tell filter_failed "$WHY"; fi
             fi ;;
@@ -1093,7 +1096,7 @@ choose() {
     if [ $first = 1 ]; then
         # the usual questions of a new phone follow, unless their app is blocked
         if strict || blocked no_gms; then provisioned; else wizard_on; fi
-        pm disable --user 0 "$HOME_PAGE" > /dev/null 2>&1
+        page_gone
         rm -f "$OWN/fresh"
     fi
     restart
