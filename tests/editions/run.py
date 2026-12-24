@@ -643,13 +643,18 @@ def search_settings():
     def found(word):
         sh('input keyevent HOME; am force-stop com.google.android.settings.intelligence; am force-stop com.android.settings; am start -W -a android.settings.SETTINGS')
         until(lambda: find('earch settings', False), 20); tap('earch settings', 2, False)       # the field a person taps
-        until(lambda: 'intelligence' in front(), 20); time.sleep(2)
-        typed = lambda: any(t.lower() == word for t in texts())
+        # the field is told by its class: what it says is looked at there, and not in the rows of what was found
+        field = lambda: next(((t, b) for t, c, b in nodes() if c.endswith(('EditText', 'AutoCompleteTextView'))), None)
+        until(field, 20); time.sleep(1)
         for _ in range(4):
-            sh("input text '%s'" % word.replace(' ', '%s'))
-            if until(typed, 6):
-                break
-            tap('earch settings', 0, False)                                                       # the field had no focus yet
+            f = field()
+            if f:
+                sh('input tap %d %d; input keycombination 113 29; input keyevent 67' % ((f[1][0] + f[1][2]) // 2, (f[1][1] + f[1][3]) // 2))
+                sh("input text '%s'" % word.replace(' ', '%s'))
+                if until(lambda: (field() or [''])[0].lower() == word, 6):
+                    break
+            print('   typed %r, the field:' % word, field(), front(), texts()[:8])
+            shot('q-typed-' + word.replace(' ', '-'))
         else:
             return None                                                                          # nothing was searched: no answer
         time.sleep(2); said = texts()
@@ -658,7 +663,7 @@ def search_settings():
         return [t for t in said if t.lower() != word]
     check('the search finds a page', until(lambda: any('Dark theme' in t for t in found('dark theme') or []), 90), (front(), texts()))
     shot('q-search')
-    check('and the access points of the SIM', any('ccess point' in t for t in found('access point') or []), texts())
+    check('and the access points of the SIM', any('access point names' in t.lower() for t in found('access point') or []), texts())
     for word in ('wifi', 'hotspot', 'tethering', 'mobile data', 'data usage', 'vpn', 'developer', 'wireless debugging', 'google', 'add account', 'reset'):
         said = found(word); hits = [t for t in said or [] if BLOCKED.search(t)]
         check('it does not find: ' + word, said is not None and not hits, said)
