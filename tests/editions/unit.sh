@@ -94,6 +94,7 @@ is "the shortcuts of the settings too" "$(grep -c 'overlay enable --user 0 org.f
 is "and the Wi-Fi chip" "$(stat -c %a "$W/wmt")" 0
 : > "$W/calls"; started 2; ed early; ed boot
 is "after a restart nothing has to be switched off again" "$(grep 'pm disable\|pm default-state' "$W/calls" | grep -vc PlayerActivity) $(off Wifi TestCodes)" "0 11"
+is "nothing forbids to change the settings of the SIM" "$(last no_config_mobile_networks)" 0
 is "Settings is told which pages to leave alone" "$(cat "$W/set/f25_off")" ",.Data,.Net,.Shortcut,.Sources,.Wifi,"
 grep -v 'Wifi' "$W/set/off" > "$W/x"; mv "$W/x" "$W/set/off"; : > "$W/calls"; ed boot
 is "a page that Settings opened again is closed at the next start" "$(grep 'pm disable\|pm default-state' "$W/calls" | grep -v PlayerActivity)" "pm disable --user 0 com.android.settings/.Wifi"
@@ -116,7 +117,7 @@ hides() { for k in "$@"; do case "$(cat "$W/set/f25_hide" 2> /dev/null)" in *",$
 # shut CLASS...: is this page of the settings closed?
 shut() { for k in "$@"; do y=0; for p in $(tr , ' ' < "$W/set/f25_pages" 2> /dev/null); do case "com.android.settings.$k" in "$p"*) y=1 ;; esac; done; printf $y; done; }
 is "a kosher phone keeps the settings of its SIM" "$(hides top_level_network mobile_network_list airplane_mode_on telephony_apn_key enhanced_4g_lte choose_network_key top_level_display)" 0000000
-is "with pages that open" "$(shut network.NetworkDashboardFragment network.telephony.MobileNetworkSettings network.apn.ApnSettings DisplaySettings MainClear)$(last no_config_mobile_networks)" 000000
+is "with pages that open" "$(shut network.NetworkDashboardFragment network.telephony.MobileNetworkSettings network.apn.ApnSettings DisplaySettings MainClear)" 00000
 is "but no Wi-Fi, hotspot, data, accounts or reset" "$(hides internet_settings tether_settings mobile_data_enable data_usage_summary billing_preference_catalyst vpn_settings factory_reset top_level_accounts)" 11111111
 is "nor the pages behind them" "$(shut wifi.ConfigureWifiSettings network.NetworkProviderSettings network.tether.TetherSettings datausage.DataUsageSummary vpn2.VpnSettings accounts.AccountDashboardFragment development.AdbWirelessDebuggingFragment system.ResetDashboardFragment)" 11111111
 is "and what was read into the search before is forgotten, once" "$(grep -c 'pm clear --user 0 com.android.settings.intelligence' "$W/calls")" 0
