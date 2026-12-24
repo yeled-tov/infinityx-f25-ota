@@ -117,6 +117,10 @@
     <string name="key_left">חץ שמאלה</string>
     <string name="key_right">חץ ימינה</string>
     <string name="key_voldown">הנמכת עוצמה</string>
+    <string name="key_menu">מקש התפריט</string>
+    <string name="keys_light">תאורת המקשים</string>
+    <string name="keys_light_hint">המקשים מאירים כשלוחצים על מקש, וכבים לבד.</string>
+    <string name="keys_light_s">מאירים %1$d שניות אחרי לחיצה (0 = כבוי)</string>
     <string name="key_code">מקש %1$d</string>
     <string name="press_short">לחיצה קצרה</string>
     <string name="press_long">לחיצה ארוכה</string>

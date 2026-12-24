@@ -50,8 +50,16 @@ OTA_BLOCK = (
 # build date shown to the updater = upstream date + patch revision (lets a re-patched build count as newer)
 DATE_BLOCK = MARK + ' build revision\nresetprop_phh ro.system.build.date.utc "{date}"\n'
 UPDATE_BLOCK = MARK + ' our update number\nresetprop_phh ro.f25.update "{n}"\n'
-# Bluetooth name of a phone with no Bluetooth settings yet (else it is the model id, "F22Pro")
-BTNAME_BLOCK = MARK + ' Bluetooth name\nresetprop_phh bluetooth.device.default_name "Qin F25"\n'
+# Bluetooth name of a phone with no Bluetooth settings yet (else it is the model id, "F22Pro" in the F25). The F21's chip
+# says it can report erroneous data and then refuses the command for it, and Bluetooth starts over and over.
+BTNAME_BLOCK = (
+    MARK + ' Bluetooth: its name, and what the chip of the F21 cannot do\n'
+    'if [ "$(getprop ro.board.platform)" = mt6761 ]; then\n'
+    '    resetprop_phh bluetooth.device.default_name "Qin F21 Pro"\n'
+    '    resetprop_phh bluetooth.hci.erroneous_data_reporting.enabled false\n'
+    'else\n'
+    '    resetprop_phh bluetooth.device.default_name "Qin F25"\n'
+    'fi\n')
 
 # Tell the OS (Play Protect / Play Integrity BASIC, and apps that read these) that the bootloader is locked and the
 # boot is verified, so the phone is seen as a stock F25 - WITHOUT root. This is exactly what the PlayIntegrityFix
@@ -230,14 +238,38 @@ def phh_ota_new_data(fs):
     return n, data.replace(SLOT_OLD, SLOT_NEW)
 
 
+def slot_4g(img):
+    if os.path.getsize(img) > 4 << 30:
+        raise PatchError('image is bigger than a slot of 4 GiB')
+    fs = Ext4(img)
+    n = fs.lookup(PHH_OTA)
+    data = fs.data(n)
+    if data.count(SLOT_NEW) != 1:
+        if SLOT_OLD in data:
+            print('phh-ota has a slot of 4 GiB')
+            return
+        raise PatchError('phh-ota slot-size instruction not found')
+    exts, new = file_extents(fs, n), data.replace(SLOT_NEW, SLOT_OLD)
+    assert_exclusive(fs, {n: exts})
+    write_in_place(img, fs, exts, new)
+    fs.f.close()
+    if Ext4(img).data(n) != new:
+        raise PatchError('verification failed for phh-ota')
+    print('patched %s: update slot 6 GiB -> 4 GiB' % PHH_OTA)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('image')
     ap.add_argument('--ota-url', default='')
     ap.add_argument('--date-utc', default='', help='value for ro.system.build.date.utc (upstream + revision)')
     ap.add_argument('--f25-update', default='', help='our update number (ro.f25.update)')
+    ap.add_argument('--slot-4g', action='store_true', help='only give phh-ota its slot of 4 GiB back (Qin F21 Pro)')
     ap.add_argument('--check', action='store_true', help='only verify the patch would apply')
     a = ap.parse_args()
+    if a.slot_4g:
+        slot_4g(a.image)
+        return
     if os.path.getsize(a.image) > SLOT_SIZE:
         raise PatchError('image is bigger than the 6 GiB update slot')
     fs = Ext4(a.image)

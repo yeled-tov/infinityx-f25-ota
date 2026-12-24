@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the vendor of the Qin F21 Pro declares and the phone does not have. Without this, apps look for a camera on the
+     front, and the phone offers to turn the screen by itself with no sensor that could tell how it is held. -->
+<permissions>
+    <unavailable-feature name="android.hardware.camera.front" />
+    <unavailable-feature name="android.hardware.biometrics.face" />
+    <unavailable-feature name="android.hardware.sensor.accelerometer" />
+    <unavailable-feature name="android.hardware.sensor.compass" />
+    <unavailable-feature name="android.hardware.consumerir" />
+</permissions>

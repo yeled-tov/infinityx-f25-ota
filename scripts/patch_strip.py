@@ -6,8 +6,10 @@ FORMATTED STRING, not one particular view: right after each such call, org.f25.h
 the text for today from the table the F25 app publishes (see strip_patch/H.smali). The launcher has three of them,
 one per quickspace style - QuickEventsController (extended / alternate), QuickSpaceView and DateTextView (single
 line) - and they must all be patched together, because QuickSpaceView compares its own date with the event title to
-hide a duplicate. In SystemUI the hook lands before the "text did not change" check, so a new date or a flipped
-switch shows on the next minute tick.
+hide a duplicate. SystemUI has two date lines, and which one a phone shows depends on its settings: the smartspace view
+(IcuDateTextView) and, on a phone where nothing was chosen yet and with every custom clock, Android's own line
+(KeyguardSliceProvider). In both the hook lands before the "text did not change" check, so a new date or a flipped switch
+shows on the next minute tick.
 
 The launcher and SystemUI are signed with a private key we do NOT have, so the patched APK CANNOT be re-signed.
 Instead the original APK Signing Block is carried over verbatim: on this build the system reads a system app's
@@ -24,12 +26,13 @@ Two steps, with apktool (d / b) run by the caller in between:
   patch_strip.py splice ORIG.apk BUILT.apk DEX OUT.apk   # swap the dex (or a,b), re-attach the signing block, verify cert
 
 TARGET is a .smali file, or a directory whose every .smali with a date format is patched, under DIR (its top smali
-dir name picks the dex, e.g. smali_classes2 -> classes2.dex). WHICH: 0 = home switch, 1 = lock switch.
+dir name picks the dex, e.g. smali_classes2 -> classes2.dex). Several of them, with a comma between, are independent: one
+that no longer fits is left out with a warning. WHICH: 0 = home switch, 1 = lock switch.
 """
 import os, re, struct, sys, zlib, zipfile
 
 HELPER_CALL = "Lorg/f25/heb/H;->s(Landroid/content/Context;Ljava/lang/String;I)Ljava/lang/String;"
-FORMAT = "Landroid/icu/text/DateFormat;->format(Ljava/lang/Object;)Ljava/lang/String;"
+FORMAT = re.compile(r"Landroid/icu/text/DateFormat;->format\(Ljava/(?:lang/Object|util/Date);\)Ljava/lang/String;")
 
 
 # ---------------------------------------------------------------- inject
@@ -61,7 +64,9 @@ def _patch_method(lines, i, which):
             return None
         save = ["    move-object/from16 v%d, p0" % n]
     else:
-        save = ["    invoke-virtual {p0}, Landroid/view/View;->getContext()Landroid/content/Context;",
+        sup = next((ln.split()[1] for ln in lines if ln.startswith(".super ")), "")
+        owner = "Landroid/content/ContentProvider;" if sup.endswith("Provider;") else "Landroid/view/View;"
+        save = ["    invoke-virtual {p0}, %s->getContext()Landroid/content/Context;" % owner,
                 "    move-result-object v%d" % n]
     params = 3                                    # generous: this + a wide argument
     if n + 2 + params > 16:                       # 35c invokes and const/4 only reach v0..v15
@@ -72,7 +77,16 @@ def _patch_method(lines, i, which):
     return (lines[:loc] + ["    .locals %d" % (n + 2)] + save + lines[loc + 1:res + 1] + call + lines[res + 1:])
 
 
-def inject(src_dir, target, which):
+def inject(src_dir, targets, which):
+    bad = [t for t in targets.split(",") if _inject(src_dir, t, which)]
+    if len(bad) == len(targets.split(",")):
+        return 3
+    for t in bad:
+        print("::warning::no Hebrew date in " + t)
+    return 0
+
+
+def _inject(src_dir, target, which):
     root = os.path.join(src_dir, target)
     files = [root] if root.endswith(".smali") else sorted(
         os.path.join(d, f) for d, _, fs in os.walk(root) for f in fs if f.endswith(".smali"))
@@ -82,7 +96,7 @@ def inject(src_dir, target, which):
             continue
         with open(path, encoding="utf-8") as f:
             lines = f.read().split("\n")
-        hits = [i for i, ln in enumerate(lines) if FORMAT in ln]
+        hits = [i for i, ln in enumerate(lines) if FORMAT.search(ln)]
         if not hits:
             continue
         for i in reversed(hits):                  # bottom up, so earlier indices stay valid

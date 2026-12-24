@@ -2,7 +2,7 @@
 # Hook the Hebrew date into every at-a-glance date one system APK formats, and (launcher, WHICH=0) add the
 # "Custom settings" entry to the launcher's settings, keeping the APK's original signing block
 # (we cannot re-sign - the system only reads the certificate, see scripts/patch_strip.py).
-# usage: strip_patch.sh APKTOOL_JAR IN_APK OUT_APK TARGET WHICH DEXNAME WORKDIR
+# usage: strip_patch.sh APKTOOL_JAR IN_APK OUT_APK TARGET[,TARGET] WHICH DEXNAME[,DEXNAME] WORKDIR
 #   exit 0 = patched (OUT_APK written);  exit 3 = skipped (OUT_APK is a copy of IN_APK)
 AT="$1"; IN="$2"; OUT="$3"; TARGET="$4"; WHICH="$5"; DEX="$6"; WORK="$7"
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)

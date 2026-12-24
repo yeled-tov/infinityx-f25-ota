@@ -51,11 +51,17 @@ import java.util.Map;
 public class KeysActivity extends Activity {
 
     /** keypad keys: Linux scancode and label */
-    private static final int[] CODES = {249, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 522, 523, 169, 172, 158, 28, 103, 108, 105, 106, 114};
-    private static final int[] LABELS = {R.string.key_side, R.string.key_1, R.string.key_2, R.string.key_3, R.string.key_4,
+    private static final int[] F25_CODES = {249, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 522, 523, 169, 172, 158, 28, 103, 108, 105, 106, 114};
+    private static final int[] F25_LABELS = {R.string.key_side, R.string.key_1, R.string.key_2, R.string.key_3, R.string.key_4,
             R.string.key_5, R.string.key_6, R.string.key_7, R.string.key_8, R.string.key_9, R.string.key_0, R.string.key_star,
             R.string.key_pound, R.string.key_call, R.string.key_home, R.string.key_back, R.string.key_ok, R.string.key_up,
             R.string.key_down, R.string.key_left, R.string.key_right, R.string.key_voldown};
+    private static final int[] F21_CODES = {139, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 227, 523, 231, 158, 352, 103, 108, 105, 106};
+    private static final int[] F21_LABELS = {R.string.key_menu, R.string.key_1, R.string.key_2, R.string.key_3, R.string.key_4,
+            R.string.key_5, R.string.key_6, R.string.key_7, R.string.key_8, R.string.key_9, R.string.key_0, R.string.key_star,
+            R.string.key_pound, R.string.key_call, R.string.key_back, R.string.key_ok, R.string.key_up, R.string.key_down,
+            R.string.key_left, R.string.key_right};
+    private static final int[] CODES = Phone.F21 ? F21_CODES : F25_CODES, LABELS = Phone.F21 ? F21_LABELS : F25_LABELS;
 
     /** actions understood by f25keys / f25d */
     private static final String[] ACTIONS = {"", "none", "screen", "ringer_vibrate", "ringer_silent", "ringer_cycle", "torch",
@@ -73,7 +79,8 @@ public class KeysActivity extends Activity {
     private static final int PICK_CONTACT = 1;
 
     private final Map<Integer, String[]> map = new LinkedHashMap<>();
-    private int longMs = 500, doubleMs = 300;
+    private int longMs = 500, doubleMs = 300, lightMs = 5000;
+    private static final int LONG = 0, DOUBLE = 1, LIGHT = 2;
     private File confFile, statusFile;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private int accent, secondary;
@@ -128,6 +135,7 @@ public class KeysActivity extends Activity {
             String[] p = line.trim().split("\\s+", 4);
             if (p.length == 2 && p[0].equals("long_ms")) longMs = num(p[1], longMs);
             else if (p.length == 2 && p[0].equals("double_ms")) doubleMs = num(p[1], doubleMs);
+            else if (p.length == 2 && p[0].equals("light_ms")) lightMs = num(p[1], lightMs);
             else if (p.length >= 3) {
                 int code = num(p[0], -1);
                 int press = indexOf(PRESS, p[1]);
@@ -151,6 +159,7 @@ public class KeysActivity extends Activity {
         StringBuilder sb = new StringBuilder();
         sb.append("long_ms ").append(longMs).append('\n');
         sb.append("double_ms ").append(doubleMs).append('\n');
+        if (lightMs != 5000) sb.append("light_ms ").append(lightMs).append('\n');
         for (Map.Entry<Integer, String[]> e : map.entrySet()) {
             for (int i = 0; i < 3; i++) {
                 String v = e.getValue()[i];
@@ -280,9 +289,16 @@ public class KeysActivity extends Activity {
         card(R.string.keys_list);
         for (int i = 0; i < CODES.length; i++) keyRow(CODES[i]);
 
+        // only where f25keys is what lights the keypad
+        if (readText(statusFile).contains("light=1")) {
+            card(R.string.keys_light);
+            root.addView(text(getString(R.string.keys_light_hint), 13, false, secondary));
+            timing(R.string.keys_light_s, 0, 30000, 5000, LIGHT);
+        }
+
         card(R.string.keys_timing);
-        timing(R.string.keys_long_ms, 300, 1000, 50, true);
-        timing(R.string.keys_double_ms, 200, 600, 50, false);
+        timing(R.string.keys_long_ms, 300, 1000, 50, LONG);
+        timing(R.string.keys_double_ms, 200, 600, 50, DOUBLE);
         Button reset = new Button(this);
         reset.setText(R.string.keys_reset_all);
         reset.setOnClickListener(new View.OnClickListener() {
@@ -326,20 +342,20 @@ public class KeysActivity extends Activity {
         root.addView(box);
     }
 
-    private void timing(int title, final int min, int max, final int step, final boolean isLong) {
+    private void timing(final int title, final int min, int max, final int step, final int what) {
         final TextView label = text("", 15, false, 0);
         label.setPadding(0, dp(8), 0, 0);
         root.addView(label);
-        final int titleRes = title;
         SeekBar bar = new SeekBar(this);
         bar.setMax((max - min) / step);
-        int cur = isLong ? longMs : doubleMs;
+        int cur = what == LONG ? longMs : what == DOUBLE ? doubleMs : lightMs;
         bar.setProgress((cur - min) / step);
-        label.setText(getString(titleRes, cur));
+        final int unit = what == LIGHT ? 1000 : 1;
+        label.setText(getString(title, cur / unit));
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
             public void onProgressChanged(SeekBar s, int p, boolean user) {
-                label.setText(getString(titleRes, min + p * step));
+                label.setText(getString(title, (min + p * step) / unit));
             }
 
             @Override
@@ -349,8 +365,9 @@ public class KeysActivity extends Activity {
             @Override
             public void onStopTrackingTouch(SeekBar s) {
                 int v = min + s.getProgress() * step;
-                if (isLong) longMs = v;
-                else doubleMs = v;
+                if (what == LONG) longMs = v;
+                else if (what == DOUBLE) doubleMs = v;
+                else lightMs = v;
                 save();
             }
         });

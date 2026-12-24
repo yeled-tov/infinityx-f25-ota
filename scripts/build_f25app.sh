@@ -1,6 +1,7 @@
 #!/bin/bash
 # Build the "F25 settings" app (f25/app) without Gradle: aapt2 + javac + d8 + zipalign + apksigner.
 # usage: build_f25app.sh OUT.apk KEY.pk8 CERT.pem
+# F25_PHONE=F21 writes that name in every text instead of F25 (the same app in the image of the other phone)
 # F25_TEST_PACKAGE=name builds it under another package name, to try it next to the installed system app
 # F25_MANIFEST=file takes another manifest: f25/demo/AndroidManifest.xml with F25_TEST_PACKAGE=org.f25.demo is the choice of
 # an edition as an app without any permission, to show how it looks
@@ -13,7 +14,9 @@ APP=$(cd "$(dirname "$0")/../f25/app" && pwd)
 W=$(mktemp -d)
 echo "build-tools: $BT"; echo "android.jar: $JAR"
 
-"$BT/aapt2" compile --dir "$APP/res" -o "$W/res.zip"
+cp -r "$APP/res" "$W/res"
+if [ -n "${F25_PHONE:-}" ]; then sed -i "/<string/s/F25/$F25_PHONE/g" "$W"/res/values*/strings.xml; grep -h 'name="app_name"' "$W"/res/values*/strings.xml; fi
+"$BT/aapt2" compile --dir "$W/res" -o "$W/res.zip"
 mkdir -p "$W/gen" "$W/classes" "$W/dex" "$W/stubs"
 # the provider's authority carries the package name, so that a test build can live next to the system app
 sed "s/\${applicationId}/${F25_TEST_PACKAGE:-org.f25.settings}/" "${F25_MANIFEST:-$APP/AndroidManifest.xml}" > "$W/AndroidManifest.xml"

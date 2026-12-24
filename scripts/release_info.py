@@ -16,7 +16,7 @@ import re
 import subprocess
 import sys
 
-SOURCES = ['patch', 'f25', 'i18n', 'scripts']
+SOURCES = ['patch', 'f25', 'f21', 'i18n', 'scripts']
 NEXT = '## הבא'
 
 
@@ -68,8 +68,9 @@ def notes(a):
         md += ['', '<details><summary>מה חדש ב-Infinity-X (מהמפתחים, באנגלית)</summary>', '',
                upstream[:6000], '', '</details>', '']
     md += ['', '### התקנה',
-           '- **מהטלפון:** הגדרות ← הגדרות F25 ← עדכוני מערכת (מעדכון 4 ואילך; בגרסה ישנה יותר: הגדרות ← Treble ← Updater).',
-           '- **מהמחשב:** מחלצים את קובץ ה-img.xz (7-Zip) ומריצים את FLASH.bat (fastboot).', '']
+           '- **מהטלפון:** הגדרות ← הגדרות F25 (או F21) ← עדכוני מערכת (מעדכון 4 ואילך; בגרסה ישנה יותר: הגדרות ← Treble ← Updater).',
+           '- **מהמחשב:** מחלצים את קובץ ה-img.xz (7-Zip) ומריצים את FLASH.bat (fastboot).',
+           '- לכל טלפון קובץ משלו: F25-Update ל-Qin F25, ו-F21-Update ל-Qin F21 Pro. אי אפשר להחליף ביניהם.', '']
     open('notes.md', 'w', encoding='utf-8', newline='\n').write('\n'.join(md))
     plain = re.sub(r'\*\*', '', body)
     open('changelog.txt', 'w', encoding='utf-8', newline='\n').write(plain + '\n')

@@ -638,8 +638,10 @@ public class MainActivity extends Activity {
 
         card(R.string.sec_quiet);
         openRow(R.string.modes_title, R.string.modes_link_sum, new Intent(this, ModesActivity.class));
-        ringSwitch(R.string.flip_title, R.string.flip_summary, "flip_mute");
-        ringSwitch(R.string.lift_title, R.string.lift_summary, "lift_quiet");
+        if (Phone.feelsMotion(this)) {
+            ringSwitch(R.string.flip_title, R.string.flip_summary, "flip_mute");
+            ringSwitch(R.string.lift_title, R.string.lift_summary, "lift_quiet");
+        }
         Intent bcr = getPackageManager().getLaunchIntentForPackage("com.chiller3.bcr");
         if (bcr != null) openRow(R.string.rec_title, R.string.rec_summary, bcr);
 

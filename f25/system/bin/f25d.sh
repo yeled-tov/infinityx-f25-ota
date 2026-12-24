@@ -14,6 +14,10 @@
 #   f25d.sh hold-loop N    choose what a long press on the navigation handle opens (started and stopped by hold_apply)
 #   f25d.sh EVENT DIR FILE (called by inotifyd)
 
+# the phone this runs on: the Qin F25, or the Qin F21 Pro. Each has an image of its own beside every update
+PHONE=F25; UPDATE=f25-update.txt
+[ "$(getprop ro.board.platform)" = mt6761 ] && { PHONE=F21; UPDATE=f21-update.txt; }
+
 PKG=org.f25.settings
 DIR=/data/user_de/0/$PKG/files
 CONF=$DIR/f25.conf
@@ -199,10 +203,17 @@ pcs_apply() {
 # while the GPU was nearly idle. Instead the top-app group gets the stock Android scheduler knobs: latency
 # sensitive (its threads are placed on idle cores) and a small utilization floor, so the governor ramps up sooner.
 # Costs power only while an app on screen is actually running.
+# The kernel of the F21 has the older form of the same knobs (schedtune).
 UI_TA=/dev/cpuctl/top-app
+UI_ST=/dev/stune/top-app
 ui_apply() {
-    [ -f "$UI_TA/cpu.uclamp.min" ] || return 0
     want=$(get ui_boost 1 0 1)
+    if [ ! -f "$UI_TA/cpu.uclamp.min" ]; then
+        [ -f "$UI_ST/schedtune.boost" ] || return 0
+        echo $((want * 15)) > "$UI_ST/schedtune.boost"; echo "$want" > "$UI_ST/schedtune.prefer_idle"
+        if [ "$(last ui)" != "$want" ]; then remember ui "$want"; say "ui boost=$want (schedtune)"; fi
+        return 0
+    fi
     if [ "$want" = 1 ]; then ls=1; mn=15; else ls=0; mn=0; fi
     echo "$mn" > "$UI_TA/cpu.uclamp.min" 2>/dev/null
     [ -f "$UI_TA/cpu.uclamp.latency_sensitive" ] && echo "$ls" > "$UI_TA/cpu.uclamp.latency_sensitive" 2>/dev/null
@@ -214,8 +225,9 @@ ui_apply() {
 # itself (ro.product.model) stays: TrustKernel's keybox check (/vendor/bin/tee_check_keybox) reads it.
 # A name the user chose is never touched.
 name_apply() {
-    [ "$(settings get global device_name 2> /dev/null)" = F22Pro ] || return 0
-    settings put global device_name "Qin F25" && say "device name F22Pro -> Qin F25"
+    is=$(settings get global device_name 2> /dev/null)
+    case "$PHONE $is" in "F25 F22Pro") new="Qin F25" ;; "F21 F21 Pro") new="Qin F21 Pro" ;; *) return 0 ;; esac
+    settings put global device_name "$new" && say "device name $is -> $new"
 }
 
 # ---------- Play Protect certification (BASIC) on every phone, no per-device setup ----------
@@ -466,10 +478,10 @@ ota_commit() {
             auto_reboot
         else
             ota_set commit_done 100 "העדכון הושלם ונבדק. הפעל מחדש את הטלפון$BACK."
-            notify "העדכון הושלם ✓" "הפעל מחדש את הטלפון$BACK (אפשר מהגדרות ← הגדרות F25)."
+            notify "העדכון הושלם ✓" "הפעל מחדש את הטלפון$BACK (אפשר מהגדרות ← הגדרות $PHONE)."
         fi
     else
-        ota_fail "commit: verify failed ($a / $b)" "בדיקת ההעתקה נכשלה. הטלפון ממשיך לפעול מתוך קובץ העדכון; אפשר לנסות שוב מהגדרות F25." "$E"
+        ota_fail "commit: verify failed ($a / $b)" "בדיקת ההעתקה נכשלה. הטלפון ממשיך לפעול מתוך קובץ העדכון; אפשר לנסות שוב מהגדרות $PHONE." "$E"
     fi
 }
 
@@ -489,21 +501,21 @@ ota_base() {
 
 kv() { echo "$INFO" | grep -m1 "^$1=" | cut -d= -f2- | tr -d '\r'; }
 
-# fetch f25-update.txt into INFO and check it; $1 = quiet (no error state shown)
+# fetch f25-update.txt (f21-update.txt) into INFO and check it; $1 = quiet (no error state shown)
 ota_fetch() {
     INFO=""; base=""
     for base in $(ota_base); do
-        INFO=$(curl -fsSL --connect-timeout 20 --max-time 60 "$base/f25-update.txt")
+        INFO=$(curl -fsSL --connect-timeout 20 --max-time 60 "$base/$UPDATE")
         [ -n "$(kv update)" ] && break
         INFO=""
     done
     [ -n "$base" ] || { [ "$1" = quiet ] || ota_fail "no json_url" "כתובת העדכונים לא מוגדרת." ""; return 1; }
     if [ -z "$INFO" ]; then
-        [ "$1" = quiet ] || ota_fail "cannot fetch f25-update.txt" "אין חיבור לשרת העדכונים. בדוק את החיבור לאינטרנט ונסה שוב." ""
+        [ "$1" = quiet ] || ota_fail "cannot fetch $UPDATE" "אין חיבור לשרת העדכונים. בדוק את החיבור לאינטרנט ונסה שוב." ""
         return 1
     fi
     N=$(kv update); URL=$(kv url); SIZE=$(kv size); XSHA=$(kv sha256); ISIZE=$(kv img_size); ISHA=$(kv img_sha256)
-    case "$N$SIZE$ISIZE" in ''|*[!0-9]*) ota_fail "bad f25-update.txt" "פרטי העדכון בשרת לא תקינים." ""; return 1 ;; esac
+    case "$N$SIZE$ISIZE" in ''|*[!0-9]*) ota_fail "bad $UPDATE" "פרטי העדכון בשרת לא תקינים." ""; return 1 ;; esac
     case "$URL" in https://github.com/*) ;; *) ota_fail "bad url $URL" "פרטי העדכון בשרת לא תקינים." ""; return 1 ;; esac
     echo "$XSHA" | grep -q -E '^[0-9a-f]{64}$' && echo "$ISHA" | grep -q -E '^[0-9a-f]{64}$' ||
         { ota_fail "bad sha" "פרטי העדכון בשרת לא תקינים." ""; return 1; }
@@ -571,9 +583,10 @@ ota_install() {
             *) say "ota: delta not usable, downloading the full update" ;;
         esac
     fi
-    # room for the download and the 6 GB update slot
+    # room for the download and the update slot (scripts/patch_gsi.py and scripts/make_f21.sh: 6 GB, in the F21 4 GB)
     free=$(df -k /data | awk 'NR == 2 { print $4 }')
-    need=$(awk -v s="$SIZE" 'BEGIN { printf "%d", s / 1024 + 7 * 1048576 }')
+    slot=6; [ $PHONE = F21 ] && slot=4
+    need=$(awk -v s="$SIZE" -v g=$slot 'BEGIN { printf "%d", s / 1024 + (g + 1) * 1048576 }')
     if [ -z "$free" ] || [ "$free" -lt "$need" ]; then
         ota_fail "no space ($free KB free, $need needed)" "אין מספיק מקום פנוי. צריך בערך $((need / 1048576)) GB פנויים." "$E"; return 0
     fi
@@ -619,7 +632,7 @@ ota_install() {
     rm -f "$f"
     say "ota: update $N installed into $(cat /metadata/phh/img)"
     ota_set ready_reboot 100 "עדכון $N הותקן ונבדק. הפעל מחדש פעם אחת: הטלפון יעלה עם המערכת החדשה, ישלים את העדכון לבד (כשתי דקות) ויופעל מחדש לבד."
-    notify "עדכון $N מוכן" "הפעל מחדש כדי לעבור למערכת החדשה (אפשר מהגדרות ← הגדרות F25)."
+    notify "עדכון $N מוכן" "הפעל מחדש כדי לעבור למערכת החדשה (אפשר מהגדרות ← הגדרות $PHONE)."
 }
 
 # 0 = installed, 1 = not usable (fall back to the full image), 2 = failed (error shown)
@@ -684,7 +697,7 @@ ota_delta() {
     rm -f "$x" "$r"
     say "ota: update $N (delta from $DFROM) installed into $(cat /metadata/phh/img)"
     ota_set ready_reboot 100 "עדכון $N הותקן ונבדק (הורדו רק השינויים). הפעל מחדש פעם אחת: הטלפון יעלה עם המערכת החדשה, ישלים את העדכון לבד (כשתי דקות) ויופעל מחדש לבד."
-    notify "עדכון $N מוכן" "הפעל מחדש כדי לעבור למערכת החדשה (אפשר מהגדרות ← הגדרות F25)."
+    notify "עדכון $N מוכן" "הפעל מחדש כדי לעבור למערכת החדשה (אפשר מהגדרות ← הגדרות $PHONE)."
     return 0
 }
 

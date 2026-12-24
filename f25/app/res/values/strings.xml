@@ -117,6 +117,10 @@
     <string name="key_left">Left</string>
     <string name="key_right">Right</string>
     <string name="key_voldown">Volume down</string>
+    <string name="key_menu">Menu key</string>
+    <string name="keys_light">Keypad light</string>
+    <string name="keys_light_hint">The keys light up when one is pressed, and go dark by themselves.</string>
+    <string name="keys_light_s">Lit for %1$d seconds after a key (0 = off)</string>
     <string name="key_code">Key %1$d</string>
     <string name="press_short">Short press</string>
     <string name="press_long">Long press</string>

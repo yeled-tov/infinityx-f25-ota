@@ -1,0 +1,19 @@
+# What the Qin F21 Pro does not need. Taken out of its image (scripts/shrink_ext4.py): its "super" partition is smaller.
+# Parts for vendors of other Android versions: this phone's vendor is Android 11 (VNDK 30)
+/system/system_ext/apex/com.android.vndk.v28.apex
+/system/system_ext/apex/com.android.vndk.v29.apex
+/system/system_ext/apex/com.android.vndk.v31.apex
+/system/system_ext/apex/com.android.vndk.v32.apex
+/system/system_ext/apex/com.android.vndk.v33.apex
+/system/system_ext/apex/com.android.vndk.v34.apex
+# Face unlock: there is no camera on the front
+/system/system_ext/priv-app/FaceUnlock
+/system/product/overlay/FaceUnlockOverlay.apk
+/system/product/overlay/FaceUnlock__infinity_gsi__auto_generated_rro_product.apk
+# Taps on the back of the phone: there is no motion sensor
+/system/system_ext/priv-app/ColumbusService
+/system/product/overlay/ColumbusService__infinity_gsi__auto_generated_rro_product.apk
+# Wallpapers cut out of a portrait photo
+/system/system_ext/priv-app/MagicPortraitWallpapers
+# Control by an external switch (accessibility)
+/system/product/app/SwitchAccessPrebuilt_*
