@@ -399,6 +399,17 @@ def pages(kind):
         return
     check('the search leaves the same rows out', ours and all('=' + k in keys.replace('\r', '') for k in ours), [k for k in ours if '=' + k not in keys])
     check('the tiles stayed, without the blocked ones', 'flashlight' in got and 'flashlight' in offer, (got, offer))
+    # a button that is no row and leads to a page that is switched off
+    sh('am force-stop com.android.settings; am start -W -a android.settings.SETTINGS'); time.sleep(4)
+    texts()
+    face = re.search(r'resource-id="com.android.settings:id/account_avatar"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', sh('cat /data/local/tmp/ui.xml'))
+    if face:
+        x1, y1, x2, y2 = map(int, face.groups())
+        before = sh('pidof com.android.settings').strip()
+        sh('input tap %d %d' % ((x1 + x2) // 2, (y1 + y2) // 2)); time.sleep(3)
+        check('the picture at the top does not close the settings', before and sh('pidof com.android.settings').strip() == before, front())
+    else:
+        print('no picture at the top of these settings')
     hebrew('com.android.settings')
     sh('am force-stop com.android.settings; am start -W -a android.settings.SETTINGS'); time.sleep(4)
     for i in range(3):

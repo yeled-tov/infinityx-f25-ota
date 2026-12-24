@@ -97,6 +97,15 @@
 #       return m;
 #   }
 #
+# A button that is no row (the picture at the top of the first page) may still ask for a page that is switched off, and Android
+# answers with an exception that closes Settings. All pages are asked for through ComponentActivity.startActivityForResult;
+# where pages are switched off, such a button does nothing:
+#
+#   public static void lost(ActivityNotFoundException e) {
+#       try { if (!all("f25_off").isEmpty()) return; } catch (Throwable t) { }
+#       throw e;
+#   }
+#
 # The row of the networks on the first page says "Mobile, Wi-Fi, hotspot". Where only the SIM is left on its page, it says so:
 #
 #   public static String line(String own) {
@@ -554,4 +563,24 @@
     :broken
     move-exception v0
     return-object p0
+.end method
+
+.method public static lost(Landroid/content/ActivityNotFoundException;)V
+    .locals 1
+
+    :try_start
+    const-string v0, "f25_off"
+    invoke-static {v0}, Lorg/f25/heb/X;->all(Ljava/lang/String;)Ljava/lang/String;
+    move-result-object v0
+    invoke-virtual {v0}, Ljava/lang/String;->isEmpty()Z
+    move-result v0
+    :try_end
+    .catch Ljava/lang/Throwable; {:try_start .. :try_end} :broken
+    if-nez v0, :no
+    return-void
+
+    :broken
+    move-exception v0
+    :no
+    throw p0
 .end method

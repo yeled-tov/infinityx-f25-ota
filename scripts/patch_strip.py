@@ -297,6 +297,25 @@ def _line(text):
     return text if n == 1 else None
 
 
+def _lost(text):
+    call = "Landroid/app/Activity;->startActivityForResult(Landroid/content/Intent;ILandroid/os/Bundle;)V"
+    text, n = re.subn(r"(\.method [^\n]*\bstartActivityForResult\(Landroid/content/Intent;ILandroid/os/Bundle;\)V\n)\s*\.locals (\d+)\n"
+                      r"((?:(?!\.end method)[^\n]*\n)*?)(\s*invoke-super \{p0, p1, p2, p3\}, " + re.escape(call) + r"\n)" + GAP + r"\s*return-void\n",
+                      lambda m: m[1] + "    .locals %d\n" % max(1, int(m[2])) + m[3] + "    :f25_ask\n" + m[4] + """    :f25_asked
+    .catch Landroid/content/ActivityNotFoundException; {:f25_ask .. :f25_asked} :f25_lost
+
+    return-void
+
+    :f25_lost
+    move-exception v0
+
+    invoke-static {v0}, Lorg/f25/heb/X;->lost(Landroid/content/ActivityNotFoundException;)V
+
+    return-void
+""", text)
+    return text if n == 1 else None
+
+
 NODATA = """    invoke-static {}, Lorg/f25/heb/X;->nodata()Z
 
     move-result v0
@@ -418,7 +437,8 @@ def hide(src_dir, dexes_out):
             ("com/android/settings/network/telephony/MobileNetworkSettingsSearchIndex.smali", "what the search knows of a SIM", _found),
             ("com/android/settings/spa/network/NetworkCellularGroupProviderKt.smali", "the switch of the mobile data in the list of SIMs", _sims),
             ("com/android/settings/spa/network/NetworkCellularGroupProvider.smali", "what the search knows of the list of SIMs", _sims_found),
-            ("com/android/settings/network/TopLevelNetworkEntryPreferenceController.smali", "the line under the row of the networks", _line)):
+            ("com/android/settings/network/TopLevelNetworkEntryPreferenceController.smali", "the line under the row of the networks", _line),
+            ("androidx/activity/ComponentActivity.smali", "the place where a button asks for a page", _lost)):
         path, dex = _find(src_dir, name)
         text = open(path, encoding="utf-8").read() if path else ""
         text = change(text)
