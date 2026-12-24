@@ -83,9 +83,8 @@ def patch_layout(data):
     return bytes(buf), n
 
 
-def main():
-    src, dst = sys.argv[1], sys.argv[2]
-    raw = open(src, 'rb').read()
+def rewrite(raw, layouts, change):
+    """APK bytes -> the same APK with some files changed: change(name, plain bytes) gives the new ones"""
     e = raw.rfind(b'PK\x05\x06')
     if e < 0 or len(raw) - e > 22 + 0xffff:
         sys.exit('no end of central directory')
@@ -105,11 +104,10 @@ def main():
                         'crc': crc, 'csize': csize, 'usize': usize, 'loff': loff})
         p += 46 + nlen + xlen + mlen
     names = {x['name'] for x in entries}
-    if not all(l in names for l in LAYOUTS):
+    if not all(l in names for l in layouts):
         print('patch_launcher: layouts not found'); sys.exit(2)
 
     out = bytearray()
-    total = 0
     for x in sorted(entries, key=lambda x: x['loff']):
         lo = x['loff']
         (sig, ver, fl, method, tm, dt, crc, csize, usize, nlen, xlen) = struct.unpack_from('<IHHHHHIIIHH', raw, lo)
@@ -121,12 +119,8 @@ def main():
         extra = raw[lo + 30 + nlen:lo + 30 + nlen + xlen]
         data = raw[lo + 30 + nlen + xlen:lo + 30 + nlen + xlen + x['csize']]
         crc, csize, usize = x['crc'], x['csize'], x['usize']
-        if x['name'] in LAYOUTS:
-            plain = zlib.decompress(data, -15) if x['method'] == 8 else data
-            new, n = patch_layout(plain)
-            if n != 2:
-                print('patch_launcher: %s has %d relative TextClock gravities, expected 2' % (x['name'], n)); sys.exit(2)
-            total += n
+        if x['name'] in layouts:
+            new = change(x['name'], zlib.decompress(data, -15) if x['method'] == 8 else data)
             crc, usize = zlib.crc32(new) & 0xffffffff, len(new)
             if x['method'] == 8:
                 c = zlib.compressobj(9, zlib.DEFLATED, -15)
@@ -134,7 +128,6 @@ def main():
             else:
                 data = new
             csize = len(data)
-            print('patch_launcher: %s: clock gravity start -> left (%d)' % (x['name'], n))
         if x['method'] == 0:                       # keep stored entries aligned (4, shared libraries 4096)
             a = 4096 if x['name'].endswith('.so') else 4
             pad = (-(len(out) + 30 + nlen)) % a
@@ -148,15 +141,28 @@ def main():
         struct.pack_into('<H', cd, 8, struct.unpack_from('<H', cd, 8)[0] & ~0x08)
         struct.pack_into('<III', cd, 16, crc, csize, usize)
         struct.pack_into('<I', cd, 42, new_off)
-    if total != 4:
-        print('patch_launcher: patched %d clocks, expected 4' % total); sys.exit(2)
     out += sig_block
     new_cd_off = len(out)
     for x in entries:
         out += x['cd']
     out += struct.pack('<IHHHHIIH', 0x06054b50, 0, 0, n_disk, n_total, len(out) - new_cd_off, new_cd_off, 0)
-    open(dst, 'wb').write(out)
-    print('patch_launcher: wrote %s (%d bytes, signing block %d bytes kept)' % (dst, len(out), len(sig_block)))
+    print('patch_launcher: %d bytes, signing block of %d bytes kept' % (len(out), len(sig_block)))
+    return bytes(out)
+
+
+def clocks(name, plain):
+    new, n = patch_layout(plain)
+    if n != 2:
+        print('patch_launcher: %s has %d relative TextClock gravities, expected 2' % (name, n)); sys.exit(2)
+    print('patch_launcher: %s: clock gravity start -> left (%d)' % (name, n))
+    return new
+
+
+def main():
+    with open(sys.argv[1], 'rb') as f:
+        new = rewrite(f.read(), LAYOUTS, clocks)
+    with open(sys.argv[2], 'wb') as f:
+        f.write(new)
 
 
 if __name__ == '__main__':

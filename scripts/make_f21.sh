@@ -5,6 +5,7 @@
 #   - features the vendor declares by mistake are taken back (f21/features.xml)
 #   - the system's network program is one that this phone's kernel can work with (scripts/patch_bpf.py, f21/f21net.sh)
 #   - the star, the green key and OK of its keypad are known (scripts/f21_keys.py)
+#   - the clock on the home screen is as high as its row on this screen (scripts/f21_launcher.py)
 #   - its graphics chip is woken before the screen's service comes to it (f21/f21gpu.rc)
 #   - updates on the phone take a slot of 4 GiB, as phh-ota had it, not 6: a phone of 32 GB has less to spare
 # Everything else that differs is decided on the phone by ro.board.platform (mt6761): f25d.sh, f25keys, Phone.java, rw-system.sh.
@@ -22,6 +23,11 @@ L=$(mktemp) NET=$(mktemp -d)
 python3 "$HERE/patch_bpf.py" "$IN" "$NET/netd.o"
 python3 "$HERE/f21_keys.py" "$IN" "$NET/mtk-kpd.kl"
 echo "$APK /system/priv-app/F25Settings/F25Settings.apk 0644 replace" > "$L"
+if python3 "$HERE/f21_launcher.py" "$IN" "$NET/launcher.apk"; then
+    echo "$NET/launcher.apk /system/system_ext/priv-app/Launcher3QuickStep/Launcher3QuickStep.apk 0644 replace" >> "$L"
+else
+    echo "::warning::F21: the clock on the home screen keeps its size and lies over the row below"
+fi
 echo "$HERE/../f21/features.xml /system/etc/permissions/f21-features.xml 0644" >> "$L"
 echo "$NET/netd.o /system/etc/f21/netd.o 0644" >> "$L"
 echo "$NET/netd.o.sha256 /system/etc/f21/netd.o.sha256 0644" >> "$L"
