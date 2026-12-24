@@ -638,8 +638,14 @@ def every_app():
     sh('input keyevent HOME')
 
 
+# rows of the messages app and of Google's about their own downloads: they name a network, and switch none on
+OTHERS = ('Auto-download files you receive over mobile data', 'Only download data on Wi-Fi')
+
+
 def search_settings():
     """the search of the settings is there, and finds nothing that is blocked"""
+    # the page that says "nothing was found" has a picture that moves all the time, and a page that moves cannot be read (nodes)
+    sh('for i in window_animation_scale transition_animation_scale animator_duration_scale; do settings put global $i 0; done')
     def found(word):
         sh('input keyevent HOME; am force-stop com.google.android.settings.intelligence; am force-stop com.android.settings; am start -W -a android.settings.SETTINGS')
         until(lambda: find('earch settings', False), 20); tap('earch settings', 2, False)       # the field a person taps
@@ -665,11 +671,11 @@ def search_settings():
     shot('q-search')
     check('and the access points of the SIM', any('access point names' in t.lower() for t in found('access point') or []), texts())
     for word in ('wifi', 'hotspot', 'tethering', 'mobile data', 'data usage', 'vpn', 'developer', 'wireless debugging', 'google', 'add account', 'reset'):
-        said = found(word); hits = [t for t in said or [] if BLOCKED.search(t)]
+        said = found(word); hits = [t for t in said or [] if BLOCKED.search(t) and t not in OTHERS]
         check('it does not find: ' + word, said is not None and not hits, said)
         if hits:
             shot('q-' + word.replace(' ', '-'))
-    sh('input keyevent HOME')
+    sh('input keyevent HOME; for i in window_animation_scale transition_animation_scale animator_duration_scale; do settings delete global $i; done')
 
 
 LISTED = 1                                               # ShortcutManager.FLAG_MATCH_MANIFEST: the shortcuts an app has from the start
