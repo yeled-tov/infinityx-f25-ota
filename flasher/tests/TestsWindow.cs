@@ -113,6 +113,12 @@ namespace F25Flasher
             App.Sources = new string[] { web + "23/" }; Phone("mode=none"); Press("back"); Press("phone-f21"); Says("צריבת Qin F21 Pro"); Says("צריך להוריד פעם אחת"); Shot("f21-version");
             Press("download"); Says("מחברים את הטלפון", 30); Phone("mode=device", "props=" + NewPhone); Says("הטלפון הזה הוא F25"); Shot("other-kind"); Press("switch"); Says("יש עדכון חדש"); Is("the program goes over to it", Kind.Now.Id, "F25");
             Phone("mode=none"); Press("phone-f21"); Says("זו הגרסה האחרונה"); Press("use-here"); Says("מחברים את הטלפון");
+            // one that does not start: it is caught in its first seconds, and only when the person chose that
+            string starts = Path.Combine(fake, "starts.txt"); File.WriteAllText(starts, ""); Pump(600); Yes("a new phone is not sent to fastboot by itself", File.Exists(starts), "");
+            File.Delete(starts); Press("tab-old"); Says("ומכבים אותו"); Shot("f21-off"); File.WriteAllText(starts, "");
+            Says("הטלפון ענה"); Yes("it was asked", !File.Exists(starts), ""); Shot("f21-starting");
+            Phone("mode=fastboot", "locked=no", "piece=20", "product=k61v1_64_bsp", F21Super, F21Keys, F21Parts); Says("במצב צריבה"); Press("look-again"); Phone("mode=none"); Says("מחברים את הטלפון");
+            Press("tab-new");
             Phone("mode=device", "piece=20", "props=" + OldF21, "product=k61v1_64_bsp", F21Super, F21Keys, F21Parts); Says("הטלפון הוא F21"); Shot("f21-found");
             Press("next"); Press("agree-1"); Press("agree-2"); Press("agree-3"); Press("go"); Says("נצרב בהצלחה", 60); Shot("f21-done"); Is("it is remembered", Store.Settings["phone"], "F21");
             Yes("no code is written anywhere", !Words().Contains("*#"), "");

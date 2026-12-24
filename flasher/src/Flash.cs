@@ -65,6 +65,12 @@ namespace F25Flasher
         // waits until the phone is in this mode. keys: say after a while how to bring it there by hand
         void Await(Mode want, int seconds, int step, string text, bool keys)
         {
+            bool over = false;
+            try { Await(want, seconds, step, text, keys, delegate { return !over; }); } finally { over = true; }
+        }
+
+        void Await(Mode want, int seconds, int step, string text, bool keys, Func<bool> waiting)
+        {
             DateTime from = DateTime.UtcNow; bool told = false; string serial = phone.Serial;
             while (true)
             {
@@ -79,9 +85,9 @@ namespace F25Flasher
                 }
                 if (n.Mode == Mode.NoDriver) throw new Trouble("לווינדוס חסר מנהל ההתקן", "לוחצים „ניסיון נוסף”: התוכנה תתקין אותו ותמשיך מאותו מקום.");
                 if (n.Mode == Mode.Many) throw new Trouble("מחובר יותר מטלפון אחד", "משאירים מחובר רק את הטלפון שצורבים.");
-                if (keys && !told && t > 25) { told = true; Wants(Need.Keys); }
+                if (keys && !told && t > 25) { told = true; Wants(Need.Keys); FirstSeconds.Listen(waiting); }
                 if (t > (told ? seconds + 180 : seconds))
-                    throw new Trouble("הטלפון לא נכנס למצב צריבה", "מנתקים ומחברים את הכבל, או מחליפים כבל או יציאת USB. אפשר גם להכניס אותו ביד: מכבים, מחזיקים הגברת עוצמה יחד עם כפתור ההפעלה, ובתפריט בוחרים Fastboot Mode.");
+                    throw new Trouble("הטלפון לא נכנס למצב צריבה", "מנתקים ומחברים את הכבל, או מחליפים כבל או יציאת USB. " + (kind == Kind.F21 ? "אחר כך לוחצים „ניסיון נוסף”, בוחרים „טלפון שכבר נצרב, או שלא נדלק” ועושים מה שכתוב שם." : "אפשר גם להכניס אותו ביד: מכבים, מחזיקים הגברת עוצמה יחד עם כפתור ההפעלה, ובתפריט בוחרים Fastboot Mode."));
                 Thread.Sleep(Tools.Fixed != null ? 50 : 1000);
             }
         }

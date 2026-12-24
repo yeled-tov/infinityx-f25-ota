@@ -10,7 +10,7 @@ using System.Threading;
 
 namespace F25Flasher
 {
-    public enum Mode { None, NoDebugging, Unauthorized, Offline, Android, Recovery, NoDriver, Fastboot, Fastbootd, Many }
+    public enum Mode { None, Starting, NoDebugging, Unauthorized, Offline, Android, Recovery, NoDriver, Fastboot, Fastbootd, Many }
 
     // The phones this version is made for, and what differs between them here
     public sealed class Kind
@@ -148,7 +148,7 @@ namespace F25Flasher
             foreach (Phone x in found) App.Hide(x.Serial);
             if (found.Count == 1) r = found[0];
             else if (found.Count > 1) r.Mode = Mode.Many;
-            else r.Mode = Usb();
+            else { r.Mode = Usb(); if ((r.Mode == Mode.None || r.Mode == Mode.NoDebugging) && FirstSeconds.JustAnswered) r.Mode = Mode.Starting; }
             Say("connected: " + r.Mode + (found.Count > 1 ? " " + found.Count : ""));
             return r;
         }
@@ -173,7 +173,7 @@ namespace F25Flasher
                             string id = o["PNPDeviceID"] as string ?? ""; uint wrong = o["ConfigManagerErrorCode"] == null ? 0 : Convert.ToUInt32(o["ConfigManagerErrorCode"], CultureInfo.InvariantCulture);
                             Say("USB " + Regex.Replace(id, @"\\[^\\]*$", "") + " " + wrong);
                             if (id.StartsWith(@"USB\VID_18D1&PID_4EE0") || id.StartsWith(@"USB\VID_18D1&PID_D00D") || wrong != 0 && id.StartsWith(@"USB\VID_18D1")) return Mode.NoDriver;
-                            r = Mode.NoDebugging;
+                            if (!Regex.IsMatch(id, "^USB.VID_0E8D&PID_(0003|2000|2001|2007)")) r = Mode.NoDebugging;      // (these are its first seconds, not Android)
                         }
                 return r;
             }

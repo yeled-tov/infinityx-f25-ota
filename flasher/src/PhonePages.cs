@@ -38,6 +38,12 @@ namespace F25Flasher
                 Do(3, "לוחצים על **הגברת העוצמה** עד שהחץ מגיע ל־" + Ui.En("Fastboot Mode") + ", ואז על **החלשת העוצמה** כדי לבחור."),
                 Do(4, "**מחברים את הטלפון למחשב** בכבל USB."),
                 Ui.Text("לא הופיע תפריט? מנסים שוב עם החלשת העוצמה וכפתור ההפעלה, עד שמופיעה המילה FASTBOOT.", 14, "Soft"));
+            // the F21 has no key for "volume down", and needs none
+            if (Kind.Now == Kind.F21) two = Ui.Stack(13,
+                Do(1, "**מנתקים את הטלפון מהכבל ומכבים אותו.** הוא תקוע? מחזיקים את כפתור ההפעלה כ־15 שניות, או מוציאים את הסוללה ומחזירים."),
+                Do(2, "**מחברים אותו כבוי למחשב** בכבל USB, ולא לוחצים על כלום. התוכנה תופסת אותו ברגע שהוא מתעורר ומכניסה אותו למצב צריבה."),
+                Do(3, "על המסך שלו מופיעה המילה **FASTBOOT**, והתוכנה ממשיכה לבד."),
+                Ui.Text("לא קרה כלום אחרי חצי דקה? מנתקים את הכבל, מכבים שוב ומחברים שוב. בפעם הראשונה במחשב Windows עוד מתקין את החיבור, ולפעמים צריך פעמיים.", 14, "Soft"));
             Border inside = Ui.Card(flashedBefore ? two : one, "Card", "Line", 22);
             fresh.Checked += delegate { flashedBefore = false; inside.Child = one; }; old.Checked += delegate { flashedBefore = true; inside.Child = two; };
             ContentControl state = new ContentControl { Focusable = false };
@@ -61,6 +67,7 @@ namespace F25Flasher
                 }
             }) { IsBackground = true };
             t.Start();
+            FirstSeconds.Listen(delegate { return mine == turn && flashedBefore; }, delegate { return mine == turn; });
         }
 
         UIElement State(Mode m)
@@ -70,6 +77,7 @@ namespace F25Flasher
             {
                 case Mode.NoDebugging: text = "**הטלפון מחובר, אבל „ניפוי באגים ב־USB” עוד לא דולק** (שלב 3)."; break;
                 case Mode.Unauthorized: text = "**מסתכלים על הטלפון:** יש שם שאלה אם לאשר את המחשב. מסמנים „תמיד” ולוחצים „אישור”."; Ui.Pulse(icon); break;
+                case Mode.Starting: text = "**הטלפון ענה.** הוא נכנס עכשיו למצב צריבה."; back = "BlueSoft"; icon = Ui.Dots("Blue"); break;
                 case Mode.Offline: text = "**הטלפון מתחבר…** אם זה נמשך, מנתקים את הכבל ומחברים שוב."; break;
                 case Mode.Many: text = "**מחובר יותר מטלפון אחד.** משאירים רק את הטלפון שצורבים."; break;
                 case Mode.NoDriver: text = "**הטלפון מחובר, אבל ל־Windows חסר מנהל ההתקן שלו.**"; b = Ui.Button("התקנה", "Link", delegate { PutDriver(Connect); }, "driver"); break;
@@ -212,6 +220,7 @@ namespace F25Flasher
             FrameworkElement icon = Ui.Circle(n == Need.VolumeUp ? "\uE995" : "\uE7BA", 58, "Card", "Warn"); Ui.Pulse(icon);
             string text = n == Need.VolumeUp
                 ? "**עכשיו בטלפון: לוחצים פעם אחת על כפתור הגברת העוצמה.**\nעל המסך שלו כתוב " + Ui.En("Unlock bootloader?") + " והכפתור הזה הוא „כן”. זה קורה פעם אחת בכל טלפון."
+                : Kind.Now == Kind.F21 ? "**הטלפון לא עבר בעצמו, ועוזרים לו:** משאירים אותו מחובר ומחזיקים את כפתור ההפעלה כ־15 שניות, עד שהוא נדלק מחדש. התוכנה תכניס אותו למצב צריבה."
                 : "**הטלפון לא עבר בעצמו, ועוזרים לו:** מחזיקים הגברת עוצמה וכפתור הפעלה עד שמופיע תפריט. בהגברת העוצמה מגיעים ל־" + Ui.En("Fastboot Mode") + ", ובהחלשת העוצמה בוחרים.";
             return Ui.Card(Ui.Beside(icon, Ui.Text(text, 17), 18), "WarnSoft", "Warn", 18);
         }
