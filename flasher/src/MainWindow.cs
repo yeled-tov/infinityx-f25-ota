@@ -7,6 +7,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -55,7 +56,7 @@ namespace F25Flasher
             Grid all = new Grid();
             all.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(252) }); all.ColumnDefinitions.Add(new ColumnDefinition());
             // the rail
-            StackPanel head = Ui.Stack(2, new TextBlock { Text = "F25", FontSize = 40, FontWeight = FontWeights.Bold, Foreground = Brushes.White }, new TextBlock { Text = "צריבת טלפונים", FontSize = 16, Foreground = (Brush)new BrushConverter().ConvertFrom("#B9CBF5") });
+            StackPanel head = Ui.Stack(2, new TextBlock { Text = "Qin", FontSize = 40, FontWeight = FontWeights.Bold, Foreground = Brushes.White }, new TextBlock { Text = "צריבת טלפונים", FontSize = 16, Foreground = (Brush)new BrushConverter().ConvertFrom("#B9CBF5") });
             TextBlock foot = new TextBlock { FontSize = 12, Foreground = (Brush)new BrushConverter().ConvertFrom("#8FA6DA"), Text = "גרסת התוכנה " + Ui.En(App.Version) };
             DockPanel side = new DockPanel { Margin = new Thickness(28, 34, 24, 22) };
             DockPanel.SetDock(head, Dock.Top); DockPanel.SetDock(foot, Dock.Bottom); steps.Margin = new Thickness(0, 38, 0, 0); side.Children.Add(head); side.Children.Add(foot); side.Children.Add(steps);
@@ -133,12 +134,29 @@ namespace F25Flasher
         }
         public void Failed(Exception e) { if (!writing) Wrong(Told(e), Begin); }
 
-        // ---------- 1: the version ----------
+        // ---------- 1: the phone and its version ----------
+        static string Head { get { return "צריבת " + Kind.Now.Name; } }
+        static string Under { get { return "התוכנה מעבירה טלפון " + Kind.Now.Id + " לאנדרואיד 17, ובסוף הוא עולה עם מסך לבחירת הגרסה של הלקוח."; } }
+
+        // which phone: the one that was flashed last is marked
+        UIElement Kinds()
+        {
+            StackPanel tabs = new StackPanel { Orientation = Orientation.Horizontal };
+            foreach (Kind k in Kind.All)
+            {
+                Kind mine = k; RadioButton b = new RadioButton { Content = Ui.En(k.Name), Style = (Style)Ui.Look["Tab"], IsChecked = k == Kind.Now };
+                AutomationProperties.SetAutomationId(b, "phone-" + k.Id.ToLowerInvariant());
+                b.Checked += delegate { Take(mine); }; tabs.Children.Add(b);
+            }
+            return new Border { Background = (Brush)new BrushConverter().ConvertFrom("#E3E9F5"), CornerRadius = new CornerRadius(12), Padding = new Thickness(4), Child = tabs, HorizontalAlignment = HorizontalAlignment.Left };
+        }
+        void Take(Kind k) { if (k == Kind.Now) return; Kind.Now = k; Store.Keep("phone", k.Id); Begin(); }
+
         public void Begin()
         {
             here = Store.Here();
-            Show(PVersion, "צריבת Qin F25", "התוכנה מעבירה טלפון F25 לאנדרואיד 17, ובסוף הוא עולה עם מסך לבחירת הגרסה של הלקוח.",
-                Ui.Card(Ui.Beside(Ui.Dots("Blue"), Ui.Text("בודק אם יש גרסה חדשה…", 17), 18), "Card", "Line", 26), Report());
+            Show(PVersion, Head, Under, Ui.Stack(14, Kinds(),
+                Ui.Card(Ui.Beside(Ui.Dots("Blue"), Ui.Text("בודק אם יש גרסה חדשה…", 17), 18), "Card", "Line", 26)), Report());
             Values program = null; SystemVersion found = null; Trouble no = null;
             Work(delegate { try { found = Store.Newest(); program = Store.NewProgram(); } catch (Trouble t) { no = t; } }, delegate { newest = found; Versions(program, no); }, delegate(Trouble t) { Versions(null, t); });
         }
@@ -154,24 +172,24 @@ namespace F25Flasher
             UIElement news = null;
             if (program != null) news = Ui.Card(Ui.Beside(Ui.Icon("\uE896", 20, "Blue"), Ui.Text("יש גרסה חדשה של תוכנת הצריבה (" + Ui.En(program["version"]) + ").", 15), 14, Ui.Button("עדכון התוכנה", "Link", delegate { NewProgram(program); }, "program")), "BlueSoft", "BlueSoft", 14);
             Button file = Ui.Button("יש לי כבר את הקובץ במחשב", "Link", OwnFile, "own-file"); file.HorizontalAlignment = HorizontalAlignment.Left;
-            const string head = "צריבת Qin F25", under = "התוכנה מעבירה טלפון F25 לאנדרואיד 17, ובסוף הוא עולה עם מסך לבחירת הגרסה של הלקוח.";
+            string head = Head, under = Under;
             if (here != null && newest != null && newest.Update > here.Update)
             {
-                Show(PVersion, "יש עדכון חדש", "להוריד אותו עכשיו, או להמשיך עם הגרסה שכבר נמצאת במחשב?", Ui.Stack(14, news,
+                Show(PVersion, "יש עדכון חדש", "להוריד אותו עכשיו, או להמשיך עם הגרסה שכבר נמצאת במחשב?", Ui.Stack(14, Kinds(), news,
                     Kept(newest, "חדש. הורדה של " + App.Size(newest.Size) + ". כשהיא תסתיים, " + here.Title + " יימחק מהמחשב.", "\uE896", "Blue", "BlueSoft"),
                     Kept(here, "נמצא במחשב ומוכן לצריבה.", "\uE73E", "Good", "GoodSoft"), file), Report(),
                     Ui.Button("הורדת העדכון", "Button", delegate { Download(newest); }, "download"), Ui.Button("להמשיך עם " + here.Title, "Second", delegate { Use(here); }, "use-here"));
             }
             else if (here != null)
-                Show(PVersion, head, under, Ui.Stack(14, news,
+                Show(PVersion, head, under, Ui.Stack(14, Kinds(), news,
                     Kept(here, no != null ? "נמצא במחשב. אין כרגע חיבור לאינטרנט, ולכן לא ידוע אם יש עדכון חדש." : newest == null ? "נמצא במחשב ומוכן לצריבה." : "נמצא במחשב ומוכן לצריבה. זו הגרסה האחרונה.", "\uE73E", "Good", "GoodSoft"), file), Report(),
                     Ui.Button("המשך", "Button", delegate { Use(here); }, "use-here"));
             else if (newest != null)
-                Show(PVersion, head, under, Ui.Stack(14, news,
+                Show(PVersion, head, under, Ui.Stack(14, Kinds(), news,
                     Kept(newest, "צריך להוריד פעם אחת (" + App.Size(newest.Size) + "). אחר כך צורבים ממנה כמה טלפונים שרוצים, גם בלי אינטרנט.", "\uE896", "Blue", "BlueSoft"), file), Report(),
                     Ui.Button("הורדה", "Button", delegate { Download(newest); }, "download"));
             else
-                Show(PVersion, no != null ? no.Title : "אין עדיין גרסה להורדה", no != null ? no.Help : "אפשר לנסות שוב מאוחר יותר, או לבחור קובץ שכבר נמצא במחשב.", Ui.Stack(14, news, file), Report(),
+                Show(PVersion, no != null ? no.Title : "אין עדיין גרסה ל־" + Kind.Now.Id, no != null ? no.Help : "אפשר לנסות שוב מאוחר יותר, או לבחור קובץ שכבר נמצא במחשב.", Ui.Stack(14, Kinds(), news, file), Report(),
                     Ui.Button("ניסיון נוסף", "Button", Begin, "again"));
         }
 

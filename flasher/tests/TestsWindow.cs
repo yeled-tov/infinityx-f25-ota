@@ -109,6 +109,12 @@ namespace F25Flasher
             w.OwnFile(Path.Combine(work, "www", "23", "f25-23.img.xz")); Says("מחברים את הטלפון", 30);
             // the driver, once
             File.WriteAllText(Path.Combine(fake, "no-driver"), ""); App.Sources = new string[] { web + "22/" }; Press("back"); Press("download"); Says("פעם אחת במחשב הזה", 30); Shot("driver"); Press("driver"); Says("מחברים את הטלפון", 30);
+            // the F21: chosen on the first page, and once more when the wrong phone is connected
+            App.Sources = new string[] { web + "23/" }; Phone("mode=none"); Press("back"); Press("phone-f21"); Says("צריבת Qin F21 Pro"); Says("צריך להוריד פעם אחת"); Shot("f21-version");
+            Press("download"); Says("מחברים את הטלפון", 30); Phone("mode=device", "props=" + NewPhone); Says("הטלפון הזה הוא F25"); Shot("other-kind"); Press("switch"); Says("יש עדכון חדש"); Is("the program goes over to it", Kind.Now.Id, "F25");
+            Phone("mode=none"); Press("phone-f21"); Says("זו הגרסה האחרונה"); Press("use-here"); Says("מחברים את הטלפון");
+            Phone("mode=device", "piece=20", "props=" + OldF21, "product=k61v1_64_bsp", F21Super, F21Keys, F21Parts); Says("הטלפון הוא F21"); Shot("f21-found");
+            Press("next"); Press("agree-1"); Press("agree-2"); Press("agree-3"); Press("go"); Says("נצרב בהצלחה", 60); Shot("f21-done"); Is("it is remembered", Store.Settings["phone"], "F21");
             Yes("no code is written anywhere", !Words().Contains("*#"), "");
             w.Close(); Yes("it closes", !w.IsVisible, "");
         }

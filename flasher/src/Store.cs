@@ -18,6 +18,7 @@ namespace F25Flasher
         {
             Directory.CreateDirectory(App.Folder);
             Settings = Values.Load(Path.Combine(App.Folder, settingsFile));
+            Kind.Now = Kind.Of(Settings["phone"]);
         }
         public static void Keep(string name, string value) { Settings[name] = value; try { Settings.Save(Path.Combine(App.Folder, settingsFile)); } catch (IOException e) { App.Log(e.Message); } }
 
@@ -42,13 +43,15 @@ namespace F25Flasher
             throw new Trouble("אין מספיק מקום במחשב", "צריך " + App.Size(need) + " פנויים בכונן, ויש " + App.Size(Math.Max(0, Free(Files))) + ". מפנים מקום ומנסים שוב.");
         }
 
-        static string Dir(int update) { return Path.Combine(Files, "versions", update.ToString()); }
+        // every phone has versions of its own
+        static string Mine { get { return Path.Combine(Files, Kind.Now.Folder); } }
+        static string Dir(int update) { return Path.Combine(Mine, "versions", update.ToString()); }
 
         // the newest version that is here and whole, or null
         public static SystemVersion Here()
         {
             SystemVersion best = null;
-            string dir = Path.Combine(Files, "versions");
+            string dir = Path.Combine(Mine, "versions");
             if (!Directory.Exists(dir)) return null;
             foreach (string d in Directory.GetDirectories(dir))
             {
@@ -68,7 +71,7 @@ namespace F25Flasher
         {
             foreach (string s in App.Sources)
             {
-                string t = Net.Text(s + "f25-update.txt"), wrong;
+                string t = Net.Text(s + Kind.Now.File), wrong;
                 if (t == null) continue;
                 SystemVersion v = SystemVersion.Parse(t, out wrong);
                 if (v != null) { App.Log("published: " + v.Update + " at " + s); return v; }
@@ -107,10 +110,10 @@ namespace F25Flasher
         // downloads a version and makes it ready; the ones before it are deleted when it is
         public static SystemVersion Fetch(SystemVersion v, Step p)
         {
-            string packed = Path.Combine(Files, "download", "update-" + v.Update + ".img.xz");
+            string packed = Path.Combine(Mine, "download", "update-" + v.Update + ".img.xz");
             long have = File.Exists(packed) ? v.Size : File.Exists(packed + ".part") ? new FileInfo(packed + ".part").Length : 0;
             Room(v.Size + v.ImageSize + (200L << 20), have);
-            packed = Path.Combine(Files, "download", "update-" + v.Update + ".img.xz");
+            packed = Path.Combine(Mine, "download", "update-" + v.Update + ".img.xz");
             string down = Path.GetDirectoryName(packed); Directory.CreateDirectory(down);
             foreach (string f in Directory.GetFiles(down)) if (!f.StartsWith(packed, StringComparison.OrdinalIgnoreCase)) App.Remove(f);      // of a version nobody wants any more
             App.Log("downloading " + v.Url);
@@ -120,7 +123,7 @@ namespace F25Flasher
             File.WriteAllText(Path.Combine(dir, "info.txt"), v.Text);
             v.Image = image; Checked = image;
             App.Remove(packed);
-            foreach (string d in Directory.GetDirectories(Path.Combine(Files, "versions")))
+            foreach (string d in Directory.GetDirectories(Path.Combine(Mine, "versions")))
                 if (!string.Equals(Path.GetFullPath(d), Path.GetFullPath(dir), StringComparison.OrdinalIgnoreCase)) { App.Log("deleting the version before: " + d); App.Remove(d); }
             return v;
         }
@@ -173,7 +176,7 @@ namespace F25Flasher
             if (file.EndsWith(".xz", StringComparison.OrdinalIgnoreCase))
             {
                 Room(size * 5 / 2, 0);
-                string image = Path.Combine(Files, "own", "system.img");
+                string image = Path.Combine(Mine, "own", "system.img");
                 bool same = known != null && known.Size == size;
                 v.ImageSha = Unpack(file, image, 0, "", "מכין את הקובץ לצריבה", 0, p);
                 if (same && v.ImageSha == known.ImageSha) { v.Update = known.Update; v.Android = known.Android; v.Date = known.Date; }
@@ -187,6 +190,9 @@ namespace F25Flasher
             long blocks = BitConverter.ToUInt32(b, 1028), each = 1024L << b[1048];
             if (!ext4 || blocks * each > v.ImageSize || v.ImageSize < 1L << 30 && !Testing)
                 throw new Trouble("זה לא קובץ של המערכת", "בוחרים את הקובץ שמסתיים ב־.img.xz או ב־.img, בדיוק כמו שהורד מאתר העדכונים.");
+            // the image of the F21 always has the same size, and no F25 has it (scripts/make_f21.sh)
+            if ((v.ImageSize == 3268L << 20) != (Kind.Now == Kind.F21) && !Testing)
+                throw new Trouble("הקובץ הזה הוא לא של " + Kind.Now.Id, "לכל טלפון יש קובץ משלו. בוחרים את הקובץ של " + Kind.Now.Id + ", או מחליפים את הטלפון במסך הראשון.");
             Checked = v.Image;
             return v;
         }

@@ -18,6 +18,10 @@ namespace F25Flasher
         const string NewPhone = "ro.product.vendor.model=F22Pro;ro.product.model=F22Pro;ro.product.vendor.device=F22Pro;odm.agn.bt_model=F25;ro.board.platform=mt6768;ro.build.version.release=14;ro.build.display.id=F25_v2.0.7;sys.oem_unlock_allowed=1;ro.boot.flash.locked=1;ro.boot.verifiedbootstate=green;ro.boot.slot_suffix=_a";
         const string OurPhone = "ro.product.vendor.model=F22Pro;odm.agn.bt_model=F25;ro.board.platform=mt6768;ro.build.version.release=17;ro.f25.update=22;ro.boot.flash.locked=0;ro.boot.verifiedbootstate=orange;ro.boot.slot_suffix=_a";
 
+        // an F21 Pro: an old one of its maker (its bootloader has the name of many others, so its partitions are looked at), and the newer board
+        const string OldF21 = "ro.product.vendor.model=F21 Pro;ro.product.model=F21 Pro;ro.product.vendor.device=k61v1_64_bsp;ro.board.platform=mt6761;ro.build.version.release=11;sys.oem_unlock_allowed=1;ro.boot.flash.locked=1;ro.boot.verifiedbootstate=green;ro.boot.slot_suffix=_a";
+        const string F21Super = "partition-size:super=100000000", F21Keys = "partition-size:md_udc=169a000", F21Parts = "parts=system_a,product_a,vendor_a,system_b,product_b";
+
         static void Phone(params string[] lines) { File.WriteAllLines(Path.Combine(fake, "phone.txt"), lines); App.Remove(Path.Combine(fake, "calls.txt")); }
         static string[] Calls { get { string f = Path.Combine(fake, "calls.txt"); return File.Exists(f) ? File.ReadAllLines(f).Where(x => !x.Contains("getvar") && !x.StartsWith("adb shell")).ToArray() : new string[0]; } }
         static string Phones(string k) { foreach (string l in File.ReadAllLines(Path.Combine(fake, "phone.txt"))) if (l.StartsWith(k + "=")) return l.Substring(k.Length + 1); return ""; }
@@ -96,6 +100,13 @@ namespace F25Flasher
             SystemVersion own = Store.Own(Path.Combine(work, "www", "23", "f25-23.img.xz"), v23, quiet);
             Is("a file that was published is known", own.Update + " " + (own.ImageSha == v23.ImageSha), "23 True");
             Is("another file is not taken for a system", TroubleOf(delegate { Store.Own(Path.Combine(work, "xz", "mixed-6.xz"), v23, quiet); }), "זה לא קובץ של המערכת");
+            // the other phone has versions of its own
+            Kind.Now = Kind.F21; App.Sources = new string[] { web + "none/", web + "22/" };
+            Is("nothing for the F21 is here", Store.Here(), null); Is("nor published in an old update", Store.Newest(), null);
+            App.Sources = new string[] { web + "22/", web + "23/" };
+            SystemVersion v21 = Store.Newest(); Yes("its file", v21 != null && v21.Url.Contains("f21-23"), v21 == null ? "" : v21.Url);
+            Store.Fetch(v21, quiet); SystemVersion h21 = Store.Here(); Yes("is kept beside those of the F25", h21 != null && h21.Image.Contains("F21") && h21.ImageSha == v21.ImageSha, h21 == null ? "" : h21.Image);
+            Kind.Now = Kind.F25; Is("and is none of them", Store.Here(), null);
             // no internet
             App.Sources = new string[] { "http://127.0.0.1:9/" };
             Is("without the internet", TroubleOf(delegate { Store.Newest(); }), "אין חיבור לאינטרנט");
@@ -136,7 +147,7 @@ namespace F25Flasher
             string seen, wipe = "fastboot --disable-verity --disable-verification flash vbmeta";
             Phone("mode=device", "props=" + NewPhone);
             Phone p = Look.Now(); Look.Details(p);
-            Is("a new phone", p.Mode + " " + p.Looks + " " + p.Ours + " " + p.Release + " " + p.Battery + " " + p.Unlocked + " " + p.UnlockAllowed + " " + p.Accounts, "Android True False 14 80 False True 0");
+            Is("a new phone", p.Mode + " " + (p.Is == Kind.F25) + " " + p.Ours + " " + p.Release + " " + p.Battery + " " + p.Unlocked + " " + p.UnlockAllowed + " " + p.Accounts, "Android True False 14 80 False True 0");
             Is("is flashed", Flash(true, out seen), "done");
             Is("after one press", seen, "VolumeUp,Nothing");
             string calls = string.Join("\n", Calls); Console.WriteLine(calls);
@@ -156,6 +167,26 @@ namespace F25Flasher
             Phone("mode=device", "props=" + NewPhone, "product=k68v1_64");
             Is("another phone is refused", Flash(true, out seen), "הטלפון הזה הוא לא F25");
             Is("and nothing was written to it", string.Join(",", Calls), "adb reboot bootloader,fastboot reboot");
+            // the F21
+            Phone("mode=device", "props=" + OldF21, "product=k61v1_64_bsp", F21Super, F21Keys, F21Parts);
+            Is("an F21 is refused while an F25 was chosen", Flash(true, out seen), "הטלפון הזה הוא לא F25");
+            Is("and nothing was written to it", string.Join(",", Calls), "adb reboot bootloader,fastboot reboot");
+            Kind.Now = Kind.F21;
+            Phone("mode=device", "props=" + OldF21, "product=k61v1_64_bsp", F21Super, F21Keys, F21Parts);
+            p = Look.Now(); Look.Details(p); Is("an F21", p.Mode + " " + (p.Is == Kind.F21) + " " + p.Ours + " " + p.Release, "Android True False 11");
+            Is("is flashed", Flash(true, out seen), "done");
+            calls = string.Join("\n", Calls); Console.WriteLine(calls);
+            order = new string[] { "adb reboot bootloader", "fastboot flashing get_unlock_ability", "fastboot flashing unlock", wipe, "  8388608 41-56-42-30", "fastboot erase userdata", "fastboot erase md_udc", "fastboot flash md_udc", "  23699456 ", "fastboot reboot fastboot",
+                               "fastboot delete-logical-partition product_a", "fastboot delete-logical-partition product_b", "fastboot delete-logical-partition system_b", "fastboot flash system ", "fastboot reboot" };
+            from = 0; missing = "";
+            foreach (string o in order) { int i = calls.IndexOf(o, from, StringComparison.Ordinal); if (i < 0) { missing = o; break; } from = i + 1; }
+            Is("in this order", missing, ""); Is("and nothing else", Calls.Length, order.Length);
+            Phone("mode=fastboot", "locked=no", "product=AGN_3224WPA_F21PRO_C3BW_MV3224_P0_V02", "parts=system_a,vendor_a"); Is("the newer board of it too", Flash(true, out seen), "done");
+            Phone("mode=fastboot", "locked=no", "product=k61v1_64_bsp", "partition-size:super=c0000000", F21Keys);
+            Is("another phone with the same chip is refused", Flash(true, out seen), "הטלפון הזה הוא לא F21"); Is("and nothing was written to it either", string.Join(",", Calls), "fastboot reboot");
+            Phone("mode=device", "props=" + NewPhone); Is("nor is an F25 flashed as an F21", Flash(true, out seen), "הטלפון הזה הוא לא F21");
+            Kind.Now = Kind.F25;
+
             Phone("mode=device", "props=" + NewPhone, "allowed=no");
             Is("a phone that does not allow it", Flash(true, out seen), "צריך להרשות את הפתיחה בטלפון");
             Yes("is started again as it was", Calls.Last() == "fastboot reboot" && seen == "", string.Join(",", Calls));

@@ -12,17 +12,41 @@ namespace F25Flasher
 {
     public enum Mode { None, NoDebugging, Unauthorized, Offline, Android, Recovery, NoDriver, Fastboot, Fastbootd, Many }
 
+    // The phones this version is made for, and what differs between them here
+    public sealed class Kind
+    {
+        public string Id, Name, Folder, Platform; public string[] Boards, Called; public long[] Room;
+        public string File { get { return Id.ToLowerInvariant() + "-update.txt"; } }      // what is published for it
+
+        public static readonly Kind F25 = new Kind
+        {
+            Id = "F25", Name = "Qin F25", Folder = "", Platform = "mt6768", Called = new string[] { "F25", "F22PRO" },      // the maker calls it "F22Pro" inside
+            Boards = new string[] { "AGN_4313R_RD_MX12832_69U_GMS" },
+            Room = new long[] { 6442450944, 5905580032, 5368709120, 4831838208 }
+        };
+        // two boards of it are sold. The first calls itself as many phones with that chip do, so its partitions are looked at too.
+        // Its image is always as large as the smaller board allows: no more room is needed
+        public static readonly Kind F21 = new Kind
+        {
+            Id = "F21", Name = "Qin F21 Pro", Folder = "F21", Platform = "mt6761", Called = new string[] { "F21" },
+            Boards = new string[] { "AGN_3224WPA_F21PRO_C3BW_MV3224_P0_V02" }, Room = new long[0]
+        };
+        public const string CommonBoard = "K61V1_64_BSP";
+        public static readonly Kind[] All = { F25, F21 };
+        public static Kind Now = F25;                         // the one that is flashed now
+        public static Kind Of(string id) { foreach (Kind k in All) if (k.Id == id) return k; return F25; }
+    }
+
     public sealed class Phone
     {
         public Mode Mode; public string Serial = "";
         // from Android
-        public string Model = "", Release = "", Build = "", Board = ""; public int Update, Battery = -1, Accounts; public bool? UnlockAllowed; public bool Locked, Ours, Looks;
+        public string Model = "", Release = "", Build = "", Board = ""; public int Update, Battery = -1, Accounts; public bool? UnlockAllowed; public bool Locked, Ours;
         // from its bootloader
         public string Product = "", Slot = ""; public bool? Unlocked; public bool? BatteryGood; public int Volts;
 
-        // the name of the board of the F25 in its bootloader. Nothing is written to a phone that says something else
-        public static readonly string[] Boards = { "AGN_4313R_RD_MX12832_69U_GMS" };
-        public bool IsF25 { get { return Array.IndexOf(Boards, Product.ToUpperInvariant()) >= 0; } }
+        // which one it is, or null. Nothing is written to a phone whose bootloader does not say what is expected
+        public Kind Is;
     }
 
     // One run of adb or fastboot
@@ -173,9 +197,9 @@ namespace F25Flasher
             int n; p.Update = int.TryParse(g("ro.f25.update"), out n) ? n : 0; p.Ours = p.Update > 0;
             string vendor = g("ro.product.vendor.model"), name = g("odm.agn.bt_model");
             p.Model = name != "" ? name : vendor != "" ? vendor : g("ro.product.model");
-            // the maker calls it "F22Pro" inside; which phone it really is, is what the bootloader says before anything is written
+            // (only how it looks: which phone it really is, is what the bootloader says before anything is written)
             string all = (name + " " + vendor + " " + g("ro.product.model") + " " + g("ro.product.vendor.device") + " " + g("ro.product.device")).ToUpperInvariant();
-            p.Looks = p.Board.ToLowerInvariant() == "mt6768" && (all.Contains("F25") || all.Contains("F22PRO"));
+            foreach (Kind k in Kind.All) if (p.Board.ToLowerInvariant() == k.Platform) foreach (string c in k.Called) if (all.Contains(c)) p.Is = k;
             p.UnlockAllowed = g("sys.oem_unlock_allowed") == "1" ? true : g("sys.oem_unlock_allowed") == "0" ? false : (bool?)null;
             p.Locked = g("ro.boot.flash.locked") != "0" && g("ro.boot.verifiedbootstate") != "orange";
             p.Unlocked = !p.Locked;
@@ -183,7 +207,7 @@ namespace F25Flasher
             Match b = Regex.Match(Cli.Adb(20, "-s", p.Serial, "shell", "dumpsys", "battery").Text, @"^\s*level: (\d+)", RegexOptions.Multiline);
             if (b.Success) p.Battery = int.Parse(b.Groups[1].Value, CultureInfo.InvariantCulture);
             p.Accounts = Regex.Matches(Cli.Adb(20, "-s", p.Serial, "shell", "dumpsys", "account").Text, @"Account \{name=[^}\n]*type=com\.google\}").Count > 0 ? 1 : 0;
-            App.Log("Android: model=" + p.Model + " vendor=" + vendor + " board=" + p.Board + " release=" + p.Release + " build=" + p.Build + " update=" + p.Update + " battery=" + p.Battery + " locked=" + p.Locked + " unlock allowed=" + p.UnlockAllowed + " looks=" + p.Looks + " Google account=" + (p.Accounts > 0));
+            App.Log("Android: model=" + p.Model + " vendor=" + vendor + " board=" + p.Board + " release=" + p.Release + " build=" + p.Build + " update=" + p.Update + " battery=" + p.Battery + " locked=" + p.Locked + " unlock allowed=" + p.UnlockAllowed + " is=" + (p.Is == null ? "?" : p.Is.Id) + " Google account=" + (p.Accounts > 0));
         }
 
         public static string Var(Phone p, string name)
@@ -196,10 +220,17 @@ namespace F25Flasher
         {
             if (p.Mode == Mode.Fastbootd || Var(p, "is-userspace") == "yes") { p.Mode = Mode.Fastbootd; p.Slot = Var(p, "current-slot").TrimStart('_'); return; }
             p.Product = Var(p, "product"); p.Slot = Var(p, "current-slot").TrimStart('_');
+            string board = p.Product.ToUpperInvariant(), sizes = "";
+            foreach (Kind k in Kind.All) if (Array.IndexOf(k.Boards, board) >= 0) p.Is = k;
+            if (board == Kind.CommonBoard)
+            {
+                sizes = Var(p, "partition-size:super").ToLowerInvariant().Replace("0x", "") + " " + Var(p, "partition-size:md_udc").ToLowerInvariant().Replace("0x", "");
+                if (sizes == "100000000 169a000") p.Is = Kind.F21;
+            }
             string u = Var(p, "unlocked"); p.Unlocked = u == "yes" ? true : u == "no" ? false : (bool?)null;
             string b = Var(p, "battery-soc-ok"); p.BatteryGood = b == "yes" ? true : b == "no" ? false : (bool?)null;
             Match m = Regex.Match(Var(p, "battery-voltage"), @"\d+"); if (m.Success) p.Volts = int.Parse(m.Value, CultureInfo.InvariantCulture);
-            App.Log("bootloader: product=" + p.Product + " unlocked=" + u + " slot=" + p.Slot + " battery=" + b + " " + p.Volts);
+            App.Log("bootloader: product=" + p.Product + (sizes == "" ? "" : " (" + sizes + ")") + " is=" + (p.Is == null ? "?" : p.Is.Id) + " unlocked=" + u + " slot=" + p.Slot + " battery=" + b + " " + p.Volts);
         }
     }
 }

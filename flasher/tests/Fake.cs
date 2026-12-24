@@ -62,6 +62,7 @@ static class Fake
             string k = a[3], r = null;
             if (k == "is-userspace") r = d ? "yes" : "no";
             else if (k == "product") r = d ? "F22Pro" : G("product", "AGN_4313R_RD_MX12832_69U_GMS");
+            else if (k.StartsWith("partition-size:") && !d) r = G(k, null);
             else if (k == "unlocked") r = locked ? "no" : "yes";
             else if (k == "current-slot") r = G("slot", "a");
             else if (k == "battery-soc-ok") r = G("soc", "yes");

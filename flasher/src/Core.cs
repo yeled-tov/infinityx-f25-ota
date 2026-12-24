@@ -18,7 +18,7 @@ namespace F25Flasher
 
     public static class App
     {
-        public const string Version = "1.0.0";
+        public const string Version = "1.1.0";
         public const string Name = "F25 צורב";
         public static string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "F25Flasher");
         public static string Beside = AppDomain.CurrentDomain.BaseDirectory;
@@ -110,7 +110,7 @@ namespace F25Flasher
         }
     }
 
-    // "name=value" lines: f25-update.txt, and the settings of the program
+    // "name=value" lines: f25-update.txt, f21-update.txt, and the settings of the program
     public sealed class Values
     {
         readonly Dictionary<string, string> v = new Dictionary<string, string>();
@@ -148,7 +148,7 @@ namespace F25Flasher
         public long Number(string k) { long n; return long.TryParse(this[k], NumberStyles.None, CultureInfo.InvariantCulture, out n) ? n : 0; }
     }
 
-    // One version of the system, as f25-update.txt describes it
+    // One version of the system, as f25-update.txt or f21-update.txt describes it
     public sealed class SystemVersion
     {
         public int Update; public string Android = "", Date = "", Url = "", Sha = "", ImageSha = ""; public long Size, ImageSize; public string Text = "";

@@ -35,7 +35,7 @@ Name: "he"; MessagesFile: "compiler:Languages\Hebrew.isl"
 
 [Messages]
 he.WelcomeLabel1=התקנת {#Name}
-he.WelcomeLabel2=התוכנה מעבירה טלפונים Qin F25 לאנדרואיד 17, צעד אחר צעד ובעברית.%n%nצריך כ־8 GB פנויים בכונן, וחיבור לאינטרנט להורדה הראשונה.
+he.WelcomeLabel2=התוכנה מעבירה טלפונים Qin F25 ו־Qin F21 Pro לאנדרואיד 17, צעד אחר צעד ובעברית.%n%nצריך כ־8 GB פנויים בכונן, וחיבור לאינטרנט להורדה הראשונה.
 he.FinishedLabel=התוכנה מותקנת. אפשר לפתוח אותה מהסמל שעל שולחן העבודה.
 
 [Files]

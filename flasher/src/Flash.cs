@@ -14,12 +14,12 @@ namespace F25Flasher
 
     public sealed class Flasher
     {
-        public static readonly string[] Steps = { "מעביר את הטלפון למצב צריבה", "מוודא שזה F25", "פותח את נעילת היצרן", "מוחק את מה שהיה בטלפון", "מכין את הטלפון למערכת החדשה", "צורב את המערכת", "מפעיל את הטלפון" };
+        public static readonly string[] Steps = { "מעביר את הטלפון למצב צריבה", "מוודא שזה הטלפון הנכון", "פותח את נעילת היצרן", "מוחק את מה שהיה בטלפון", "מכין את הטלפון למערכת החדשה", "צורב את המערכת", "מפעיל את הטלפון" };
         public const int Reboot = 0, Identify = 1, Unlock = 2, Erase = 3, Prepare = 4, System = 5, Start = 6;
         // how long each takes, more or less, in seconds
         public static readonly double[] Weight = { 15, 5, 20, 20, 30, 330, 5 };
 
-        readonly SystemVersion version; readonly bool erase; Phone phone;
+        readonly SystemVersion version; readonly bool erase; readonly Kind kind = Kind.Now; Phone phone;
         readonly Func<bool> stop;
         public Action<int, double, string> Say = delegate { };       // step, how much of it (0 to 1), a word about it
         public Action<Need> Wants = delegate { };                    // the person has to press something on the phone
@@ -88,7 +88,7 @@ namespace F25Flasher
 
         public void Work()
         {
-            App.Log("flashing " + version.Title + ", erase=" + erase);
+            App.Log("flashing " + kind.Id + " " + version.Title + ", erase=" + erase);
             // 1. the bootloader
             Say(Reboot, 0, "");
             if (phone.Mode == Mode.Android || phone.Mode == Mode.Recovery) { Answer a = Cli.Adb(20, "-s", phone.Serial, "reboot", "bootloader"); App.Log("adb reboot bootloader -> " + a.Code + " " + a.Text.Trim()); }
@@ -97,11 +97,12 @@ namespace F25Flasher
 
             // 2. is it the right phone?
             Say(Identify, 0, "");
-            if (!phone.IsF25)
+            if (phone.Is != kind)
             {
-                App.Log("not an F25: \"" + phone.Product + "\"");
+                App.Log("not an " + kind.Id + ": \"" + phone.Product + "\"");
                 Do(20, "reboot");
-                throw new Trouble("הטלפון הזה הוא לא F25", "הטלפון מזדהה בשם „" + (phone.Product == "" ? "לא ידוע" : phone.Product) + "”. שום דבר לא נכתב אליו והוא מופעל מחדש כרגיל. התוכנה מתאימה רק ל־Qin F25.");
+                throw new Trouble("הטלפון הזה הוא לא " + kind.Id, "הטלפון " + (phone.Is != null ? "הוא " + phone.Is.Name : "מזדהה בשם „" + (phone.Product == "" ? "לא ידוע" : phone.Product) + "”")
+                    + ". שום דבר לא נכתב אליו והוא מופעל מחדש כרגיל. " + (phone.Is != null ? "לוחצים „להתחלה” ובוחרים שם " + phone.Is.Id + "." : "במסך הראשון נבחר " + kind.Name + "."));
             }
             if (phone.BatteryGood == false) { Do(20, "reboot"); throw new Trouble("הסוללה חלשה מדי", "שום דבר לא נכתב לטלפון. טוענים אותו לפחות לחצי ומנסים שוב."); }
 
@@ -149,6 +150,9 @@ namespace F25Flasher
             string snap = Look.Var(phone, "snapshot-update-status");
             if (snap != "" && snap != "none") Do(60, "snapshot-update", "cancel");
             foreach (string x in new string[] { "product", "system_ext" }) if (Look.Var(phone, "is-logical:" + x + "_" + slot) == "yes") Do(60, "delete-logical-partition", x + "_" + slot);
+            // the F21 has room for one system only: what is left of another goes too
+            if (kind == Kind.F21) foreach (string x in new string[] { "product", "system_ext", "system" })
+                    { string n = x + (slot == "a" ? "_b" : "_a"); if (Look.Var(phone, "is-logical:" + n) == "yes") Do(60, "delete-logical-partition", n); }
 
             // 6. the system
             Say(System, 0, "הטלפון חייב להישאר מחובר");
@@ -169,7 +173,7 @@ namespace F25Flasher
             }, "flash", "system", version.Image), "הצריבה נכשלה");
             Say(System, 0.99, "");
             // room for the updates that come after this one
-            foreach (long size in new long[] { 6442450944, 5905580032, 5368709120, 4831838208 })
+            foreach (long size in kind.Room)
                 if (size <= version.ImageSize || Good(Do(60, "resize-logical-partition", "system_" + slot, size.ToString(CultureInfo.InvariantCulture)))) break;
 
             // 7.

@@ -87,13 +87,15 @@ namespace F25Flasher
             return Ui.Beside(Ui.Circle(icon, 34, brush, brush + "Soft"), Ui.Text("**" + f.Title + "**" + (f.Text == "" ? "" : "  ·  " + f.Text), 16), 14);
         }
 
+        static Found Other(Phone p) { return new Found("bad", "הטלפון הזה הוא " + p.Is.Id, "במסך הראשון נבחר " + Kind.Now.Id + ". לכל טלפון יש קובץ משלו."); }
+
         List<Found> Judge(Phone p)
         {
             List<Found> r = new List<Found>();
             if (p.Mode == Mode.Android)
             {
-                r.Add(p.Looks ? new Found("ok", "הטלפון הוא F25", p.Ours ? "כבר עם המערכת שלנו, עדכון " + p.Update : "אנדרואיד " + p.Release)
-                              : new Found("bad", "זה לא נראה כמו F25", "הטלפון מזדהה בשם " + Ui.En(p.Model == "" ? "?" : p.Model) + ". התוכנה מתאימה רק ל־Qin F25."));
+                r.Add(p.Is == Kind.Now ? new Found("ok", "הטלפון הוא " + p.Is.Id, p.Ours ? "כבר עם המערכת שלנו, עדכון " + p.Update : "אנדרואיד " + p.Release) : p.Is != null ? Other(p)
+                              : new Found("bad", "זה לא נראה כמו " + Kind.Now.Id, "הטלפון מזדהה בשם " + Ui.En(p.Model == "" ? "?" : p.Model) + ". התוכנה מתאימה רק ל־Qin F25 ול־Qin F21 Pro."));
                 if (p.Battery >= 0) r.Add(p.Battery >= 50 ? new Found("ok", "הסוללה טעונה", p.Battery + "%") : p.Battery >= 30 ? new Found("warn", "הסוללה חצי ריקה", p.Battery + "%. עדיף לטעון לפני שממשיכים.") : new Found("bad", "הסוללה חלשה", p.Battery + "%. טוענים לפחות ל־50% ולוחצים „בדיקה חוזרת”."));
                 if (p.Unlocked == true) r.Add(new Found("ok", "הטלפון פתוח לצריבה", ""));
                 else if (p.UnlockAllowed == false) r.Add(new Found("bad", "„ביטול נעילה של OEM” כבוי", "מדליקים אותו בטלפון: הגדרות ← מערכת ← אפשרויות למפתחים, ולוחצים „בדיקה חוזרת”."));
@@ -104,7 +106,7 @@ namespace F25Flasher
             else if (p.Mode == Mode.Fastbootd) r.Add(new Found("ok", "הטלפון מחובר", "באמצע צריבה קודמת. הדגם נבדק שוב לפני שכותבים משהו."));
             else
             {
-                r.Add(p.IsF25 ? new Found("ok", "הטלפון הוא F25", "במצב צריבה") : new Found("bad", "הטלפון הזה הוא לא F25", "הוא מזדהה בשם " + Ui.En(p.Product == "" ? "?" : p.Product) + "."));
+                r.Add(p.Is == Kind.Now ? new Found("ok", "הטלפון הוא " + p.Is.Id, "במצב צריבה") : p.Is != null ? Other(p) : new Found("bad", "הטלפון הזה הוא לא " + Kind.Now.Id, "הוא מזדהה בשם " + Ui.En(p.Product == "" ? "?" : p.Product) + "."));
                 if (p.BatteryGood != null) r.Add(p.BatteryGood == true ? new Found("ok", "הסוללה מספיקה", "") : new Found("bad", "הסוללה חלשה", "מכבים את הטלפון, טוענים אותו ומתחילים שוב."));
                 r.Add(p.Unlocked == true ? new Found("ok", "הטלפון פתוח לצריבה", "") : new Found("ok", "הטלפון עוד נעול", "באמצע תתבקשו ללחוץ על כפתור בטלפון."));
             }
@@ -129,7 +131,8 @@ namespace F25Flasher
             }
             Button next = Ui.Button("המשך", "Button", Agree, "next"), look = Ui.Button("בדיקה חוזרת", bad ? "Button" : "Second", Connect, "look-again");
             next.IsEnabled = false;
-            Button[] row = bad ? new Button[] { look, Ui.Button("חזרה", "Second", Connect, "back") } : new Button[] { next, look };
+            Kind other = p.Is != null && p.Is != Kind.Now ? p.Is : null;
+            Button[] row = other != null ? new Button[] { Ui.Button("מעבר ל־" + other.Id, "Button", delegate { Take(other); }, "switch"), Ui.Button("חזרה", "Second", Connect, "back") } : bad ? new Button[] { look, Ui.Button("חזרה", "Second", Connect, "back") } : new Button[] { next, look };
             int mine = Show(PCheck, bad ? "עוד לא אפשר להמשיך" : "הטלפון נמצא", bad ? "" : "בודקים שהכול מוכן לפני הצריבה.", Ui.Stack(18, Ui.Card(list, "Card", "Line", 22), choice), Report(), row);
             if (bad) return;
             file.Content = Row(new Found("busy", "בודק שהקובץ של המערכת שלם", use.Title));
@@ -226,7 +229,7 @@ namespace F25Flasher
         {
             System.Media.SystemSounds.Asterisk.Play();
             StackPanel what = all ? Ui.Stack(13,
-                    Do(1, "**מנתקים את הכבל.** הטלפון עולה עכשיו. בפעם הראשונה זה לוקח עד 5 דקות."),
+                    Do(1, "**מנתקים את הכבל.** הטלפון עולה עכשיו. בפעם הראשונה זה לוקח עד " + (Kind.Now == Kind.F21 ? 8 : 5) + " דקות."),
                     Do(2, "**בוחרים גרסה.** על הטלפון מופיע מסך לבחירת הגרסה, ומשם ממשיכים עם הלקוח."))
                 : Ui.Stack(13, Do(1, "**מנתקים את הכבל.** הטלפון עולה עם המערכת החדשה, ועם כל מה שהיה בו."));
             string counted = count == 1 ? "זה הטלפון הראשון שנצרב במחשב הזה." : "נצרבו במחשב הזה " + count + " טלפונים.";
