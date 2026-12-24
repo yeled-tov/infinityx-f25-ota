@@ -34,11 +34,13 @@ public class EditionReceiver extends BroadcastReceiver {
             say(c, i.getStringExtra("what"), i.getIntExtra("n", 0));
             return;
         }
-        if (action.equals("org.f25.settings.APN")) {
+        final boolean data = action.equals("org.f25.settings.DATA");
+        if (data || action.equals("org.f25.settings.APN")) {
             final PendingResult later = goAsync();
             new Thread(() -> {
                 try {
-                    Apn.ims(c, i.getStringExtra("net"));
+                    if (data) MobileData.set(c, i.getStringExtra("to"));
+                    else Apn.ims(c, i.getStringExtra("net"));
                 } finally {
                     later.finish();
                 }

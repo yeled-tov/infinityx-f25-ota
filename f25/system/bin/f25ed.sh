@@ -525,6 +525,8 @@ shortcuts() {
     pm path $SHORTCUTS > /dev/null 2>&1 && cmd overlay $w --user 0 $SHORTCUTS > /dev/null 2>&1
 }
 
+# the switch of the mobile data; the phone app takes nothing from us, so our own app does it (MobileData)
+data_to() { am broadcast --user 0 -f 0x20 -n "$PKG/.EditionReceiver" -a org.f25.settings.DATA --es to "$1"; }
 # turn WHAT ON OFF ITEM...: off while one of the items is blocked; back on if it was this that turned it off
 turn() {
     what=$1; on=$2; off=$3; shift 3
@@ -543,7 +545,7 @@ RADIO="no_change_wifi_state no_config_wifi no_add_wifi_config no_config_mobile_n
 radios() {
     for item in $RADIO; do restrict $item 0; done
     turn wifi 'cmd wifi set-wifi-enabled enabled || svc wifi enable' 'cmd wifi set-wifi-enabled disabled || svc wifi disable' no_wifi no_net
-    turn data 'svc data enable' 'svc data disable' no_data no_net
+    turn data 'data_to on' 'data_to off' no_data no_net
     turn bluetooth 'cmd bluetooth_manager enable' 'cmd bluetooth_manager disable' no_bluetooth
     turn location 'cmd location set-location-enabled true --user 0' 'cmd location set-location-enabled false --user 0' no_location
     turn camera 'cmd sensor_privacy disable 0 camera' 'cmd sensor_privacy enable 0 camera' no_camera
@@ -554,7 +556,7 @@ lend() {
     [ "$(edition)" -ge 2 ] && [ ! -f "$OWN/filter_first" ] && [ ! -f "$OWN/lent" ] || return
     touch "$OWN/lent"; chip open
     for item in $RADIO; do restrict $item 0; done
-    blocked no_data || blocked no_net && svc data enable
+    blocked no_data || blocked no_net && data_to on
 }
 take_back() { [ -f "$OWN/lent" ] || return; rm -f "$OWN/lent"; radios; restrictions; chip; }
 
@@ -775,7 +777,6 @@ facts() {
     n=0; for p in $(parts_open); do say "check: $p is open"; n=$((n + 1)); done
     echo "parts=$(grep -c . "$OWN/parts" 2> /dev/null)"; echo "parts_left=$n"
     echo "wifi=$(yes sh -c 'cmd wifi status | head -1 | grep -qi enabled')"
-    echo "data=$(settings get global mobile_data)"
     seen=" $(echo $(pm list packages --user 0 2> /dev/null | sed 's/^package://')) "; lost=0
     [ -f "$OWN/hidden" ] && while read -r p w; do case "$seen" in *" $p "*) say "check: $p is not hidden"; lost=$((lost + 1)) ;; esac; done < "$OWN/hidden"
     echo "hidden=$(cut -d' ' -f1 "$OWN/hidden" 2> /dev/null | sort -u | grep -c .)"; echo "shown=$lost"

@@ -143,13 +143,13 @@ is "made to measure, by the code" "$(edition) $(state no_wifi)$(state no_sms)$(s
 is "and other pages" "$(off Wifi Sources Sim Net Shortcut)" 10001
 is "without Wi-Fi only its rows are gone" "$(hides internet_settings wifi_mac_address top_level_network mobile_network_list tether_settings factory_reset radio_info_settings)" 1100001
 is "and mobile data has a tile again" "$(cat "$W/set/over")" "bt,flashlight,cell,hotspot,vpn,location,airplane,dns,sync"
-is "Wi-Fi stays off, the rest that was off is on again" "$(tr '\n' ' ' < "$W/sys/f25/off")$(grep -c 'svc data enable\|sensor_privacy disable' "$W/calls")" "wifi 2"
+is "Wi-Fi stays off, the rest that was off is on again" "$(tr '\n' ' ' < "$W/sys/f25/off")$(grep -c 'DATA --es to on\|sensor_privacy disable' "$W/calls")" "wifi 2"
 code $MENU; ask act=choose want=1
 is "a regular phone has all its pages and codes" "$(off Wifi Sources Sim Net Shortcut TestCodes) $(grep -c 'pm default-state --user 0 a.maker/.TestCodes' "$W/calls") $(last no_debugging_features)" "000000 1 0"
 is "a regular phone shows everything" "$(ls "$W/set" | grep -c f25_hide)$(ls "$W/sys/f25" "$W/set" | grep -cE '^(tiles|over)$')" 00
 is "a regular phone gets its Wi-Fi back" "$(edition) $(cat "$W/sys/f25/off")$(grep -c 'set-wifi-enabled enabled' "$W/calls")" "1 1"
 ed boot; ed boot
-is "and nobody turns it on again later" "$(grep -c 'set-wifi-enabled enabled\|svc data enable' "$W/calls")" 2
+is "and nobody turns it on again later" "$(grep -c 'set-wifi-enabled enabled\|DATA --es to on' "$W/calls")" 2
 code $MENU; ask act=choose want=2 no_wifi=1 no_sms=1
 
 rm -rf "$W/sys" "$W/app"; mkdir "$W/sys" "$W/app"; ed early; ed boot       # a factory reset

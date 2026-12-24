@@ -309,6 +309,12 @@ def after_reset():
     check('and the phone can be used', 'EditionActivity' not in front(), front())
 
 
+def mobile_data():
+    """the switch, for every SIM"""
+    got = dict(re.findall(r'^mobile_data(\d*)=(\d)', sh('settings list global').replace('\r', ''), re.M))
+    return set(v for k, v in got.items() if k) or set(got.values())      # a phone for two SIMs has one for each
+
+
 def blocks(kind):
     r, h = restrictions(), hidden()
     print('restrictions:', sorted(r))
@@ -340,6 +346,7 @@ def blocks(kind):
         check('no store, no camera', 'com.android.vending' in h and not re.search('camera|vending', ' '.join(icons)), icons)
         check('the messages stayed', 'messaging' in ' '.join(icons), icons)
         return
+    check('mobile data is off', mobile_data() == {'0'}, sh('settings list global | grep mobile_data'))
     check('no internet settings', {'no_config_wifi', 'no_config_mobile_networks', 'no_config_tethering', 'no_config_vpn'} <= r, r)
     check('no installing, no accounts, no reset', {'no_install_apps', 'no_modify_accounts', 'no_factory_reset'} <= r, r)
     check('an app has no network', not net())
@@ -1007,6 +1014,7 @@ def main():
         shot('10-open-again')
         r = restrictions()
         check('back to an open phone', not hidden() and not (r & {'no_config_wifi', 'no_install_apps', 'no_safe_boot'}), (hidden(), r))
+        check('mobile data is on again', '1' in mobile_data(), sh('settings list global | grep mobile_data; logcat -d -s f25ed | tail -5'))
         began = time.time()                           # Wi-Fi was only just switched on again and has to connect first
         # on the screen: Android itself gives no network to an app in the background (APP_BACKGROUND in dumpsys netpolicy)
         opened = sh('am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p com.android.chrome 2>&1'); time.sleep(8)

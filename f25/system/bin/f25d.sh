@@ -1089,7 +1089,7 @@ key_action() {
             if [ "$(settings get global bluetooth_on)" = 0 ]; then cmd bluetooth_manager enable; else cmd bluetooth_manager disable; fi ;;
         data)
             sh /system/bin/f25ed.sh is no_data no_net && return
-            if [ "$(settings get global mobile_data)" = 1 ]; then svc data disable; else svc data enable; fi ;;
+            am broadcast --user 0 -f 0x20 -n org.f25.settings/.EditionReceiver -a org.f25.settings.DATA --es to toggle ;;      # (MobileData)
     esac
 }
 
