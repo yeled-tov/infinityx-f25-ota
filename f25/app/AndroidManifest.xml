@@ -306,6 +306,11 @@
             <intent-filter android:priority="900">
                 <action android:name="android.intent.action.NEW_OUTGOING_CALL" />
             </intent-filter>
+            <!-- somebody emptied an app in the settings -->
+            <intent-filter>
+                <action android:name="android.intent.action.PACKAGE_DATA_CLEARED" />
+                <data android:scheme="package" />
+            </intent-filter>
         </receiver>
 
         <activity

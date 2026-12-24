@@ -29,6 +29,9 @@ F25Fix_Framework  (android, config_defaultAppPredictionService)
 F25Fix_NoShortcuts  (com.android.settings, res/xml/shortcuts.xml)
     An empty list. A long press on the icon of the settings offers Wi-Fi and the use of data, also on a phone where they are
     blocked. The only one here that is not always on: f25ed.sh switches it on where an edition blocks one of them.
+  com.mobisystems.office (MobiOffice, which the seller may put into a kosher phone)
+    The lists of its templates for texts, without "Flyer" and "Invitation": photos of people at a party. Off until f25ed.sh finds
+    the app in a blocked edition, with exactly the templates that these lists were made for.
 
 usage: fix_overlays.py --out DIR --key KEY.pk8 --cert CERT.pem [--sdk SDK]
 """
@@ -80,6 +83,30 @@ NO_SHORTCUTS = '''<?xml version="1.0" encoding="utf-8"?>
 '''
 
 
+# name, file, picture, upright picture: four lists of the app that belong together (12 there, these are 10 of them)
+OFFICE_DOCS = (
+    ('Certificate', 'Certificate.dotx', 'certificate_522_378', 'certificate'),
+    ('Cover Letter', 'Cover Letter.dotx', 'Cover Letter', 'cover_letter'),
+    ('CV (EU format)', 'CV (EU format).dotx', 'CV (EU format)', 'cv_eu_format'),
+    ('Essay', 'Essay.dotx', 'Essay', 'essay'),
+    ('Formal Letter', 'Formal Letter.dotx', 'Formal Letter', 'formal_letter'),
+    ('Greeting Card', 'Greeting Card.dotx', 'greeting_card_522_378', 'greeting_card'),
+    ('Informal Letter', 'Informal Letter.dotx', 'Informal Letter', 'informal_letter'),
+    ('Invoice', 'Invoice.dotx', 'invoice_522_378', 'invoice'),
+    ('Meeting Minutes', 'Meeting Minutes.dotx', 'Meeting Minutes', 'meeting_minutes'),
+    ('Resume', 'Resume.dotx', 'Resume', 'resume'),
+)
+
+
+def office_templates():
+    lists = (('names', '%s', 0), ('files', 'doc/%s', 1), ('screenshots', 'doc/%s.png', 2), ('screenshots_upright', 'doc/%s_large.png', 3))
+    out = ['<?xml version="1.0" encoding="utf-8"?>', '<resources>']
+    for name, form, k in lists:
+        out += ['    <string-array name="doc_theme_%s" translatable="false">' % name]
+        out += ['        <item>%s</item>' % (form % d[k]) for d in OFFICE_DOCS] + ['    </string-array>']
+    return '\n'.join(out + ['</resources>', ''])
+
+
 def manifest(target, pkg, always):
     return ('<?xml version="1.0" encoding="utf-8"?>\n'
             '<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="%s">\n'
@@ -125,6 +152,7 @@ def main():
     build(tools, jar, a.key, a.cert, a.out, 'Launcher', 'com.android.launcher3', {'values/values.xml': LAUNCHER_VALUES})
     build(tools, jar, a.key, a.cert, a.out, 'Framework', 'android', {'values/values.xml': FRAMEWORK_VALUES})
     build(tools, jar, a.key, a.cert, a.out, 'NoShortcuts', 'com.android.settings', {'xml/shortcuts.xml': NO_SHORTCUTS}, always=False)
+    build(tools, jar, a.key, a.cert, a.out, 'OfficeTemplates', 'com.mobisystems.office', {'values/values.xml': office_templates()}, always=False)
 
 
 if __name__ == '__main__':

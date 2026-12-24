@@ -262,7 +262,7 @@ case "$1" in
     install-write) for p in "$@"; do :; done; cat >> "$UNIT/session" ;;
     install-commit) x=$(cat "$UNIT/session"); rm -f "$UNIT/session"; echo "$x" > "$UNIT/apps/${x%%:*}"; echo Success ;;
     uninstall) rm -f "$UNIT/apps/$4" ;;
-    path) [ "$2" = --user ] || exit 0; [ -f "$UNIT/apps/$4" ] ;;
+    path) [ "$2" = --user ] || exit 0; [ "$4" = com.mobisystems.office ] && echo "package:$UNIT/mobi/base.apk"; [ -f "$UNIT/apps/$4" ] ;;
 esac
 E
 apps_are() { (cd "$W/apps" 2> /dev/null && cat * 2> /dev/null | tr '\n' ' '); }
@@ -286,6 +286,33 @@ printf 'a.notes:2 ' > "$W/base.apk"; python3 "$HERE/scripts/pack_apps.py" "$W/pa
 is "a newer file is installed over it" "$(apps_are) $(grep -c 'pm uninstall --user 0 a.notes' "$W/calls")" "a.notes:2   0"
 python3 "$HERE/scripts/pack_apps.py" "$W/pack" "3:an.office:$W/office.apk" > /dev/null; ed boot; rm -f "$W/pack"; ed boot
 is "what left the pack stays on the phone" "$(apps_are)$(cat "$W/sys/f25/allowed")" "a.notes:2  a.notes"
+
+# the office app, whose tour and templates show people (a stand-in with the same files inside)
+mobi() {      # NUMBER TOUR TEMPLATES
+    rm -rf "${W:?}/mobi"; mkdir -p "$W/mobi"; python3 - "$W/mobi/base.apk" "$@" <<'E'
+import io, json, sys, zipfile
+out, number, tour, count = sys.argv[1:]
+one = {'type': 'vc', 'parameter': [{'key': 'collection', 'value': json.dumps({tour: 'true'}, separators=(',', ':'))}]}
+inner = io.BytesIO()
+with zipfile.ZipFile(inner, 'w', zipfile.ZIP_DEFLATED) as z: z.writestr('GTM-AB1.json', json.dumps({'variable': [one, one]}))
+with zipfile.ZipFile(out, 'w') as z:
+    z.writestr('assets/GTM-AB1-%s.zip' % number, inner.getvalue())
+    for i in range(int(count)): z.writestr('assets/doc/A name (%d).%s' % (i, 'docx' if i == 4 else 'dotx'), b'x')
+    z.writestr('assets/doc/a.png', b'x')
+E
+}
+switches() { (cd "$F25ED_DATA/com.mobisystems.office/no_backup/configManager" 2> /dev/null && for f in *.json; do [ -f "$f" ] && echo "$f $(grep -o 'OnboardingEnabled[^,}]*' "$f" | tr -d '\\"' | tr '\n' ' ')"; done); }
+templates() { grep -o 'overlay [a-z]* --user 0 org.f25.fix.officetemplates' "$W/calls" | tail -1 | cut -d' ' -f2; }
+export F25ED_DATA=$W/data; mkdir -p "$W/data/com.mobisystems.office"; printf 'com.mobisystems.office:1' > "$W/office.apk"
+python3 "$HERE/scripts/pack_apps.py" "$W/pack" "3:com.mobisystems.office:$W/office.apk" > /dev/null
+mobi 1483 OnboardingEnabled 12; wipe 4; ed early; ed boot
+is "without the office nothing is written for it" "$(switches)$(templates)" disable
+code $MENU; ask act=choose want=3
+is "the office opens without its tour, and without the templates that show people" "$(switches) $(templates)" "GTM-AB1-1484.json OnboardingEnabled:false OnboardingEnabled:false  enable"
+rm -rf "${W:?}/data/com.mobisystems.office/no_backup"; ask act=cleared
+is "also after somebody emptied it" "$(switches)" "GTM-AB1-1484.json OnboardingEnabled:false OnboardingEnabled:false "
+mobi 1490 Another 13; rm -rf "${W:?}/data/com.mobisystems.office/no_backup"; ed boot
+is "another version, which is built differently, is left as it is" "$(switches) $(templates)" " disable"
 head -c 20000 /dev/urandom > "$W/pack"; wipe 3; ed early; ed boot
 is "a pack that is none is left alone" "$(edition) $(apps_are)" "4 "
 exit $bad

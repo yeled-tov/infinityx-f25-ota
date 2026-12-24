@@ -34,6 +34,15 @@ public class EditionReceiver extends BroadcastReceiver {
             say(c, i.getStringExtra("what"), i.getIntExtra("n", 0));
             return;
         }
+        if (action.equals(Intent.ACTION_PACKAGE_DATA_CLEARED)) {
+            // f25ed.sh, office: what it told this app is gone too
+            Uri u = i.getData();
+            if (u == null || !"com.mobisystems.office".equals(u.getSchemeSpecificPart())) return;
+            Map<String, String> m = new HashMap<>();
+            m.put("act", "cleared");
+            MainActivity.writeKv(Conf.file(c, "edition.req"), m);
+            return;
+        }
         final boolean data = action.equals("org.f25.settings.DATA");
         if (data || action.equals("org.f25.settings.APN")) {
             final PendingResult later = goAsync();

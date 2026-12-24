@@ -24,6 +24,7 @@ NEW=${F25ED_NEW:-/metadata/f25/new}                      # written by the progra
 CODES=${F25ED_CODES:-/system/etc/f25-codes}       # what the four codes of the dialer become (scripts/make_codes.py)
 PARTS=${F25ED_PARTS:-/system/etc/f25-parts}       # the pages of the settings behind what may be blocked (scripts/settings_parts.py)
 IMS=${F25ED_IMS:-/system/etc/f25-ims.apk.gz}      # MediaTek's part for calls over the network (VoLTE)
+DATA=${F25ED_DATA:-/data/user/0}                    # where the apps keep their own files
 PACK=${F25ED_PACK:-/dev/block/mapper/f25apps}     # apps that the seller put in with the program of the shop
 FILTER=${F25ED_FILTER:-/system/etc/f25-filter}   # which filter: where it is downloaded, its package, who signs it
 WMT=${F25ED_WMT:-/dev/wmtWifi}                    # the switch of the Wi-Fi chip in this phone
@@ -536,6 +537,30 @@ pack() {
     done < "$I.all"
     rm -f "$I.all"
 }
+# The office app (MobiOffice) shows pictures of people: a tour when it is opened for the first time, and two of its templates.
+# A phone with the seller's apps shows none of them. The tour is one of the switches in a list that the app has inside; a newer
+# list in the app's folder counts instead, so it gets the same list, one number higher, with this one switched off. What it
+# shows then is its page with the terms, which the customer still has to accept. The templates: an overlay with a shorter
+# list (scripts/fix_overlays.py), only for a version that has exactly the templates which that list was made for.
+OFFICE=com.mobisystems.office; TEMPLATES=org.f25.fix.officetemplates
+office() {
+    a=; grep -qxF $OFFICE "$OWN/allowed" 2> /dev/null &&
+        a=$(pm path --user 0 $OFFICE < /dev/null 2> /dev/null | sed -n 's/^package:\(.*base\.apk\)$/\1/p')
+    w=disable; [ -n "$a" ] && [ "$(unzip -l "$a" 'assets/doc/*' 2> /dev/null | grep -c '\.do[ct]x$')" = 12 ] && w=enable
+    pm path $TEMPLATES > /dev/null 2>&1 && cmd overlay $w --user 0 $TEMPLATES > /dev/null 2>&1
+    d=$DATA/$OFFICE; [ -n "$a" ] && [ -d "$d" ] || return 0
+    n=$(unzip -l "$a" 'assets/GTM-*.zip' 2> /dev/null | sed -n 's|.* assets/\(GTM-[A-Z0-9]*-[0-9]*\)\.zip$|\1|p' | head -1)
+    v=${n##*-}; [ -n "$v" ] || { say "the office app has no list of switches, its tour stays"; return 0; }
+    to=$d/no_backup/configManager; f=$to/${n%-*}-$((v + 1)).json
+    [ -s "$f" ] && return 0
+    mkdir -p "$to"; unzip -p "$a" "assets/$n.zip" > "$OWN/office.zip" 2> /dev/null
+    unzip -p "$OWN/office.zip" 2> /dev/null | sed 's/\\"OnboardingEnabled\\":\\"true\\"/\\"OnboardingEnabled\\":\\"false\\"/g' > "$f"
+    rm -f "$OWN/office.zip"
+    if ! grep -q 'OnboardingEnabled\\":\\"false' "$f"; then rm -f "$f"; say "the tour of the office app was not found"; return 0; fi
+    chown "$(stat -c '%u:%g' "$d")" "$d/no_backup" "$to" "$f"; chmod 771 "$d/no_backup"; chmod 700 "$to"; chmod 600 "$f"
+    chcon "$(stat -c '%C' "$d")" "$d/no_backup" "$to" "$f" 2> /dev/null
+    say "the office app opens without its tour"
+}
 pack_note() { grep -v -e "^$1 " -e "^$1\$" "$2" > "$2.new" 2> /dev/null; mv -f "$2.new" "$2"; }      # forgets it in this list
 
 # The pages behind what is blocked do not open either, from wherever somebody asks for them: a shortcut of an icon, a widget,
@@ -645,6 +670,7 @@ enforce() {
     firewall
     restrict no_uninstall_apps 0; restrict no_install_apps 0
     pack
+    office
     apps $1
     player
     shortcuts
@@ -923,6 +949,7 @@ app_put() {
         *Success*)
             grep -qxF "$app" "$OWN/allowed" 2> /dev/null || echo "$app" >> "$OWN/allowed"
             apps                                         # a browser that was installed is hidden like any other
+            [ "$app" = $OFFICE ] && office
             if grep -q "^$app " "$OWN/hidden"; then why=hidden; else why=ok; fi ;;
         *) why=$(printf '%s' "$out" | sed -n 's/.*\[\([A-Z_]*\).*/\1/p' | head -1); why=${why:-other} ;;
     esac
@@ -939,6 +966,7 @@ request() {
         apps_list) apps_on && apks | give apks ;;
         apps_look) apps_on && app_look "$(val path "$q")" ;;
         apps_put) apps_on && app_put "$(val package "$q")" ;;
+        cleared) office ;;                                 # the customer emptied the app; it is as on its first day
         apps_close) apps_on && { apps_close; toast apps_off; } ;;
         choose) choose "$q" ;;
         check) facts | give check ;;
