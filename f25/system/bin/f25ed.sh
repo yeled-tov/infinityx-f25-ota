@@ -255,6 +255,8 @@ tiles() {
         cmd overlay enable --user 0 $TILES_OVERLAY > /dev/null 2>&1
         [ "$(offered)" = "$offer" ] || say "the list of tiles could not be changed"
     fi
+    # another edition was chosen: from the panel as it was before the first one, or what is open now would not come back
+    if [ "$1" = new ]; then was=$(val was "$f"); now=${was:-$now}; fi
     # what is in the panel. Where only one of Wi-Fi and mobile data is blocked, the other gets the place of "internet"
     [ -n "$now" ] || now=internet,bt,flashlight,dnd,airplane,rotation,battery,screenrecord
     case ",$now," in *,internet,*)
@@ -587,7 +589,7 @@ enforce() {
     radios
     restrictions
     chip
-    tiles
+    tiles $1
     say "edition $(edition) is in force, $(cut -d" " -f1 "$OWN/hidden" | sort -u | grep -c .) apps hidden"
 }
 

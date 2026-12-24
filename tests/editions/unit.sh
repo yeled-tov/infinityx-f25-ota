@@ -173,6 +173,9 @@ ask act=choose want=2 no_wifi=1
 is "mobile data in the place of the internet" "$(cat "$W/set/sysui_qs_tiles")" "cell,bt,flashlight"
 code $MENU; ask act=choose want=1
 is "and an open phone has its own tiles again" "$(cat "$W/set/sysui_qs_tiles")" "internet,bt,flashlight"
+code $MENU; ask act=choose want=4; is "a kosher phone has none for a network" "$(cat "$W/set/sysui_qs_tiles")" "bt,flashlight"
+code $MENU; ask act=choose want=2 no_data=1; is "one with Wi-Fi after it gets its tile back" "$(cat "$W/set/sysui_qs_tiles")" "wifi,bt,flashlight"
+ed boot; is "and keeps it" "$(cat "$W/set/sysui_qs_tiles")" "wifi,bt,flashlight"
 
 # the kosher phone with a player: with text messages, or without
 for t in 0 1; do
