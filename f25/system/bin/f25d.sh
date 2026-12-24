@@ -913,17 +913,26 @@ net_list() {
 # The root of this version is only for this service, no app can see it. Only a phone whose owner also put Magisk on it has
 # something to hide, and Magisk does it itself (DenyList): here it only hears from whom.
 magisk_bin() { for m in /debug_ramdisk/magisk /sbin/magisk /data/adb/magisk/magisk /data/adb/magisk/magisk64 /data/adb/magisk/magisk32; do [ -x "$m" ] && { echo "$m"; return 0; }; done; return 1; }
+ROOT_NEXT=/dev/f25d.magisk                  # what was asked now begins with the next start
 magisk_kv() { "$M" --sqlite "SELECT value FROM settings WHERE key='$1'" 2> /dev/null | sed -n 's/^value=//p'; }
 root_state() {
     ensure_dir || return 0
     t=$DIR/.root.tmp
-    if M=$(magisk_bin) && ver=$("$M" -v 2> /dev/null) && [ -n "$ver" ]; then
+    if M=$(magisk_bin) && ver=$("$M" -V 2> /dev/null | tr -cd '0-9') && [ -n "$ver" ]; then
         # the names of the apps that were allowed to use root: they lose it when they are hidden from
         uids=" $("$M" --sqlite "SELECT uid FROM policies WHERE policy=2" 2> /dev/null | sed -n 's/^uid=//p' | tr '\n' ' ') "
         allowed=$(pm list packages -U 2> /dev/null | tr -d '\r' | while read -r p u; do case "$uids" in *" ${u#uid:} "*) printf '%s,' "${p#package:}" ;; esac; done)
-        on=$(magisk_kv denylist)
-        echo "magisk=${ver%%:*}"; echo "on=${on:-0}"; on=$(magisk_kv zygisk); echo "zygisk=${on:-0}"
-        echo "hidden=$("$M" --denylist ls 2> /dev/null | cut -d'|' -f1 | grep -v '^isolated$' | sort -u | tr '\n' ',' | sed 's/,$//')"
+        hidden=$("$M" --denylist ls 2> /dev/null | cut -d'|' -f1 | grep -v '^isolated$' | sort -u)
+        # Magisk says that it hides also when it does not: one too old for this Android does nothing. So look at what the
+        # chosen apps that are running now really have in front of them
+        on=0; "$M" --denylist status > /dev/null 2>&1 && on=1
+        for p in $hidden; do
+            [ $on = 1 ] && i=$(pidof "$p") || continue
+            i=${i%% *}; { [ -e "/proc/$i/root/system/bin/su" ] || grep -q magisk "/proc/$i/mounts"; } && { on=0; : ; break; }
+        done
+        echo "magisk=$((ver / 1000)).$((ver % 1000 / 100))"; echo "on=$on"; on=$(magisk_kv denylist); echo "asked=${on:-0}"
+        [ -f "$ROOT_NEXT" ] && echo "restart=1"
+        echo "hidden=$(echo $hidden | tr ' ' ',')"
         echo "allowed=${allowed%,}"
     else echo "magisk="; fi > "$t"
     own "$t"; mv -f "$t" "$DIR/root"
@@ -936,7 +945,8 @@ root_set() {
     for p in $want; do echo "$is" | grep -qxF "$p" || "$M" --denylist add "$p" > /dev/null 2>&1; done
     for p in $is; do echo "$want" | grep -qxF "$p" || "$M" --denylist rm "$p" > /dev/null 2>&1; done
     # Magisk hides through Zygisk, which begins with the next start
-    [ "$(magisk_kv zygisk)" = 1 ] || "$M" --sqlite "REPLACE INTO settings (key,value) VALUES('zygisk',1)" > /dev/null 2>&1
+    [ "$(magisk_kv zygisk)" = 1 ] && [ "$(magisk_kv denylist)" = 1 ] || : > "$ROOT_NEXT"
+    "$M" --sqlite "REPLACE INTO settings (key,value) VALUES('zygisk',1)" > /dev/null 2>&1
     "$M" --denylist enable > /dev/null 2>&1
     [ "$(magisk_kv denylist)" = 1 ] || "$M" --sqlite "REPLACE INTO settings (key,value) VALUES('denylist',1)" > /dev/null 2>&1
     say "Magisk is hidden from: $(echo $want | cut -c1-300)"

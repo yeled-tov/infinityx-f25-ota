@@ -46,7 +46,6 @@ public class RootActivity extends CardsActivity {
     private Map<String, String> state;                   // what f25d answered; empty = no answer
     private Map<String, String> apps;                    // label -> package
     private int waited;
-    private boolean restart;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -143,10 +142,12 @@ public class RootActivity extends CardsActivity {
         if (magisk == null || magisk.isEmpty()) return;    // nothing else to hide
 
         final Set<String> hidden = list("hidden"), allowed = list("allowed");
-        final boolean works = "1".equals(state.get("on")) && "1".equals(state.get("zygisk"));
+        boolean asked = "1".equals(state.get("asked")) && !hidden.isEmpty(), works = asked && "1".equals(state.get("on")), restart = asked && "1".equals(state.get("restart"));
         card(R.string.rh_magisk);
-        mark(works && !restart ? GOOD : NOTE, getString(restart ? R.string.rh_restart : works ? R.string.rh_on : R.string.rh_off, magisk),
-                restart || works ? "" : getString(R.string.rh_off_sum));
+        if (restart) mark(NOTE, getString(R.string.rh_restart), "");
+        else if (works) mark(GOOD, getString(R.string.rh_on, magisk), "");
+        else if (asked) mark(BAD, getString(R.string.rh_fails, magisk), getString(R.string.rh_fails_sum));
+        else mark(NOTE, getString(R.string.rh_off, magisk), getString(R.string.rh_off_sum));
         final Map<String, String> all = installed();
         if (restart) button(R.string.rh_restart_now, v -> Conf.request(this, "reboot_req"));
         button(R.string.rh_all, v -> {
@@ -182,7 +183,6 @@ public class RootActivity extends CardsActivity {
     }
 
     private void put(Collection<String> want) {
-        if (!"1".equals(state.get("zygisk"))) restart = true;       // f25d turns it on, and it begins with the next start
         List<String> sorted = new ArrayList<>(want);
         Collections.sort(sorted);
         MainActivity.writeKv(Conf.file(this, "root.want"), Collections.singletonMap("hide", String.join(",", sorted)));

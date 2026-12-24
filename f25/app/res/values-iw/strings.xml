@@ -625,6 +625,8 @@
     <string name="rh_on">Magisk %1$s מוסתר מהאפליקציות המסומנות</string>
     <string name="rh_off">Magisk %1$s לא מוסתר מאף אפליקציה</string>
     <string name="rh_off_sum">בוחרים כאן ממי להסתיר. בפעם הראשונה צריך גם הפעלה מחדש.</string>
+    <string name="rh_fails">Magisk %1$s לא מצליח להסתיר את עצמו</string>
+    <string name="rh_fails_sum">הוא כנראה ישן מדי לאנדרואיד הזה. מעדכנים אותו באפליקציה שלו, או מסירים אותו שם לגמרי: הגרסה הזאת לא צריכה אותו.</string>
     <string name="rh_restart">ההסתרה תתחיל אחרי הפעלה מחדש</string>
     <string name="rh_restart_now">להפעיל מחדש עכשיו</string>
     <string name="rh_all">להסתיר מכל האפליקציות</string>

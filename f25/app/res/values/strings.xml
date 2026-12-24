@@ -623,6 +623,8 @@
     <string name="rh_on">Magisk %1$s is hidden from the apps that are switched on</string>
     <string name="rh_off">Magisk %1$s is not hidden from any app</string>
     <string name="rh_off_sum">Choose here from whom to hide it. The first time the phone also has to restart.</string>
+    <string name="rh_fails">Magisk %1$s does not manage to hide</string>
+    <string name="rh_fails_sum">It is probably too old for this Android. Update it in its own app, or remove it there completely: this version does not need it.</string>
     <string name="rh_restart">It will be hidden after a restart</string>
     <string name="rh_restart_now">Restart now</string>
     <string name="rh_all">Hide from all apps</string>
