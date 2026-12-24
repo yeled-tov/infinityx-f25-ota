@@ -633,15 +633,24 @@ def search_settings():
         sh('input keyevent HOME; am force-stop com.google.android.settings.intelligence; am force-stop com.android.settings; am start -W -a android.settings.SETTINGS')
         until(lambda: find('earch settings', False), 20); tap('earch settings', 2, False)       # the field a person taps
         until(lambda: 'intelligence' in front(), 20); time.sleep(2)
-        sh("input text '%s'" % word.replace(' ', '%s')); time.sleep(3)
-        sh('input keyevent ESCAPE'); time.sleep(1)                                               # the keyboard hides what it finds
-        return [t for t in texts() if t.lower() != word]
-    check('the search finds a page', until(lambda: any('Dark theme' in t for t in found('dark theme')), 90), (front(), texts()))
+        typed = lambda: any(t.lower() == word for t in texts())
+        for _ in range(4):
+            sh("input text '%s'" % word.replace(' ', '%s'))
+            if until(typed, 6):
+                break
+            tap('earch settings', 0, False)                                                       # the field had no focus yet
+        else:
+            return None                                                                          # nothing was searched: no answer
+        time.sleep(2); said = texts()
+        if 'mInputShown=true' in sh('dumpsys input_method'):                                      # the keyboard hides what it finds
+            sh('input keyevent ESCAPE'); time.sleep(1); said += texts()
+        return [t for t in said if t.lower() != word]
+    check('the search finds a page', until(lambda: any('Dark theme' in t for t in found('dark theme') or []), 90), (front(), texts()))
     shot('q-search')
-    check('and the access points of the SIM', any('ccess point' in t for t in found('access point')), texts())
+    check('and the access points of the SIM', any('ccess point' in t for t in found('access point') or []), texts())
     for word in ('wifi', 'hotspot', 'tethering', 'mobile data', 'data usage', 'vpn', 'developer', 'wireless debugging', 'google', 'add account', 'reset'):
-        said = found(word); hits = [t for t in said if BLOCKED.search(t)]
-        check('it does not find: ' + word, not hits, said)
+        said = found(word); hits = [t for t in said or [] if BLOCKED.search(t)]
+        check('it does not find: ' + word, said is not None and not hits, said)
         if hits:
             shot('q-' + word.replace(' ', '-'))
     sh('input keyevent HOME')
