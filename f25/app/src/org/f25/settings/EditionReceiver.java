@@ -34,6 +34,17 @@ public class EditionReceiver extends BroadcastReceiver {
             say(c, i.getStringExtra("what"), i.getIntExtra("n", 0));
             return;
         }
+        if (action.equals("org.f25.settings.APN")) {
+            final PendingResult later = goAsync();
+            new Thread(() -> {
+                try {
+                    Apn.ims(c, i.getStringExtra("net"));
+                } finally {
+                    later.finish();
+                }
+            }).start();
+            return;
+        }
         final String code;
         if (action.equals(Intent.ACTION_NEW_OUTGOING_CALL)) {
             String number = i.getStringExtra(Intent.EXTRA_PHONE_NUMBER);

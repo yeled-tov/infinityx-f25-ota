@@ -7,6 +7,8 @@
     BIND_APPWIDGET         GoogleWeather keeps an instance of Google's widget, the way into Google's weather screen
     CONTROL_INCALL_EXPERIENCE  RingService is told about calls whatever the dialer is, to notice the phone being turned over
     MODIFY_PHONE_STATE         and may then silence the ringing
+    READ_SEARCH_INDEXABLES     CheckActivity asks Settings which rows it leaves out
+    WRITE_APN_SETTINGS         Apn looks for the access point of VoLTE, and adds it where a network has none
 -->
 <permissions>
     <privapp-permissions package="org.f25.settings">
@@ -15,5 +17,7 @@
         <permission name="android.permission.BIND_APPWIDGET" />
         <permission name="android.permission.CONTROL_INCALL_EXPERIENCE" />
         <permission name="android.permission.MODIFY_PHONE_STATE" />
+        <permission name="android.permission.READ_SEARCH_INDEXABLES" />
+        <permission name="android.permission.WRITE_APN_SETTINGS" />
     </privapp-permissions>
 </permissions>

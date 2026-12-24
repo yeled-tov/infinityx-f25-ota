@@ -3,6 +3,7 @@ package org.f25.settings;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.database.Cursor;
 import android.location.LocationManager;
 import android.net.Uri;
 import android.os.Bundle;
@@ -39,6 +40,7 @@ public class CheckActivity extends CardsActivity {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private Map<String, String> facts;                       // the answer of f25ed.sh; empty when none came
     private Boolean reached;                                 // was there a way to the internet?
+    private volatile int rowsLeft;                           // blocked rows that Settings itself does not leave out; -1: no answer
     private int waited, wrong, round;
 
     @Override
@@ -61,9 +63,12 @@ public class CheckActivity extends CardsActivity {
         Conf.file(this, "check").delete();
         MainActivity.writeKv(Conf.file(this, "edition.req"), java.util.Collections.singletonMap("act", "check"));
         new Thread(() -> {
+            final int left = rowsLeft();
             final boolean yes = reach("8.8.8.8", 53) || reach("1.1.1.1", 443) || reach("2606:4700:4700::1111", 443);
             handler.post(() -> {
-                if (mine == round) reached = yes;
+                if (mine != round) return;
+                rowsLeft = left;
+                reached = yes;
             });
         }).start();
         handler.removeCallbacks(wait);
@@ -80,6 +85,22 @@ public class CheckActivity extends CardsActivity {
             else handler.postDelayed(this, 400);
         }
     };
+
+    /** The search of the settings asks Settings which rows it leaves out; a Settings without our change would not know ours. */
+    private int rowsLeft() {
+        java.util.Set<String> out = new java.util.HashSet<>();
+        try (Cursor q = getContentResolver().query(Uri.parse("content://com.android.settings/settings/non_indexables_key"), null, null, null, null)) {
+            if (q == null) return -1;
+            while (q.moveToNext()) out.add(q.getString(0));
+        } catch (RuntimeException e) {                       // also a SecurityException
+            android.util.Log.e("f25ed", "Settings does not say which rows it leaves out", e);
+            return -1;
+        }
+        String ours = Settings.Global.getString(getContentResolver(), "f25_hide");
+        int left = 0;
+        for (String row : (ours == null ? "" : ours).split(",")) if (!row.isEmpty() && !out.contains(row)) left++;
+        return left;
+    }
 
     private static boolean reach(String address, int port) {
         try (Socket s = new Socket()) {
@@ -199,7 +220,7 @@ public class CheckActivity extends CardsActivity {
         if (edition >= 2) {
             line(restricted("no_safe_boot", "no_add_user", "no_add_managed_profile"), getString(R.string.ck_safe), "");
             int rows = number(facts.get("rows"));
-            line(rows > 0 && "0".equals(facts.get("rows_left")) && "0".equals(facts.get("tiles")), getString(R.string.ck_rows), getString(R.string.ck_rows_sum, rows));
+            line(rows > 0 && rowsLeft == 0 && "0".equals(facts.get("tiles")), getString(R.string.ck_rows), getString(R.string.ck_rows_sum, rows));
             int parts = number(facts.get("parts"));
             line(parts > 0 && "0".equals(facts.get("parts_left")), getString(R.string.ck_parts, parts), getString(R.string.ck_parts_sum));
             if (facts.containsKey("chip") && says("chip")) line(true, getString(R.string.ck_chip), "");

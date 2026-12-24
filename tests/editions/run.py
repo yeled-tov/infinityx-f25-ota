@@ -639,6 +639,27 @@ def build_number():
         check('the icon of the settings has its shortcuts', any('wifi' in x for x in got), (got, sh('cmd shortcut get-shortcuts --user 0 --flags 8 com.android.settings | head -20')))
 
 
+def access_point():
+    """the access point of VoLTE: added once for a network that has none, and never beside one that is there"""
+    def rows(net):
+        return sh("content query --uri content://telephony/carriers --projection apn:type --where \"numeric='%s' and type like '%%ims%%'\"" % net).count('Row:')
+
+    def ask(net):
+        sh('am broadcast --user 0 -f 0x20 -n %s/.EditionReceiver -a org.f25.settings.APN --es net %s' % (PKG, net)); time.sleep(2)
+    known = re.search(r'numeric=(\d+)', sh("content query --uri content://telephony/carriers --projection numeric --where \"type like '%ims%'\" | head -1"))
+    new = '42598'                                         # no such network
+    check('no access point there yet', rows(new) == 0)
+    ask(new)
+    check('it is added', rows(new) == 1, sh('logcat -d -s f25ed | tail -3'))
+    ask(new)
+    check('and once only', rows(new) == 1)
+    if known:
+        before = rows(known.group(1)); ask(known.group(1))
+        check('a network that has one keeps it', rows(known.group(1)) == before, (known.group(1), before))
+    ask("1' or 1=1")
+    sh("content delete --uri content://telephony/carriers --where \"numeric='%s'\"" % new)
+
+
 BLOCKED = re.compile(r"wi[-\u2011\u2010]?fi|hotspot|tether|mobile data|data (usage|saver|warning)|cellular|\bvpn\b|private dns|\bapn\b|access point name|developer options"
                      r"|usb debugging|wireless debugging|erase all|factory reset|unknown apps|add account|add a user|guest|private space|google play|chrome|youtube|browser|internet", re.I)
 # "this is blocked" is what they may say
@@ -941,6 +962,7 @@ def main():
 
     if KIND == 'open':
         build_number()
+        access_point()
     # the codes, typed in the dialer
     dial('13579')
     check('a wrong code opens nothing', 'Edition' not in front(), front())

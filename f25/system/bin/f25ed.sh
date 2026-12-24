@@ -455,18 +455,14 @@ volte() {
 }
 
 # The access point of VoLTE. The system knows it for the large networks; for a SIM of another one it is added, as the button
-# in the Treble app does. Waits for the SIM.
+# in the Treble app does. Waits for the SIM; the app looks and adds (Apn), because no app may hand us the rows of an answer.
 volte_apn() {
     [ "$(edition)" != 0 ] && [ -s "$IMS" ] && pm path com.mediatek.ims > /dev/null 2>&1 || return
     n=0
     until case "$(getprop gsm.sim.operator.numeric)" in *[0-9][0-9][0-9][0-9][0-9]*) true ;; *) false ;; esac; do n=$((n + 1)); [ $n -gt 90 ] && return; sleep 2; done
     for net in $(getprop gsm.sim.operator.numeric | tr ',' ' '); do
         case "$net" in *[!0-9]*|''|????) continue ;; esac
-        content query --uri content://telephony/carriers --projection _id:type --where "numeric=$net and type like '%ims%'" 2> /dev/null | grep -q '^Row' && continue
-        mnc=${net#???}
-        content insert --uri content://telephony/carriers --bind name:s:IMS --bind apn:s:ims --bind type:s:ims --bind numeric:s:$net \
-            --bind mcc:s:"${net%"$mnc"}" --bind mnc:s:"$mnc" --bind protocol:s:IPV4V6 --bind roaming_protocol:s:IPV4V6 --bind carrier_enabled:i:1 > /dev/null 2>&1 &&
-            say "an access point for VoLTE was added for $net"
+        am broadcast --user 0 -f 0x20 -n "$PKG/.EditionReceiver" -a org.f25.settings.APN --es net "$net" > /dev/null 2>&1
     done
 }
 
@@ -782,9 +778,6 @@ facts() {
     [ -f "$OWN/hidden" ] && while read -r p w; do case "$seen" in *" $p "*) say "check: $p is not hidden"; lost=$((lost + 1)) ;; esac; done < "$OWN/hidden"
     echo "hidden=$(cut -d' ' -f1 "$OWN/hidden" 2> /dev/null | sort -u | grep -c .)"; echo "shown=$lost"
     if [ "$(settings get global f25_hide)" = null ]; then echo rows=0; else echo "rows=$(settings get global f25_hide | tr ',' '\n' | grep -c .)"; fi
-    # the search of the settings tells which rows Settings itself leaves out: a Settings without our change would not know ours
-    n=0; out=" $(echo $(content query --uri content://com.android.settings/settings/non_indexables_key 2> /dev/null | sed -n 's/^Row: [0-9]* [a-z_]*=//p')) "
-    for i in $(settings get global f25_hide | tr ',' ' '); do case "$i" in null) ;; *) case "$out" in *" $i "*) ;; *) n=$((n + 1)) ;; esac ;; esac; done; echo "rows_left=$n"
     t=0; here=",$(settings get secure sysui_qs_tiles),$(offered),"; for i in $(tiles_gone); do case "$here" in *",$i,"*) t=$((t + 1)) ;; esac; done; echo "tiles=$t"
     echo "keep=$(yes cmp "$ST" "$KEEP/edition")"
     echo "adb=$(settings get global adb_enabled)"

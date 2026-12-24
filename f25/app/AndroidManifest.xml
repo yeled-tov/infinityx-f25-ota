@@ -35,6 +35,8 @@
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
     <!-- writing the numbers of the contacts alike (ContactsFixActivity); asked for there -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <uses-permission android:name="android.permission.READ_SEARCH_INDEXABLES" />
+    <uses-permission android:name="android.permission.WRITE_APN_SETTINGS" />
     <uses-permission android:name="android.permission.WRITE_CONTACTS" />
 
     <!-- the app list for "open an app" -->
