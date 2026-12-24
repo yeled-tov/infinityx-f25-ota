@@ -1007,8 +1007,8 @@ net_online() {
     dumpsys connectivity networks 2> /dev/null | sed -n 's/^ *NetworkAgentInfo{.*Capabilities: \([A-Z_&]*\).*/\&\1\&/p' \
         | grep '&NOT_VPN&' | grep '&INTERNET&' | grep -q '&VALIDATED&'
 }
-# Google's app can answer only after it was updated from the store, and not at all where it is blocked: until then the
-# long press is the translation's, also with internet.
+# Google's app can answer only after it was updated from the store. Until then the long press is the translation's, also
+# with internet.
 google_answers() {
     cmd package query-activities --brief --user 0 -a android.app.contextualsearch.action.LAUNCH_CONTEXTUAL_SEARCH 2> /dev/null \
         | grep -q 'com.google.android.googlequicksearchbox/'

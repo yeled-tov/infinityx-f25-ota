@@ -165,8 +165,8 @@ HOLD = "smali_classes2/com/android/quickstep/util/ContextualSearchStateManager.s
 
 def hold(src_dir):
     """The launcher lets the long press through only if Google's own app can answer it. The Google app that comes with
-    the phone cannot, until it was updated, and in some editions it is not there at all, so the translation on the
-    phone never opened either. Any app that answers counts now; who gets the press is the system's decision (f25d.sh)."""
+    the phone cannot, until it was updated from the store, so on a new phone the translation on the phone never opened
+    either. Any app that answers counts now; who gets the press is the system's decision (f25d.sh)."""
     path = os.path.join(src_dir, *HOLD.split("/"))
     if not os.path.isfile(path):
         print("patch_strip: the launcher has no %s" % HOLD)
