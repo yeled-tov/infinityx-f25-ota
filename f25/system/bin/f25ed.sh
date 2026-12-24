@@ -395,25 +395,28 @@ apps() {
 
 # apps (uid 10000 and up) get no network at all, or none over Wi-Fi / the mobile network. Calls over the network (VoLTE)
 # belong to the system and go on. The chain oem_out is the place Android keeps for the maker of the phone.
+wall() {
+    apps="-m owner --uid-owner 10000-999999999"
+    echo "*filter"; echo ":f25net - [0:0]"; echo ":f25fwd - [0:0]"
+    echo "-A f25net -o lo -j RETURN"
+    # every way out, whatever it is: also a network cable or a phone over Bluetooth
+    { offline || [ -f "$OWN/filter_first" ]; } && echo "-A f25net $apps -j REJECT"
+    blocked no_wifi && echo "-A f25net -o wlan+ $apps -j REJECT"
+    blocked no_data && { echo "-A f25net -o ccmni+ $apps -j REJECT"; echo "-A f25net -o rmnet+ $apps -j REJECT"; }
+    [ -n "$1" ] && echo "-A f25net -m owner --uid-owner $1 -j REJECT"
+    # and nothing goes through this phone to another one
+    { offline || blocked no_hotspot; } && echo "-A f25fwd -j REJECT"
+    echo COMMIT
+}
 firewall() {
+    u=; blocked no_gms && u=$(gms_uid)
     for t in iptables ip6tables; do
-        $t -w -N f25net 2> /dev/null
-        $t -w -F f25net 2> /dev/null || { say "no $t"; continue; }
+        # both lists in one go. Emptied and filled again rule by rule, they would let everything through for a moment.
+        wall "$u" | $t-restore -w --noflush || { say "no $t"; continue; }
         parent=oem_out; $t -w -L oem_out -n > /dev/null 2>&1 || parent=OUTPUT
         $t -w -C $parent -j f25net 2> /dev/null || $t -w -I $parent -j f25net
-        apps="-m owner --uid-owner 10000-999999999"
-        $t -w -A f25net -o lo -j RETURN
-        # every way out, whatever it is: also a network cable or a phone over Bluetooth
-        { offline || [ -f "$OWN/filter_first" ]; } && $t -w -A f25net $apps -j REJECT
-        blocked no_wifi && $t -w -A f25net -o wlan+ $apps -j REJECT
-        blocked no_data && $t -w -A f25net -o ccmni+ $apps -j REJECT
-        blocked no_data && $t -w -A f25net -o rmnet+ $apps -j REJECT
-        blocked no_gms && { u=$(gms_uid); [ -n "$u" ] && $t -w -A f25net -m owner --uid-owner "$u" -j REJECT; }
-        # and nothing goes through this phone to another one
-        $t -w -N f25fwd 2> /dev/null; $t -w -F f25fwd 2> /dev/null
         parent=oem_fwd; $t -w -L oem_fwd -n > /dev/null 2>&1 || parent=FORWARD
         $t -w -C $parent -j f25fwd 2> /dev/null || $t -w -I $parent -j f25fwd
-        { offline || blocked no_hotspot; } && $t -w -A f25fwd -j REJECT
     done
 }
 
@@ -438,6 +441,10 @@ shut() {
     if { blocked no_data || blocked no_net; } && [ -z "$(getprop ro.com.android.mobiledata)" ]; then setprop ro.com.android.mobiledata false; fi
     n=0; until iptables -w -L oem_out -n > /dev/null 2>&1 || [ $n -gt 60 ]; do n=$((n + 1)); sleep 0.3; done
     firewall
+    # the F21 has the file of its Wi-Fi chip only some seconds later
+    mediatek || return
+    n=0; until [ -e "$WMT" ] || [ $n -gt 60 ]; do n=$((n + 1)); sleep 0.3; done
+    chip
 }
 
 # Calls over the network. Israel's networks closed 2G and 3G, so without VoLTE a phone cannot call; and VoLTE needs a part of

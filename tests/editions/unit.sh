@@ -4,6 +4,7 @@
 SH=${1:-mksh}; ED=$(cd "$(dirname "$0")/../.." && pwd)/f25/system/bin/f25ed.sh
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT; mkdir "$W/bin"
 for c in pm am cmd settings svc log dpm iptables ip6tables chown chcon getprop reboot; do printf '#!/bin/sh\necho "%s $*" >> "%s/calls"\nexit 0\n' $c "$W" > "$W/bin/$c"; done
+for c in iptables ip6tables; do printf '#!/bin/sh\nsed "s/^/%s: /" >> "%s/calls"\n' $c "$W" > "$W/bin/$c-restore"; done
 # these two remember: what is hidden is written with one and looked up with it again
 export UNIT=$W
 cat > "$W/bin/settings" <<'E'
@@ -239,7 +240,7 @@ is "the filter does not go by another choice" "$(edition) $(state phase)" "5 fil
 rm -rf "${W:?}/sys" "${W:?}/app" "${W:?}/owner"; mkdir "$W/sys" "$W/app"; ed early; ed boot
 is "after a factory reset the filter comes first" "$(edition) $(state filter_first)" "5 1"
 # (once before Android is up, and once after)
-is "and nothing else has the internet" "$(grep -c '^iptables -w -A f25net -m owner --uid-owner 10000-999999999 -j REJECT' "$W/calls")" 2
+is "and nothing else has the internet" "$(grep -c '^iptables: -A f25net -m owner --uid-owner 10000-999999999 -j REJECT' "$W/calls")" 2
 ed filter-get; ask act=filter_again
 is "then the phone goes on" "$(state filter_first)$(state phase) $(cat "$W/owner")" "restarting a.filter/.Admin"
 new; rm -f "${W:?}/owner"; ed early; ed boot; owner "echo 'there are already some accounts on the device'"; ed filter-get
