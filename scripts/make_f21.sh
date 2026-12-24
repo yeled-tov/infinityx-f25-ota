@@ -4,6 +4,7 @@
 #   - the settings app calls itself "F21" (built with F25_PHONE=F21)
 #   - features the vendor declares by mistake are taken back (f21/features.xml)
 #   - the system's network program is one that this phone's kernel can work with (scripts/patch_bpf.py, f21/f21net.sh)
+#   - its graphics chip is woken before the screen's service comes to it (f21/f21gpu.rc)
 #   - updates on the phone take a slot of 4 GiB, as phh-ota had it, not 6: a phone of 32 GB has less to spare
 # Everything else that differs is decided on the phone by ro.board.platform (mt6761): f25d.sh, f25keys, Phone.java, rw-system.sh.
 # usage: make_f21.sh SYSTEM.img OUT.img F21SETTINGS.apk
@@ -24,6 +25,7 @@ echo "$NET/netd.o /system/etc/f21/netd.o 0644" >> "$L"
 echo "$NET/netd.o.sha256 /system/etc/f21/netd.o.sha256 0644" >> "$L"
 echo "$HERE/../f21/f21net.sh /system/bin/f21net.sh 0755" >> "$L"
 echo "$HERE/../f21/f21net.rc /system/etc/init/f21net.rc 0644" >> "$L"
+echo "$HERE/../f21/f21gpu.rc /system/etc/init/f21gpu.rc 0644" >> "$L"
 bash "$HERE/inject_files.sh" "$OUT" "$L"
 rm -rf "$L" "$NET"
 [ "$(stat -c %s "$OUT")" = $BYTES ]

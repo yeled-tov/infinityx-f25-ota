@@ -1,0 +1,6 @@
+# Qin F21 Pro: the graphics chip takes its own program (/vendor/firmware/rgx.fw) from whoever opens it first, with that one's
+# permissions. When the screen's service (surfaceflinger) comes before the phone maker's memory service, the file is refused
+# to it, the chip stays in a "bad state", and the phone does not get past its first picture. Which of the two is first is a
+# matter of luck at every start. So it is opened here, before both of them, by one who may read the file.
+on load-bpf-programs
+    exec u:r:phhsu_daemon:s0 root graphics -- /system/bin/sh -c ": < /dev/dri/renderD128"
