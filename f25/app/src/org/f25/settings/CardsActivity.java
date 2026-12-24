@@ -24,6 +24,8 @@ import android.widget.TextView;
 
 /** A page of rounded cards, the look of all F25 settings. A page fills itself in build(), again whenever it is shown. */
 abstract class CardsActivity extends Activity {
+    protected static final int GOOD = 0xFF1E8E3E, BAD = 0xFFD93025, NOTE = 0xFFE37400;
+
     protected int accent, primary, secondary;
     protected LinearLayout page, root;                 // the scrolling column, and the card being filled
     private ScrollView scroll;
@@ -190,6 +192,23 @@ abstract class CardsActivity extends Activity {
         });
         root.addView(g);
         return g;
+    }
+
+    /** a line with a sign: good, bad, or worth knowing */
+    protected final void mark(int colour, String title, String more) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(5), 0, dp(5));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(24), dp(24));
+        lp.setMarginEnd(dp(12));
+        View b = badge(colour == GOOD ? R.drawable.ic_ed_done : R.drawable.ic_ed_lock, colour, 24);
+        row.addView(b, lp);
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        texts.addView(text(title, 15, false, primary));
+        if (!more.isEmpty()) texts.addView(text(more, 12, false, colour == BAD ? BAD : secondary));
+        row.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        root.addView(row);
     }
 
     // ---------------------------------------------------------------- the pages of the editions

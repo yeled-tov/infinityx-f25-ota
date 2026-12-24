@@ -33,7 +33,6 @@ import java.util.TreeSet;
  * see (its firewall, the hidden apps, the copy that survives a reset). Opened from the menu behind the shop's code.
  */
 public class CheckActivity extends CardsActivity {
-    private static final int GOOD = 0xFF1E8E3E, BAD = 0xFFD93025, NOTE = 0xFFE37400;
     private static final String[] YOUTUBE = {"com.google.android.youtube", "com.google.android.apps.youtube.music", "com.google.android.apps.youtube.kids"};
     private static final String[] SEARCH = {"com.google.android.googlequicksearchbox", "com.google.android.apps.bard", "com.google.android.apps.searchlite"};
 
@@ -212,9 +211,9 @@ public class CheckActivity extends CardsActivity {
             card(R.string.ck_volte);
             line(says("ims"), getString(says("ims") ? R.string.ck_ims : R.string.ck_ims_no), "");
             // no SIM and no reception are not a fault of the phone
-            if (says("ims_on")) line(GOOD, R.drawable.ic_ed_done, getString(R.string.ck_ims_on), "");
-            else if (!String.valueOf(facts.get("sim")).contains("LOADED")) line(NOTE, R.drawable.ic_ed_lock, getString(R.string.ck_no_sim), getString(R.string.ck_no_sim_sum));
-            else line(NOTE, R.drawable.ic_ed_lock, getString(R.string.ck_ims_off), getString(R.string.ck_ims_off_sum));
+            if (says("ims_on")) mark(GOOD, getString(R.string.ck_ims_on), "");
+            else if (!String.valueOf(facts.get("sim")).contains("LOADED")) mark(NOTE, getString(R.string.ck_no_sim), getString(R.string.ck_no_sim_sum));
+            else mark(NOTE, getString(R.string.ck_ims_off), getString(R.string.ck_ims_off_sum));
         }
 
         card(R.string.ck_root);
@@ -250,23 +249,7 @@ public class CheckActivity extends CardsActivity {
 
     private void line(boolean ok, String title, String more) {
         if (!ok) wrong++;
-        line(ok ? GOOD : BAD, ok ? R.drawable.ic_ed_done : R.drawable.ic_ed_lock, title, more);
-    }
-
-    private void line(int colour, int icon, String title, String more) {
-        LinearLayout row = new LinearLayout(this);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, dp(5), 0, dp(5));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(24), dp(24));
-        lp.setMarginEnd(dp(12));
-        View b = badge(icon, colour, 24);
-        row.addView(b, lp);
-        LinearLayout texts = new LinearLayout(this);
-        texts.setOrientation(LinearLayout.VERTICAL);
-        texts.addView(text(title, 15, false, primary));
-        if (!more.isEmpty()) texts.addView(text(more, 12, false, colour == BAD ? BAD : secondary));
-        row.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        root.addView(row);
+        mark(ok ? GOOD : BAD, title, more);
     }
 
     private static int number(String s) {

@@ -80,6 +80,7 @@ jobs:
         if: steps.go.outputs.run == 'true'
         run: |
           bash scripts/test_hebday.sh
+          bash scripts/test_numbers.sh
           bash tests/updates.sh
 
       - name: Free disk space

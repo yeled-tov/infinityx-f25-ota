@@ -145,7 +145,7 @@ public class MainActivity extends Activity {
 
     static Map<String, String> readKv(File f) {
         Map<String, String> m = new LinkedHashMap<>();
-        for (String line : readText(f, 16384).split("\n")) {
+        for (String line : readText(f, 65536).split("\n")) {
             int eq = line.indexOf('=');
             if (eq > 0) m.put(line.substring(0, eq).trim(), line.substring(eq + 1).trim());
         }
@@ -636,6 +636,8 @@ public class MainActivity extends Activity {
         if (!EditionActivity.isBlocked(this, "no_wifi", "no_net")) linkRow(R.string.wfc_title, R.string.wfc_summary,
                 "android.settings.WIFI_CALLING_SETTINGS", Settings.ACTION_DATA_ROAMING_SETTINGS);
 
+        openRow(R.string.cf_title, R.string.cf_link_sum, new Intent(this, ContactsFixActivity.class));
+
         card(R.string.sec_quiet);
         openRow(R.string.modes_title, R.string.modes_link_sum, new Intent(this, ModesActivity.class));
         if (Phone.feelsMotion(this)) {
@@ -657,6 +659,7 @@ public class MainActivity extends Activity {
 
         card(R.string.sec_other);
         if (!EditionActivity.isBlocked(this, "no_gms")) switchRow(R.string.cts_title, R.string.cts_summary, "cts");
+        if (!EditionActivity.isBlocked(this, "no_gms")) openRow(R.string.rh_title, R.string.rh_link_sum, new Intent(this, RootActivity.class));
         switchRow(R.string.pcs_title, R.string.pcs_summary, "pcs_fix");
         switchRow(R.string.ui_title, R.string.ui_summary, "ui_boost");
         return scroll;

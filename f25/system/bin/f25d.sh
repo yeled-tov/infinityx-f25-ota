@@ -768,6 +768,8 @@ ota_requests() {
     req_new lower_req && { ( ring_lower ) < /dev/null > /dev/null 2>&1 & }
     req_new full_req && { : > "$FULL"; loop charge 0; charge_apply; }
     req_new net_req && net_list
+    req_new root_req && root_state
+    req_new root_set && { root_set; root_state; }
     req_new reboot_req && do_reboot
     req_new check_req && start_bg ota_check
     req_new auto_req && start_bg ota_check auto
@@ -905,6 +907,39 @@ net_list() {
     t=$DIR/.networks.tmp
     { wifi_ssid; echo; cmd wifi list-networks 2> /dev/null | sed -n 's/^[0-9][0-9]*  *\(.*[^ ]\)  *[^ ][^ ]*$/\1/p' | sort -u; } > "$t"
     own "$t"; mv -f "$t" "$DIR/networks"
+}
+
+# ---------- hiding Magisk, for the app ----------
+# The root of this version is only for this service, no app can see it. Only a phone whose owner also put Magisk on it has
+# something to hide, and Magisk does it itself (DenyList): here it only hears from whom.
+magisk_bin() { for m in /debug_ramdisk/magisk /sbin/magisk /data/adb/magisk/magisk /data/adb/magisk/magisk64 /data/adb/magisk/magisk32; do [ -x "$m" ] && { echo "$m"; return 0; }; done; return 1; }
+magisk_kv() { "$M" --sqlite "SELECT value FROM settings WHERE key='$1'" 2> /dev/null | sed -n 's/^value=//p'; }
+root_state() {
+    ensure_dir || return 0
+    t=$DIR/.root.tmp
+    if M=$(magisk_bin) && ver=$("$M" -v 2> /dev/null) && [ -n "$ver" ]; then
+        # the names of the apps that were allowed to use root: they lose it when they are hidden from
+        uids=" $("$M" --sqlite "SELECT uid FROM policies WHERE policy=2" 2> /dev/null | sed -n 's/^uid=//p' | tr '\n' ' ') "
+        allowed=$(pm list packages -U 2> /dev/null | tr -d '\r' | while read -r p u; do case "$uids" in *" ${u#uid:} "*) printf '%s,' "${p#package:}" ;; esac; done)
+        on=$(magisk_kv denylist)
+        echo "magisk=${ver%%:*}"; echo "on=${on:-0}"; on=$(magisk_kv zygisk); echo "zygisk=${on:-0}"
+        echo "hidden=$("$M" --denylist ls 2> /dev/null | cut -d'|' -f1 | grep -v '^isolated$' | sort -u | tr '\n' ',' | sed 's/,$//')"
+        echo "allowed=${allowed%,}"
+    else echo "magisk="; fi > "$t"
+    own "$t"; mv -f "$t" "$DIR/root"
+}
+root_set() {
+    M=$(magisk_bin) || return 0
+    [ -f "$DIR/root.want" ] || return 0
+    want=$(grep -m1 '^hide=' "$DIR/root.want" | cut -d= -f2 | tr ',' '\n' | grep -E '^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$')
+    is=$("$M" --denylist ls 2> /dev/null | cut -d'|' -f1 | grep -v '^isolated$' | sort -u)
+    for p in $want; do echo "$is" | grep -qxF "$p" || "$M" --denylist add "$p" > /dev/null 2>&1; done
+    for p in $is; do echo "$want" | grep -qxF "$p" || "$M" --denylist rm "$p" > /dev/null 2>&1; done
+    # Magisk hides through Zygisk, which begins with the next start
+    [ "$(magisk_kv zygisk)" = 1 ] || "$M" --sqlite "REPLACE INTO settings (key,value) VALUES('zygisk',1)" > /dev/null 2>&1
+    "$M" --denylist enable > /dev/null 2>&1
+    [ "$(magisk_kv denylist)" = 1 ] || "$M" --sqlite "REPLACE INTO settings (key,value) VALUES('denylist',1)" > /dev/null 2>&1
+    say "Magisk is hidden from: $(echo $want | cut -c1-300)"
 }
 
 # ---------- the ringer, for the app (Android ignores it from an app that is not on the screen) ----------

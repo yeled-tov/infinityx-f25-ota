@@ -33,6 +33,9 @@
     <!-- the self-check (CheckActivity): it tries to reach the internet, and looks whether hidden apps are really gone -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+    <!-- writing the numbers of the contacts alike (ContactsFixActivity); asked for there -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <uses-permission android:name="android.permission.WRITE_CONTACTS" />
 
     <!-- the app list for "open an app" -->
     <queries>
@@ -303,6 +306,15 @@
             </intent-filter>
         </receiver>
 
+        <activity
+            android:name=".ContactsFixActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation"
+            android:exported="false"
+            android:label="@string/cf_title" />
+        <activity
+            android:name=".RootActivity"
+            android:exported="false"
+            android:label="@string/rh_title" />
         <activity
             android:name=".TranslateSettingsActivity"
             android:exported="false"
