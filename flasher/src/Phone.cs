@@ -201,7 +201,9 @@ namespace F25Flasher
             string all = (name + " " + vendor + " " + g("ro.product.model") + " " + g("ro.product.vendor.device") + " " + g("ro.product.device")).ToUpperInvariant();
             foreach (Kind k in Kind.All) if (p.Board.ToLowerInvariant() == k.Platform) foreach (string c in k.Called) if (all.Contains(c)) p.Is = k;
             p.UnlockAllowed = g("sys.oem_unlock_allowed") == "1" ? true : g("sys.oem_unlock_allowed") == "0" ? false : (bool?)null;
-            p.Locked = g("ro.boot.flash.locked") != "0" && g("ro.boot.verifiedbootstate") != "orange";
+            // our system tells apps that the phone is locked (banks ask), but it only starts on one that is open. What the
+            // bootloader says is read before anything is written
+            p.Locked = !p.Ours && g("ro.boot.flash.locked") != "0" && g("ro.boot.verifiedbootstate") != "orange";
             p.Unlocked = !p.Locked;
             p.Slot = g("ro.boot.slot_suffix").TrimStart('_');
             Match b = Regex.Match(Cli.Adb(20, "-s", p.Serial, "shell", "dumpsys", "battery").Text, @"^\s*level: (\d+)", RegexOptions.Multiline);

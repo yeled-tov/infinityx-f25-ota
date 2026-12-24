@@ -16,7 +16,7 @@ namespace F25Flasher
         static string TroubleOf(Action a) { try { a(); return ""; } catch (Trouble t) { return t.Title; } }
 
         const string NewPhone = "ro.product.vendor.model=F22Pro;ro.product.model=F22Pro;ro.product.vendor.device=F22Pro;odm.agn.bt_model=F25;ro.board.platform=mt6768;ro.build.version.release=14;ro.build.display.id=F25_v2.0.7;sys.oem_unlock_allowed=1;ro.boot.flash.locked=1;ro.boot.verifiedbootstate=green;ro.boot.slot_suffix=_a";
-        const string OurPhone = "ro.product.vendor.model=F22Pro;odm.agn.bt_model=F25;ro.board.platform=mt6768;ro.build.version.release=17;ro.f25.update=22;ro.boot.flash.locked=0;ro.boot.verifiedbootstate=orange;ro.boot.slot_suffix=_a";
+        const string OurPhone = "ro.product.vendor.model=F22Pro;odm.agn.bt_model=F25;ro.board.platform=mt6768;ro.build.version.release=17;ro.f25.update=22;ro.boot.flash.locked=1;ro.boot.verifiedbootstate=green;sys.oem_unlock_allowed=0;ro.boot.slot_suffix=_a";
 
         // an F21 Pro: an old one of its maker (its bootloader has the name of many others, so its partitions are looked at), and the newer board
         const string OldF21 = "ro.product.vendor.model=F21 Pro;ro.product.model=F21 Pro;ro.product.vendor.device=k61v1_64_bsp;ro.board.platform=mt6761;ro.build.version.release=11;sys.oem_unlock_allowed=1;ro.boot.flash.locked=1;ro.boot.verifiedbootstate=green;ro.boot.slot_suffix=_a";
