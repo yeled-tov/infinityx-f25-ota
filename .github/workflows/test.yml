@@ -21,6 +21,7 @@ jobs:
           bash scripts/test_hebday.sh
           bash scripts/test_numbers.sh
           bash scripts/test_f21net.sh
+          bash scripts/test_f21key.sh
           mkdir -p out
           bash scripts/build_f25keys.sh out/f25keys
           K=$(mktemp -d)

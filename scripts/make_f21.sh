@@ -9,6 +9,7 @@
 #   - nothing is drawn blurred: its graphics chip is too weak for that
 #   - Android leaves the light of the keys alone, f25keys switches it (scripts/f21_light.py)
 #   - its graphics chip is woken before the screen's service comes to it (f21/f21gpu.rc)
+#   - a phone with a PIN can be opened: a mistake in the maker's part for the keys is corrected at every start (f21/f21key.sh)
 #   - updates on the phone take a slot of 4 GiB, as phh-ota had it, not 6: a phone of 32 GB has less to spare
 # Everything else that differs is decided on the phone by ro.board.platform (mt6761): f25d.sh, f25keys, Phone.java, rw-system.sh.
 # usage: make_f21.sh SYSTEM.img OUT.img F21SETTINGS.apk
@@ -47,6 +48,8 @@ echo "$NET/mtk-kpd.kl /system/usr/keylayout/mtk-kpd.kl 0644" >> "$L"
 echo "$HERE/../f21/f21net.sh /system/bin/f21net.sh 0755" >> "$L"
 echo "$HERE/../f21/f21net.rc /system/etc/init/f21net.rc 0644" >> "$L"
 echo "$HERE/../f21/f21gpu.rc /system/etc/init/f21gpu.rc 0644" >> "$L"
+echo "$HERE/../f21/f21key.sh /system/bin/f21key.sh 0755" >> "$L"
+echo "$HERE/../f21/f21key.rc /system/etc/init/f21key.rc 0644" >> "$L"
 bash "$HERE/inject_files.sh" "$OUT" "$L"
 rm -rf "$L" "$NET"
 [ "$(stat -c %s "$OUT")" = $BYTES ]
