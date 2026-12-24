@@ -220,6 +220,29 @@ ui_apply() {
     if [ "$(last ui)" != "$want" ]; then remember ui "$want"; say "ui boost=$want"; fi
 }
 
+# ---------- apps that open fast ----------
+# No app of this system comes compiled: Android runs it word by word until a night on the charger, some days later, and an
+# update makes even that void. So the ones that everybody opens are compiled here, once after every update, one by one and in
+# the background. (Settings on the F21: from 1.4 seconds to 1.2, the dialer from 1.0 to 0.7.) What was compiled already, by
+# Android or by the Play Store, is left as it is: they go by what this phone's user really opens.
+FAST="com.android.launcher3 org.f25.settings com.android.settings com.android.dialer com.google.android.dialer com.google.android.contacts
+com.android.contacts com.android.messaging com.google.android.apps.messaging com.google.android.deskclock com.android.deskclock
+org.lineageos.aperture org.lineageos.glimpse com.google.android.permissioncontroller com.google.android.calendar
+com.google.android.calculator com.android.calculator2"
+compiled() {   # the state of all apps, a line for each: PACKAGE STATUS
+    dumpsys package dexopt 2> /dev/null | awk '/^ *\[[a-zA-Z0-9_.]+\]$/ { gsub(/[][ ]/, ""); p = $0; next }
+        p != "" && /status=/ { sub(/.*status=/, ""); sub(/[],].*/, ""); print p, $0; p = "" }'
+}
+fast_apps() {
+    all=$(compiled); n=0
+    for p in $FAST $(settings get secure default_input_method 2> /dev/null | cut -d/ -f1); do
+        case "$(echo "$all" | grep -m1 -F "$p " | cut -d' ' -f2)" in verify|extract|run-from-apk*|assume-verified) ;; *) continue ;; esac
+        while in_call || [ -d "$LOCK" ]; do sleep 60; done
+        cmd package compile -m speed -p PRIORITY_BACKGROUND "$p" > /dev/null 2>&1 && n=$((n + 1))
+    done
+    [ $n = 0 ] || say "compiled $n apps, so that they open faster"
+}
+
 # ---------- the phone's name: the F25 reports itself as "F22Pro" (Duoqin's factory model id) ----------
 # Only the names people see change (device name: Settings, Quick Share, the PC, Bluetooth default). The model id
 # itself (ro.product.model) stays: TrustKernel's keybox check (/vendor/bin/tee_check_keybox) reads it.
@@ -1119,6 +1142,7 @@ case "$1" in
         cc_refresh
         ota_boot
         hebdate_refresh
+        ( sleep 75; fast_apps ) < /dev/null > /dev/null 2>&1 &
         # look for new updates a few minutes after boot and then twice a day
         ( sleep 240; while true; do pif_sync; hebdate_refresh; start_bg ota_check quiet; sleep 43200; done ) < /dev/null > /dev/null 2>&1 &
         while true; do

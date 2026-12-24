@@ -25,6 +25,8 @@ import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
@@ -80,7 +82,11 @@ public class KeysActivity extends Activity {
 
     private final Map<Integer, String[]> map = new LinkedHashMap<>();
     private int longMs = 500, doubleMs = 300, lightMs = 5000;
-    private static final int LONG = 0, DOUBLE = 1, LIGHT = 2;
+    private static final int LONG = 0, DOUBLE = 1;
+    /** the light of the keypad: how long after a key */
+    private static final int[] LIGHT_MS = {0, 2000, 5000, 10000};
+    /** the F21 has no volume keys: there the keys up and down are, unless they were given back to moving in menus */
+    private boolean arrowsMove;
     private File confFile, statusFile;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private int accent, secondary;
@@ -136,6 +142,7 @@ public class KeysActivity extends Activity {
             if (p.length == 2 && p[0].equals("long_ms")) longMs = num(p[1], longMs);
             else if (p.length == 2 && p[0].equals("double_ms")) doubleMs = num(p[1], doubleMs);
             else if (p.length == 2 && p[0].equals("light_ms")) lightMs = num(p[1], lightMs);
+            else if (p.length == 2 && p[0].equals("arrows")) arrowsMove = p[1].equals("move");
             else if (p.length >= 3) {
                 int code = num(p[0], -1);
                 int press = indexOf(PRESS, p[1]);
@@ -160,6 +167,7 @@ public class KeysActivity extends Activity {
         sb.append("long_ms ").append(longMs).append('\n');
         sb.append("double_ms ").append(doubleMs).append('\n');
         if (lightMs != 5000) sb.append("light_ms ").append(lightMs).append('\n');
+        if (arrowsMove) sb.append("arrows move\n");
         for (Map.Entry<Integer, String[]> e : map.entrySet()) {
             for (int i = 0; i < 3; i++) {
                 String v = e.getValue()[i];
@@ -286,15 +294,40 @@ public class KeysActivity extends Activity {
         lastView.setPadding(0, dp(4), 0, 0);
         root.addView(lastView);
 
-        card(R.string.keys_list);
-        for (int i = 0; i < CODES.length; i++) keyRow(CODES[i]);
+        if (Phone.F21) {
+            card(R.string.keys_arrows);
+            root.addView(text(getString(R.string.keys_arrows_hint), 13, false, secondary));
+            choice(new String[]{getString(R.string.keys_arrows_volume), getString(R.string.keys_arrows_move)}, arrowsMove ? 1 : 0,
+                    new Chosen() {
+                        @Override
+                        public void at(int i) {
+                            arrowsMove = i == 1;
+                            save();
+                        }
+                    });
+        }
 
         // only where f25keys is what lights the keypad
         if (readText(statusFile).contains("light=1")) {
             card(R.string.keys_light);
             root.addView(text(getString(R.string.keys_light_hint), 13, false, secondary));
-            timing(R.string.keys_light_s, 0, 30000, 5000, LIGHT);
+            String[] names = new String[LIGHT_MS.length];
+            int now = LIGHT_MS.length - 1;
+            for (int i = LIGHT_MS.length - 1; i >= 0; i--) {
+                names[i] = LIGHT_MS[i] == 0 ? getString(R.string.keys_light_never) : getString(R.string.keys_light_s, LIGHT_MS[i] / 1000);
+                if (lightMs <= LIGHT_MS[i]) now = i;
+            }
+            choice(names, now, new Chosen() {
+                @Override
+                public void at(int i) {
+                    lightMs = LIGHT_MS[i];
+                    save();
+                }
+            });
         }
+
+        card(R.string.keys_list);
+        for (int i = 0; i < CODES.length; i++) keyRow(CODES[i]);
 
         card(R.string.keys_timing);
         timing(R.string.keys_long_ms, 300, 1000, 50, LONG);
@@ -342,20 +375,44 @@ public class KeysActivity extends Activity {
         root.addView(box);
     }
 
+    private interface Chosen {
+        void at(int i);
+    }
+
+    private void choice(String[] names, int now, final Chosen then) {
+        RadioGroup g = new RadioGroup(this);
+        g.setPadding(0, dp(6), 0, 0);
+        for (int i = 0; i < names.length; i++) {
+            RadioButton b = new RadioButton(this);
+            b.setId(i + 1);
+            b.setText(names[i]);
+            b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+            b.setMinHeight(dp(44));
+            g.addView(b, new RadioGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+        g.check(now + 1);
+        g.setOnCheckedChangeListener(new RadioGroup.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(RadioGroup group, int id) {
+                if (id > 0) then.at(id - 1);
+            }
+        });
+        root.addView(g);
+    }
+
     private void timing(final int title, final int min, int max, final int step, final int what) {
         final TextView label = text("", 15, false, 0);
         label.setPadding(0, dp(8), 0, 0);
         root.addView(label);
         SeekBar bar = new SeekBar(this);
         bar.setMax((max - min) / step);
-        int cur = what == LONG ? longMs : what == DOUBLE ? doubleMs : lightMs;
+        int cur = what == LONG ? longMs : doubleMs;
         bar.setProgress((cur - min) / step);
-        final int unit = what == LIGHT ? 1000 : 1;
-        label.setText(getString(title, cur / unit));
+        label.setText(getString(title, cur));
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
             public void onProgressChanged(SeekBar s, int p, boolean user) {
-                label.setText(getString(title, (min + p * step) / unit));
+                label.setText(getString(title, min + p * step));
             }
 
             @Override
@@ -366,8 +423,7 @@ public class KeysActivity extends Activity {
             public void onStopTrackingTouch(SeekBar s) {
                 int v = min + s.getProgress() * step;
                 if (what == LONG) longMs = v;
-                else if (what == DOUBLE) doubleMs = v;
-                else lightMs = v;
+                else doubleMs = v;
                 save();
             }
         });

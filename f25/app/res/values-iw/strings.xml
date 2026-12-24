@@ -119,8 +119,13 @@
     <string name="key_voldown">הנמכת עוצמה</string>
     <string name="key_menu">מקש התפריט</string>
     <string name="keys_light">תאורת המקשים</string>
-    <string name="keys_light_hint">המקשים מאירים כשלוחצים על מקש, וכבים לבד.</string>
-    <string name="keys_light_s">מאירים %1$d שניות אחרי לחיצה (0 = כבוי)</string>
+    <string name="keys_light_hint">המקשים מאירים כשלוחצים על מקש, וכבים לבד. כשהמסך כבה גם הם כבים.</string>
+    <string name="keys_light_s">נכבה אחרי %1$d שניות בלי לחיצה</string>
+    <string name="keys_arrows_move">מעבר בתפריטים</string>
+    <string name="keys_arrows_volume">הגברה והנמכה של הקול</string>
+    <string name="keys_arrows_hint">בטלפון הזה אין מקשי עוצמת קול, ולכן שני המקשים האלה מגבירים ומנמיכים. אפשר גם להחזיר אותם למעבר בין שורות בתפריטים.</string>
+    <string name="keys_arrows">המקשים למעלה ולמטה</string>
+    <string name="keys_light_never">כבוי תמיד</string>
     <string name="key_code">מקש %1$d</string>
     <string name="press_short">לחיצה קצרה</string>
     <string name="press_long">לחיצה ארוכה</string>

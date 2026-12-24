@@ -1,6 +1,8 @@
 /*
  * f25keys - built-in key remapping for the keypads of the Qin F25 and the Qin F21 Pro ("mtk-kpd"; the menu key of the F21
- * is a device of its own, "odm:gpio-keys"). On the F21 it also lights the keypad, which nothing else in the phone does.
+ * is a device of its own, "odm:gpio-keys"). On the F21 it also lights the keypad (Android and the maker's lights service
+ * cannot agree on how to switch it off, see scripts/f21_light.py), and the keys up and down are its volume keys: it has no
+ * others.
  *
  * Started by init as root. Reads the choices of the "Key settings" screen (org.f25.settings) from
  * <dir>/keys.conf and, while at least one key has an action, grabs the keys (EVIOCGRAB) and re-emits every
@@ -12,6 +14,7 @@
  *   long_ms 500
  *   double_ms 300
  *   light_ms 5000        how long the keypad stays lit after a key (0 = never; only where this program lights it)
+ *   arrows volume|move   what the keys up and down are; without this line: volume on the F21, move on the F25
  *   <scancode> <short|long|double> <action> [argument]
  * Native actions (injected keys): screen screenshot home back recents assistant play_pause next previous
  *   volume_up volume_down mute none.
@@ -76,7 +79,11 @@ static int long_ms = 500, double_ms = 300;
 static const char *dir;
 static char conf_path[512], status_path[512];
 static int kfds[MAX_DEV], nkfds, ufd = -1, grabbed;
-static int light, light_ms = 5000;    /* light: this program lights the keypad */
+static int f21;                       /* this is the Qin F21 Pro */
+static int arrows_volume;             /* the keys up and down are sent as the volume keys */
+static const char *light;             /* the lamp of the keypad, if this program is what lights it */
+static int light_ms = 5000;
+static long long light_try;           /* a key was pressed with the screen off: look again then, it may have come on */
 static long long light_off;           /* when it goes dark again; 0 = it is dark */
 static char state[16] = "idle";
 static int last_code;
@@ -109,7 +116,7 @@ static void write_status(void) {
     snprintf(tmp, sizeof tmp, "%s/.keys.status.tmp", dir);
     FILE *f = fopen(tmp, "w");
     if (!f) return;
-    fprintf(f, "state=%s\nlast=%d %lld\nmaps=%d\nlight=%d\n", state, last_code, last_time, nmaps, light);
+    fprintf(f, "state=%s\nlast=%d %lld\nmaps=%d\nlight=%d\n", state, last_code, last_time, nmaps, light != NULL);
     fclose(f);
     chown(tmp, st.st_uid, st.st_gid);
     chmod(tmp, 0644);
@@ -149,6 +156,7 @@ static void load_config(void) {
     long_ms = 500;
     double_ms = 300;
     light_ms = 5000;
+    arrows_volume = f21;
     FILE *f = fopen(conf_path, "r");
     if (!f) return;
     char line[400];
@@ -169,6 +177,10 @@ static void load_config(void) {
         if (!strcmp(a, "light_ms")) {
             int v = atoi(b);
             if (v >= 0 && v <= 60000) light_ms = v;
+            continue;
+        }
+        if (!strcmp(a, "arrows")) {
+            arrows_volume = !strcmp(b, "volume");
             continue;
         }
         if (n < 3) continue;
@@ -303,6 +315,7 @@ static void emit(int type, int code, int value) {
 }
 
 static void key_event(int code, int value) {
+    if (arrows_volume) code = code == KEY_UP ? KEY_VOLUMEUP : code == KEY_DOWN ? KEY_VOLUMEDOWN : code;
     emit(EV_KEY, code, value);
     emit(EV_SYN, SYN_REPORT, 0);
 }
@@ -336,10 +349,10 @@ static void set_grab(int want) {
 }
 
 /* ------------------------------------------------------------------ the light of the keypad */
-/* The vendor of the F21 has no program that switches this lamp (its lights service knows other names only). */
-static int led_get(const char *file) {
-    char b[16] = "";
-    int f = open(file, O_RDONLY | O_CLOEXEC);
+static int led_get(const char *lamp) {
+    char p[128], b[16] = "";
+    snprintf(p, sizeof p, LEDS "%s/brightness", lamp);
+    int f = open(p, O_RDONLY | O_CLOEXEC);
     if (f < 0) return -1;
     ssize_t n = read(f, b, sizeof b - 1);
     close(f);
@@ -347,7 +360,9 @@ static int led_get(const char *file) {
 }
 
 static void lamp(int on) {
-    int f = open(LEDS "button-backlight/brightness", O_WRONLY | O_CLOEXEC);
+    char p[128];
+    snprintf(p, sizeof p, LEDS "%s/brightness", light);
+    int f = open(p, O_WRONLY | O_CLOEXEC);
     if (f < 0) return;
     if (on) write(f, "255", 3);
     else write(f, "0", 1);
@@ -355,21 +370,39 @@ static void lamp(int on) {
 }
 
 static void find_light(void) {
+    static const char *const lamps[] = {"mt6370_pmu_led1", "button-backlight"};
     char p[PROP_VALUE_MAX] = "";
     __system_property_get("ro.board.platform", p);
-    light = !strcmp(p, "mt6761") && access(LEDS "button-backlight/brightness", W_OK) == 0;
+    f21 = !strcmp(p, "mt6761");
+    for (size_t i = 0; f21 && !light && i < sizeof lamps / sizeof *lamps; i++)
+        if (led_get(lamps[i]) >= 0) light = lamps[i];
+}
+
+static int screen_on(void) {
+    return led_get("lcd-backlight") != 0;
 }
 
 /* a key was pressed: light the keypad, unless the screen is off (a key pressed in a pocket) */
 static void lamp_key(void) {
-    if (!light || !light_ms || led_get(LEDS "lcd-backlight/brightness") == 0) return;
+    if (!light || !light_ms) return;
+    if (!screen_on()) {
+        light_try = now_ms() + 700;
+        return;
+    }
     if (!light_off) lamp(1);
     light_off = now_ms() + light_ms;
 }
 
+/* dark again after the time, and at once when the screen goes off. Whatever else switched it on is corrected too: the lights
+   service does that once, when Android starts */
 static void lamp_timer(void) {
-    if (!light_off || (light_ms && now_ms() < light_off)) return;
-    lamp(0);
+    if (!light) return;
+    if (light_try && now_ms() >= light_try) {
+        light_try = 0;
+        if (screen_on()) lamp_key();
+    }
+    if (light_off && light_ms && now_ms() < light_off && screen_on()) return;
+    if (light_off || led_get(light) > 0) lamp(0);
     light_off = 0;
 }
 
@@ -498,6 +531,8 @@ static int next_timeout(void) {
         if (d && (best < 0 || d < best)) best = d;
     }
     if (light_off && (best < 0 || light_off < best)) best = light_off;
+    if (light_off && best > t + 500) best = t + 500;     /* the screen may go off before that */
+    if (light_try && (best < 0 || light_try < best)) best = light_try;
     if (best < 0) return 30000;
     return best <= t ? 0 : (int)(best - t);
 }
@@ -511,9 +546,15 @@ static void watch_dir(void) {
 }
 
 static void apply_config(void) {
+    int was = arrows_volume;
     for (int i = 0; i < nmaps; i++) reset_key(&maps[i]);
     load_config();
-    set_grab(nmaps > 0);
+    if (grabbed && was != arrows_volume) {      /* a key held right now comes up as another one: let go of all four */
+        static const int both[] = {KEY_UP, KEY_DOWN, KEY_VOLUMEUP, KEY_VOLUMEDOWN};
+        for (size_t i = 0; i < sizeof both / sizeof *both; i++) emit(EV_KEY, both[i], 0);
+        emit(EV_SYN, SYN_REPORT, 0);
+    }
+    set_grab(nmaps > 0 || arrows_volume);
     write_status();
 }
 
@@ -540,12 +581,13 @@ int main(int argc, char **argv) {
             apply_config();
         }
         watch_dir();
-        if (!grabbed && nmaps > 0) set_grab(1);     /* retry while another program holds the keypad */
+        int want = nmaps > 0 || arrows_volume;
+        if (!grabbed && want) set_grab(1);          /* retry while another program holds the keypad */
         struct pollfd fds[MAX_DEV + 1];
         for (int i = 0; i < nkfds; i++) fds[i] = (struct pollfd){kfds[i], POLLIN, 0};
         fds[nkfds] = (struct pollfd){ino, POLLIN, 0};
         int timeout = next_timeout();
-        if (!grabbed && nmaps > 0 && (timeout > 5000 || timeout < 0)) timeout = 5000;
+        if (!grabbed && want && (timeout > 5000 || timeout < 0)) timeout = 5000;
         if (wd < 0 && timeout > 30000) timeout = 30000;
         int r = poll(fds, ino >= 0 ? nkfds + 1 : nkfds, timeout);
         if (r < 0 && errno != EINTR) break;

@@ -22,6 +22,7 @@ Two steps, with apktool (d / b) run by the caller in between:
   patch_strip.py inject DIR TARGET WHICH        # edit smali + drop in H.smali; exit 3 = anchor gone (skip, keep stock)
   patch_strip.py settings DIR                   # launcher only: our entry in its settings list (P.smali); same exit codes
   patch_strip.py hold DIR                       # launcher only: the long press on the navigation handle works without Google's app
+  patch_strip.py dial DIR ACTIVITY              # launcher and dialer: a digit of the keypad begins to dial (K.smali)
   patch_strip.py hide DIR DEXES                 # Settings only: rows that are blocked are not shown (X.smali); writes the dex names
   apktool b DIR -> BUILT.apk
   patch_strip.py splice ORIG.apk BUILT.apk DEX OUT.apk   # swap the dex (or a,b), re-attach the signing block, verify cert
@@ -186,6 +187,46 @@ def hold(src_dir):
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         f.write(text)
     print("patch_strip: the long press on the navigation handle works with every app that answers it")
+    return 0
+
+
+# ---------------------------------------------------------------- a digit begins to dial
+
+def dial(src_dir, activity):
+    """The activity asks K.down about every key that nothing on its screen wanted."""
+    path, dex = _find(src_dir, activity)
+    if not path:
+        print("patch_strip: there is no %s" % activity)
+        return 3
+    with open(path, encoding="utf-8") as f:
+        lines = f.read().split("\n")
+    ask = ["    invoke-static/range {p0 .. p2}, Lorg/f25/heb/K;->down(Landroid/app/Activity;ILandroid/view/KeyEvent;)Z", "",
+           "    move-result v0", "", "    if-eqz v0, :f25_own", "", "    return v0", "", "    :f25_own"]
+    at = [i for i, ln in enumerate(lines) if re.match(r"\.method public (final )?onKeyDown\(ILandroid/view/KeyEvent;\)Z$", ln)]
+    if at:
+        _, end = _find_method(lines, at[0])
+        loc = next((i for i in range(at[0], end) if lines[i].strip().startswith(".locals ")), None)
+        if loc is None or lines[at[0] + 1:loc] != []:
+            print("patch_strip: onKeyDown of %s is not as expected" % activity)
+            return 3
+        if lines[loc].strip() == ".locals 0":
+            lines[loc] = "    .locals 1"
+        first = next(i for i in range(loc + 1, end) if lines[i].strip() and not lines[i].strip().startswith((".", "#")))
+        if any(ln.strip().startswith(".annotation") for ln in lines[loc:first]):
+            print("patch_strip: onKeyDown of %s has annotations inside" % activity)
+            return 3
+        lines[first:first] = ask + [""]
+    else:
+        sup = next((ln.split()[1] for ln in lines if ln.startswith(".super ")), None)
+        if not sup:
+            return 3
+        lines += [".method public onKeyDown(ILandroid/view/KeyEvent;)Z", "    .locals 1", ""] + ask + [
+            "    invoke-super {p0, p1, p2}, %s->onKeyDown(ILandroid/view/KeyEvent;)Z" % sup, "", "    move-result v0", "", "    return v0",
+            ".end method", ""]
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(lines))
+    _drop_helper(src_dir, "smali" if dex == "classes.dex" else "smali_" + dex[:-4], "K.smali")
+    print("patch_strip: a digit begins to dial in %s (%s)" % (activity.split("/")[-1], dex))
     return 0
 
 
@@ -410,6 +451,8 @@ def main(argv):
         return settings(argv[2])
     if len(argv) == 3 and argv[1] == "hold":
         return hold(argv[2])
+    if len(argv) == 4 and argv[1] == "dial":
+        return dial(argv[2], argv[3])
     if len(argv) == 4 and argv[1] == "hide":
         return hide(argv[2], argv[3])
     if len(argv) == 6 and argv[1] == "splice":

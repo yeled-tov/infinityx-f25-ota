@@ -6,6 +6,8 @@
 #   - the system's network program is one that this phone's kernel can work with (scripts/patch_bpf.py, f21/f21net.sh)
 #   - the star, the green key and OK of its keypad are known (scripts/f21_keys.py)
 #   - the home screen has four rows and the clock on it is as high as one of them (scripts/f21_launcher.py)
+#   - nothing is drawn blurred: its graphics chip is too weak for that
+#   - Android leaves the light of the keys alone, f25keys switches it (scripts/f21_light.py)
 #   - its graphics chip is woken before the screen's service comes to it (f21/f21gpu.rc)
 #   - updates on the phone take a slot of 4 GiB, as phh-ota had it, not 6: a phone of 32 GB has less to spare
 # Everything else that differs is decided on the phone by ro.board.platform (mt6761): f25d.sh, f25keys, Phone.java, rw-system.sh.
@@ -28,6 +30,16 @@ if python3 "$HERE/f21_launcher.py" "$IN" "$NET/launcher.apk"; then
 else
     echo "::warning::F21: the clock on the home screen keeps its size and lies over the row below"
 fi
+if python3 "$HERE/f21_light.py" "$IN" "$NET/lineage-res.apk"; then
+    echo "$NET/lineage-res.apk /system/framework/org.lineageos.platform-res.apk 0644 replace" >> "$L"
+else
+    echo "::warning::F21: Android switches the light of the keys on for ever; f25keys puts it out twice a minute"
+fi
+for P in /system/product/etc/build.prop /system/system_ext/etc/build.prop; do
+    debugfs -R "dump $P $NET/prop" "$IN" > /dev/null 2>&1
+    sed 's/^ro.surface_flinger.supports_background_blur=1$/ro.surface_flinger.supports_background_blur=0/' "$NET/prop" > "$NET/$(echo $P | tr / _)"
+    if ! cmp -s "$NET/prop" "$NET/$(echo $P | tr / _)"; then echo "$NET/$(echo $P | tr / _) $P 0600 replace" >> "$L"; fi
+done
 echo "$HERE/../f21/features.xml /system/etc/permissions/f21-features.xml 0644" >> "$L"
 echo "$NET/netd.o /system/etc/f21/netd.o 0644" >> "$L"
 echo "$NET/netd.o.sha256 /system/etc/f21/netd.o.sha256 0644" >> "$L"

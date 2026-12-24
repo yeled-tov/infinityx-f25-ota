@@ -166,12 +166,19 @@ jobs:
           L3=/system/system_ext/priv-app/Launcher3QuickStep/Launcher3QuickStep.apk
           debugfs -R "dump $L3 l3-orig.apk" system.img > /dev/null 2>&1 || true
           if python3 scripts/patch_launcher.py l3-orig.apk l3-clock.apk; then L3USE=l3-clock.apk; else echo "::warning::launcher clock patch skipped (layouts changed upstream?)"; L3USE=l3-orig.apk; fi
-          if bash scripts/strip_patch.sh "$PWD/apktool.jar" "$L3USE" extra/Launcher3QuickStep.apk smali_classes2/com/android/launcher3/quickspace 0 classes2.dex strip-l; then
+          if bash scripts/strip_patch.sh "$PWD/apktool.jar" "$L3USE" extra/Launcher3QuickStep.apk smali_classes2/com/android/launcher3/quickspace 0 classes.dex,classes2.dex strip-l; then
             echo "extra/Launcher3QuickStep.apk $L3 0644 replace" >> inject.list
           elif [ "$L3USE" = l3-clock.apk ]; then
             echo "extra/Launcher3QuickStep.apk $L3 0644 replace" >> inject.list
           fi
           rm -f l3-orig.apk l3-clock.apk
+          # Dialer: a digit of the keypad begins to dial on every page of it
+          DIA=/system/product/priv-app/Dialer/Dialer.apk
+          debugfs -R "dump $DIA dia-orig.apk" system.img > /dev/null 2>&1 || true
+          if bash scripts/strip_patch.sh "$PWD/apktool.jar" dia-orig.apk extra/Dialer.apk com/android/dialer/main/impl/MainActivity.smali 2 classes.dex strip-d; then
+            echo "extra/Dialer.apk $DIA 0644 replace" >> inject.list
+          fi
+          rm -f dia-orig.apk
           # Lock screen: the Hebrew date in both of SystemUI's date lines (same injection, which=1)
           SUI=/system/system_ext/priv-app/SystemUI/SystemUI.apk
           debugfs -R "dump $SUI sui-orig.apk" system.img > /dev/null 2>&1 || true
@@ -200,6 +207,12 @@ jobs:
           echo "2ea638def3891b3105f16ea0151a36b1295f24349ff61ac4ea5929fe3650b04e  ims-mtk.apk" | sha256sum -c -
           gzip -9nc ims-mtk.apk > extra/f25-ims.apk.gz
           echo "extra/f25-ims.apk.gz /system/etc/f25-ims.apk.gz 0644" >> inject.list
+          # faults of the system's own code: minutes of a busy processor after a start, slow screens, a Play Store that closes
+          python3 scripts/patch_jars.py system.img extra/jars
+          for j in extra/jars/*; do echo "$j /system/framework/$(basename "$j") 0644 replace" >> inject.list; done
+          # and what Android compiles of it when it starts for the first time
+          python3 scripts/boot_profile.py system.img extra/boot-image.prof extra/jars/*.jar
+          echo "extra/boot-image.prof /system/etc/boot-image.prof 0644" >> inject.list
           # binder numbers f25d needs (ring/vibrate key), taken from this image's own framework.jar
           debugfs -R "dump /system/framework/framework.jar fw.jar" system.img > /dev/null 2>&1
           python3 scripts/framework_txn.py fw.jar > extra/f25-txn.conf
