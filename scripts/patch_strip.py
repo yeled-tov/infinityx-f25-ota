@@ -21,6 +21,7 @@ Two steps, with apktool (d / b) run by the caller in between:
   apktool d -r APK -> DIR
   patch_strip.py inject DIR TARGET WHICH        # edit smali + drop in H.smali; exit 3 = anchor gone (skip, keep stock)
   patch_strip.py settings DIR                   # launcher only: our entry in its settings list (P.smali); same exit codes
+  patch_strip.py hold DIR                       # launcher only: the long press on the navigation handle works without Google's app
   patch_strip.py hide DIR DEXES                 # Settings only: rows that are blocked are not shown (X.smali); writes the dex names
   apktool b DIR -> BUILT.apk
   patch_strip.py splice ORIG.apk BUILT.apk DEX OUT.apk   # swap the dex (or a,b), re-attach the signing block, verify cert
@@ -154,6 +155,37 @@ def settings(src_dir):
         f.write(text)
     _drop_helper(src_dir, SETTINGS, "P.smali")
     print("patch_strip: added the custom settings entry to the launcher settings")
+    return 0
+
+
+# ---------------------------------------------------------------- the long press on the navigation handle
+
+HOLD = "smali_classes2/com/android/quickstep/util/ContextualSearchStateManager.smali"
+
+
+def hold(src_dir):
+    """The launcher lets the long press through only if Google's own app can answer it. The Google app that comes with
+    the phone cannot, until it was updated, and in some editions it is not there at all, so the translation on the
+    phone never opened either. Any app that answers counts now; who gets the press is the system's decision (f25d.sh)."""
+    path = os.path.join(src_dir, *HOLD.split("/"))
+    if not os.path.isfile(path):
+        print("patch_strip: the launcher has no %s" % HOLD)
+        return 3
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    gap = r"(?:\s*(?:\.line \d+)?\n)*"
+    text, n = re.subn(
+        r'(const-string [vp]\d+, "android\.app\.contextualsearch\.action\.LAUNCH_CONTEXTUAL_SEARCH"\n' + gap +
+        r"\s*invoke-direct \{([vp]\d+), [vp]\d+\}, Landroid/content/Intent;-><init>\(Ljava/lang/String;\)V\n" + gap +
+        r"\s*iget-object [vp]\d+, [vp]\d+, [^\n]*->mContextualSearchPackage:Ljava/lang/String;\n)" + gap +
+        r"\s*invoke-virtual \{\2, [vp]\d+\}, Landroid/content/Intent;->setPackage\([^\n]*\n" + gap +
+        r"\s*move-result-object \2\n", r"\1", text)
+    if n != 1:
+        print("patch_strip: the launcher's long press code changed (%d matches)" % n)
+        return 3
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+    print("patch_strip: the long press on the navigation handle works with every app that answers it")
     return 0
 
 
@@ -376,6 +408,8 @@ def main(argv):
         return inject(argv[2], argv[3].replace("\\", "/"), int(argv[4]) if len(argv) > 4 else 0)
     if len(argv) == 3 and argv[1] == "settings":
         return settings(argv[2])
+    if len(argv) == 3 and argv[1] == "hold":
+        return hold(argv[2])
     if len(argv) == 4 and argv[1] == "hide":
         return hide(argv[2], argv[3])
     if len(argv) == 6 and argv[1] == "splice":

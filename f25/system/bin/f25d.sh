@@ -1007,6 +1007,12 @@ net_online() {
     dumpsys connectivity networks 2> /dev/null | sed -n 's/^ *NetworkAgentInfo{.*Capabilities: \([A-Z_&]*\).*/\&\1\&/p' \
         | grep '&NOT_VPN&' | grep '&INTERNET&' | grep -q '&VALIDATED&'
 }
+# Google's app can answer only after it was updated from the store, and not at all where it is blocked: until then the
+# long press is the translation's, also with internet.
+google_answers() {
+    cmd package query-activities --brief --user 0 -a android.app.contextualsearch.action.LAUNCH_CONTEXTUAL_SEARCH 2> /dev/null \
+        | grep -q 'com.google.android.googlequicksearchbox/'
+}
 TR_PKG=org.f25.translate
 hold_set() { cmd contextual_search set temporary-package "$@" > /dev/null 2>&1; }
 hold_apply() {
@@ -1015,9 +1021,10 @@ hold_apply() {
     case "$h" in 1) loop hold 0; [ $ran = 1 ] && hold_set ;; 2) loop hold 2 ;; *) loop hold 1 ;; esac
 }
 hold_loop() {
-    hold_set; ours=0; soon=0
+    hold_set; ours=0; soon=0; google=0
     ip -o monitor route 2> /dev/null | while :; do
-        if [ "$1" = 2 ] || ! net_online; then hold_set "$TR_PKG" 120000; ours=1
+        [ $google = 0 ] && google_answers && google=1
+        if [ "$1" = 2 ] || [ $google = 0 ] || ! net_online; then hold_set "$TR_PKG" 120000; ours=1
         elif [ $ours = 1 ]; then hold_set; ours=0; fi
         wait=90; [ $soon -gt 0 ] && { wait=5; soon=$((soon - 1)); }
         read -r -t $wait line; r=$?
