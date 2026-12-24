@@ -33,7 +33,9 @@ public class WidgetTapActivity extends Activity {
         } else if (CLOCK.equals(what)) {
             done(clock(), R.string.widget_app_none);
         } else {
-            done(HEBREW.equals(what) && app(HEBREW_CALENDAR) || calendar(), R.string.widget_app_none);
+            // a phone that was just flashed has no calendar of any kind: the times of the Jewish day are always there
+            done(HEBREW.equals(what) && app(HEBREW_CALENDAR) || calendar()
+                    || start(new Intent(this, ZmanimActivity.class)), R.string.widget_app_none);
         }
     }
 
