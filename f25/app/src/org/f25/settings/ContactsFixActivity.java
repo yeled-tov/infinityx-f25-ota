@@ -224,9 +224,9 @@ public class ContactsFixActivity extends CardsActivity {
             getContentResolver().applyBatch(ContactsContract.AUTHORITY, new ArrayList<>(all.subList(i, Math.min(all.size(), i + BATCH))));
     }
 
-    /** what the last round changed; not in the storage that is readable before the phone is unlocked */
+    /** what the last round changed; this storage is only readable once the phone was unlocked */
     private File undoFile() {
-        return new File(createCredentialProtectedStorageContext().getFilesDir(), "contacts-undo.json");
+        return new File(getFilesDir(), "contacts-undo.json");
     }
 
     private int fix(List<Change> list) throws RemoteException, OperationApplicationException, IOException, JSONException {

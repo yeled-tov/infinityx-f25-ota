@@ -9,9 +9,9 @@
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 IN=$1 OUT=$2 APK=$3
-# Two boards of this phone are sold. "super" is 4 GiB in one and 3.5 GiB in the other, where 327,831,552 bytes are the
-# vendor's: what is left there, down to a whole block, is the most both can take.
-BYTES=3429216256
+# Two boards of this phone are sold. "super" is 4 GiB in one and 3.5 GiB in the other, where the vendor takes 313 MiB, the
+# partition table 1 and the group 1 more: what is left there is the most that both can take.
+BYTES=$((3268 * 1048576))
 python3 "$HERE/shrink_ext4.py" make "$IN" "$OUT" $BYTES "$HERE/../f21/remove.txt"
 python3 "$HERE/shrink_ext4.py" check "$IN" "$OUT" "$HERE/../f21/remove.txt"
 python3 "$HERE/../patch/patch_gsi.py" "$OUT" --slot-4g
