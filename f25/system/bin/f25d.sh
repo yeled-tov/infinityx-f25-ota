@@ -922,13 +922,13 @@ root_state() {
         # the names of the apps that were allowed to use root: they lose it when they are hidden from
         uids=" $("$M" --sqlite "SELECT uid FROM policies WHERE policy=2" 2> /dev/null | sed -n 's/^uid=//p' | tr '\n' ' ') "
         allowed=$(pm list packages -U 2> /dev/null | tr -d '\r' | while read -r p u; do case "$uids" in *" ${u#uid:} "*) printf '%s,' "${p#package:}" ;; esac; done)
-        hidden=$("$M" --denylist ls 2> /dev/null | cut -d'|' -f1 | grep -v '^isolated$' | sort -u)
+        list=$("$M" --denylist ls 2> /dev/null | grep -v '^isolated|')
+        hidden=$(echo "$list" | cut -d'|' -f1 | sort -u)
         # Magisk says that it hides also when it does not: one too old for this Android does nothing. So look at what the
         # chosen apps that are running now really have in front of them
         on=0; "$M" --denylist status > /dev/null 2>&1 && on=1
-        for p in $hidden; do
-            [ $on = 1 ] && i=$(pidof "$p") || continue
-            i=${i%% *}; { [ -e "/proc/$i/root/system/bin/su" ] || grep -q magisk "/proc/$i/mounts"; } && { on=0; : ; break; }
+        [ $on = 1 ] && [ -n "$list" ] && for i in $(pidof $(echo "$list" | cut -d'|' -f2)); do
+            { [ -e "/proc/$i/root/system/bin/su" ] || grep -q magisk "/proc/$i/mounts" 2> /dev/null; } && { on=0; break; }
         done
         echo "magisk=$((ver / 1000)).$((ver % 1000 / 100))"; echo "on=$on"; on=$(magisk_kv denylist); echo "asked=${on:-0}"
         [ -f "$ROOT_NEXT" ] && echo "restart=1"
@@ -940,16 +940,18 @@ root_state() {
 root_set() {
     M=$(magisk_bin) || return 0
     [ -f "$DIR/root.want" ] || return 0
-    want=$(grep -m1 '^hide=' "$DIR/root.want" | cut -d= -f2 | tr ',' '\n' | grep -E '^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$')
-    is=$("$M" --denylist ls 2> /dev/null | cut -d'|' -f1 | grep -v '^isolated$' | sort -u)
-    for p in $want; do echo "$is" | grep -qxF "$p" || "$M" --denylist add "$p" > /dev/null 2>&1; done
-    for p in $is; do echo "$want" | grep -qxF "$p" || "$M" --denylist rm "$p" > /dev/null 2>&1; done
+    # lines of "app|process": Magisk hides from a process, and an app may have several (Google's have, and a bank may look
+    # for root in one of its own, or in one without rights: Magisk calls the app of these "isolated")
+    want=$(grep -m1 '^hide=' "$DIR/root.want" | cut -d= -f2 | tr ',' '\n' | grep -E '^[A-Za-z][A-Za-z0-9_.]*[|][A-Za-z0-9_.:$]+$' | sort -u)
+    is=$("$M" --denylist ls 2> /dev/null | sort -u)
+    echo "$want" | while IFS='|' read -r p q; do [ -z "$q" ] || echo "$is" | grep -qxF "$p|$q" || "$M" --denylist add "$p" "$q" < /dev/null > /dev/null 2>&1; done
+    echo "$is" | while IFS='|' read -r p q; do [ -z "$q" ] || echo "$want" | grep -qxF "$p|$q" || "$M" --denylist rm "$p" "$q" < /dev/null > /dev/null 2>&1; done
     # Magisk hides through Zygisk, which begins with the next start
     [ "$(magisk_kv zygisk)" = 1 ] && [ "$(magisk_kv denylist)" = 1 ] || : > "$ROOT_NEXT"
     "$M" --sqlite "REPLACE INTO settings (key,value) VALUES('zygisk',1)" > /dev/null 2>&1
     "$M" --denylist enable > /dev/null 2>&1
     [ "$(magisk_kv denylist)" = 1 ] || "$M" --sqlite "REPLACE INTO settings (key,value) VALUES('denylist',1)" > /dev/null 2>&1
-    say "Magisk is hidden from: $(echo $want | cut -c1-300)"
+    say "Magisk is hidden from: $(echo "$want" | cut -d'|' -f1 | sort -u | tr '\n' ' ' | cut -c1-300)"
 }
 
 # ---------- the ringer, for the app (Android ignores it from an app that is not on the screen) ----------

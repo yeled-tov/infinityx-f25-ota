@@ -2,8 +2,11 @@ package org.f25.settings;
 
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.ComponentInfo;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.content.pm.ServiceInfo;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -29,6 +32,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 
 /**
  * What a bank's app sees when it looks for root. This version works with root of its own, which no app can see; the page
@@ -73,7 +77,7 @@ public class RootActivity extends CardsActivity {
         public void run() {
             File f = Conf.file(RootActivity.this, "root");
             if (f.exists()) state = MainActivity.readKv(f);
-            else if (++waited > 60) state = Collections.emptyMap();
+            else if (++waited > 200) state = Collections.emptyMap();
             if (state == null) handler.postDelayed(this, 300);
             else rebuild();
         }
@@ -183,11 +187,37 @@ public class RootActivity extends CardsActivity {
     }
 
     private void put(Collection<String> want) {
-        List<String> sorted = new ArrayList<>(want);
-        Collections.sort(sorted);
-        MainActivity.writeKv(Conf.file(this, "root.want"), Collections.singletonMap("hide", String.join(",", sorted)));
+        List<String> lines = new ArrayList<>();
+        for (String p : new TreeSet<>(want)) lines.addAll(processes(p));
+        MainActivity.writeKv(Conf.file(this, "root.want"), Collections.singletonMap("hide", String.join(",", lines)));
         ask("root_set");
         rebuild();
+    }
+
+    /** all that an app runs in, as Magisk names it: "app|process", and "isolated|process:service" for one without rights */
+    private Set<String> processes(String app) {
+        Set<String> r = new TreeSet<>();
+        r.add(app + "|" + app);
+        // one kind after the other: all of them together may be too much for one answer
+        for (int kind : new int[] {PackageManager.GET_ACTIVITIES, PackageManager.GET_SERVICES, PackageManager.GET_RECEIVERS, PackageManager.GET_PROVIDERS}) {
+            PackageInfo i;
+            try {
+                i = getPackageManager().getPackageInfo(app, kind | PackageManager.MATCH_DISABLED_COMPONENTS);
+            } catch (PackageManager.NameNotFoundException | RuntimeException e) {
+                continue;
+            }
+            for (ComponentInfo[] all : new ComponentInfo[][] {i.activities, i.services, i.receivers, i.providers}) {
+                if (all == null) continue;
+                for (ComponentInfo c : all) {
+                    if (c.processName == null) continue;
+                    int flags = c instanceof ServiceInfo ? ((ServiceInfo) c).flags : 0;
+                    if ((flags & ServiceInfo.FLAG_ISOLATED_PROCESS) == 0) r.add(app + "|" + c.processName);
+                    else if ((flags & ServiceInfo.FLAG_USE_APP_ZYGOTE) != 0) r.add("isolated|" + c.processName + "_zygote");
+                    else r.add("isolated|" + c.processName + ":" + c.name);
+                }
+            }
+        }
+        return r;
     }
 
     /** the apps of the user, and Google's; not Magisk itself */
