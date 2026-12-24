@@ -1,0 +1,17 @@
+name: Test tools
+on: { push: { branches: [f21-tools] } }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - run: |
+          git clone -q --depth 1 https://github.com/tinyalsa/tinyalsa.git t
+          CC=$(ls "$ANDROID_NDK_LATEST_HOME"/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android30-clang)
+          mkdir out
+          for u in tinymix tinyplay tinycap tinypcminfo; do
+            $CC -O2 -fPIE -pie -Wno-everything -D_GNU_SOURCE -It/include -o out/$u t/utils/$u.c t/src/*.c -ldl
+          done
+          ls -l out
+      - uses: actions/upload-artifact@v4
+        with: { name: tools, path: out, retention-days: 2 }
