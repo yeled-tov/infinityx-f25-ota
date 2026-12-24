@@ -99,10 +99,14 @@
 #
 # A button that is no row (the picture at the top of the first page) may still ask for a page that is switched off, and Android
 # answers with an exception that closes Settings. All pages are asked for through ComponentActivity.startActivityForResult;
-# where pages are switched off, such a button does nothing:
+# where pages are switched off, such a button does nothing. Only what a finger asked for, though: Settings itself first tries a
+# page for large screens when another app opens one of its pages, and has to hear that it is not there, to open its own.
 #
 #   public static void lost(ActivityNotFoundException e) {
-#       try { if (!all("f25_off").isEmpty()) return; } catch (Throwable t) { }
+#       try {
+#           if (!all("f25_off").isEmpty())
+#               for (StackTraceElement at : e.getStackTrace()) if (at.getClassName().startsWith("android.view.View")) return;
+#       } catch (Throwable t) { }
 #       throw e;
 #   }
 #
@@ -566,7 +570,7 @@
 .end method
 
 .method public static lost(Landroid/content/ActivityNotFoundException;)V
-    .locals 1
+    .locals 5
 
     :try_start
     const-string v0, "f25_off"
@@ -574,9 +578,28 @@
     move-result-object v0
     invoke-virtual {v0}, Ljava/lang/String;->isEmpty()Z
     move-result v0
+    if-nez v0, :no
+
+    invoke-virtual {p0}, Landroid/content/ActivityNotFoundException;->getStackTrace()[Ljava/lang/StackTraceElement;
+    move-result-object v0
+    array-length v1, v0
+    const/4 v2, 0x0
+
+    :next
+    if-ge v2, v1, :no
+    aget-object v3, v0, v2
+    invoke-virtual {v3}, Ljava/lang/StackTraceElement;->getClassName()Ljava/lang/String;
+    move-result-object v3
+    const-string v4, "android.view.View"
+    invoke-virtual {v3, v4}, Ljava/lang/String;->startsWith(Ljava/lang/String;)Z
+    move-result v3
     :try_end
     .catch Ljava/lang/Throwable; {:try_start .. :try_end} :broken
-    if-nez v0, :no
+    if-nez v3, :touched
+    add-int/lit8 v2, v2, 0x1
+    goto :next
+
+    :touched
     return-void
 
     :broken

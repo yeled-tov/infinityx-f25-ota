@@ -764,6 +764,10 @@ android.intent.action.MANAGE_NETWORK_USAGE android.intent.action.CREATE_SHORTCUT
 android.settings.LOCALE_SETTINGS android.settings.MANAGE_DEFAULT_APPS_SETTINGS android.settings.NOTIFICATION_SETTINGS""".split()
 
 
+# what another app may still ask for: these have to stay open (Settings itself first tries a page for large screens, which is off)
+WELCOME = 'android.settings.DISPLAY_SETTINGS android.settings.SOUND_SETTINGS android.settings.ACCESSIBILITY_SETTINGS'.split()
+
+
 # pages by their class, the way the search and other pages open them. The last one has to open, or this shows nothing
 CLASSES = """wifi.ConfigureWifiSettings network.NetworkProviderSettings wifi.tether.WifiTetherSettings network.tether.TetherSettings datausage.DataUsageSummary
 datausage.DataUsageList datausage.BillingCycleSettings vpn2.VpnSettings network.PrivateDnsSettings accounts.AccountDashboardFragment users.UserSettings
@@ -828,7 +832,7 @@ def break_out():
     if half:
         doors = doors[int(half)::2]
     by_class = ["-n com.android.settings/.SubSettings --es :settings:show_fragment com.android.settings." + c for c in CLASSES]
-    asks = [] if half == '1' else by_class + ['-a ' + a for a in ACTIONS] + ['-a android.intent.action.VIEW -d https://www.example.com', '-a android.intent.action.VIEW -d market://details?id=x']
+    asks = [] if half == '1' else by_class + ['-a ' + a for a in WELCOME + ACTIONS] + ['-a android.intent.action.VIEW -d https://www.example.com', '-a android.intent.action.VIEW -d market://details?id=x']
     print(len(doors), 'doors,', len(asks), 'requests')
     crashes()
     bad_pages = []
@@ -837,6 +841,8 @@ def break_out():
     if half != '1':
         opened = [c for c, b in zip(CLASSES, by_class) if 'com.android.settings/' in seen[b][0]]
         check('no page opens by its class', opened == CLASSES[-1:], opened)
+        away = [a for a in WELCOME if 'com.android.settings/' not in seen['-a ' + a][0]]
+        check('and what is not blocked opens when another app asks for it', not away, away)
     for start, (on, said) in seen.items():
         if 'NetworkTransparencyActivity' in on:               # of Google's services: tells how much they used, and leads nowhere
             continue
