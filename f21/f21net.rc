@@ -7,8 +7,16 @@ service f21net /system/bin/sh /system/bin/f21net.sh
     oneshot
     disabled
 
+service f21net_watch /system/bin/sh /system/bin/f21net.sh watch
+    user root
+    group root
+    seclabel u:r:phhsu_daemon:s0
+    oneshot
+    disabled
+
 on load-bpf-programs
     exec_start f21net
+    start f21net_watch
 
 # the phone is up: this start does not count as a failed one
 on property:sys.boot_completed=1
