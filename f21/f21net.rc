@@ -1,0 +1,15 @@
+# The network program that works on this phone's kernel (scripts/patch_bpf.py), put in place just before the system loads it.
+# Files are read by name and actions run in that order, so this one comes before the loading itself (netbpfload.rc).
+service f21net /system/bin/sh /system/bin/f21net.sh
+    user root
+    group root
+    seclabel u:r:phhsu_daemon:s0
+    oneshot
+    disabled
+
+on load-bpf-programs
+    exec_start f21net
+
+# the phone is up: this start does not count as a failed one
+on property:sys.boot_completed=1
+    exec_background u:r:phhsu_daemon:s0 root -- /system/bin/sh /system/bin/f21net.sh up
