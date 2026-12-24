@@ -223,9 +223,10 @@ ui_apply() {
 # ---------- apps that open fast ----------
 # No app of this system comes compiled: Android runs it word by word until a night on the charger, some days later, and an
 # update makes even that void. So the ones that everybody opens are compiled here, once after every update, one by one and in
-# the background. (Settings on the F21: from 1.4 seconds to 1.2, the dialer from 1.0 to 0.7.) What was compiled already, by
-# Android or by the Play Store, is left as it is: they go by what this phone's user really opens.
-FAST="com.android.launcher3 org.f25.settings com.android.settings com.android.dialer com.google.android.dialer com.google.android.contacts
+# the background. (On the F21: Settings open in 1.2 seconds instead of 1.4, the dialer in 0.7 instead of 1.0, and a picture of
+# the shade is ready in 27 ms instead of 53.) What was compiled already, by Android or by the Play Store, is left as it is:
+# they go by what this phone's user really opens.
+FAST="com.android.systemui com.android.launcher3 org.f25.settings com.android.settings com.android.dialer com.google.android.dialer com.google.android.contacts
 com.android.contacts com.android.messaging com.google.android.apps.messaging com.google.android.deskclock com.android.deskclock
 org.lineageos.aperture org.lineageos.glimpse com.google.android.permissioncontroller com.google.android.calendar
 com.google.android.calculator com.android.calculator2"
