@@ -648,7 +648,11 @@ def search_settings():
     sh('for i in window_animation_scale transition_animation_scale animator_duration_scale; do settings put global $i 0; done')
     def found(word):
         sh('input keyevent HOME; am force-stop com.google.android.settings.intelligence; am force-stop com.android.settings; am start -W -a android.settings.SETTINGS')
-        until(lambda: find('earch settings', False), 20); tap('earch settings', 2, False)       # the field a person taps
+        # the field a person taps; Android writes its name now with a small letter and now with a large one
+        bar = until(lambda: next((b for t, c, b in nodes() if t.lower() == 'search settings'), None), 20)
+        if not bar:
+            return None
+        sh('input tap %d %d' % ((bar[0] + bar[2]) // 2, (bar[1] + bar[3]) // 2))
         # the field is told by its class: what it says is looked at there, and not in the rows of what was found
         field = lambda: next(((t, b) for t, c, b in nodes() if c.endswith(('EditText', 'AutoCompleteTextView'))), None)
         until(field, 20); time.sleep(1)
