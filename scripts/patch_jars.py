@@ -15,8 +15,9 @@ resource, which means reading through the names of all the system's resources: m
 together. Now it asks by the number that this name has.
 
 framework.jar - the keyboard over the dialer. Google's keyboard comes up by itself when a key of the phone's own keypad is pressed
-in any field of text (requestShowSelf). In the dialer it covers the keypad and the green button on the screen. It stays away now
-from fields that are for telephone numbers; a touch on such a field, in the contacts for example, still brings it.
+in any field of text. In the dialer it covers the keypad and the green button on the screen. A digit that is pressed in a field for
+telephone numbers goes to the app alone now, the keyboard is not asked about it; a touch on such a field, in the contacts for
+example, still brings it. (Only to refuse its wish to come up is not enough: it goes on waiting for that, and swallows all keys.)
 
 services.jar - the Play Store closes by itself. The Play Integrity part tells the store (only the store) that this is Android
 12, and there an app did not have to say whether other apps may reach a receiver of its own; the store does not say it then, and
@@ -197,26 +198,34 @@ def font(number):
 
 
 def keyboard(x):
-    """InputMethodService.requestShowSelf(flags, reason): not for a field of a telephone number"""
-    service = 'Landroid/inputmethodservice/InputMethodService;'
-    if not x.method(service + '->onToggleSoftInput'):
+    """InputMethodManager.dispatchInputEvent(event, ...): a key with a character on it, pressed in a field of a telephone number,
+    is for the app alone"""
+    manager = 'Landroid/view/inputmethod/InputMethodManager;'
+    w = x.method(manager + '->dispatchInputEvent')
+    if not w:
         return False
-    field, kind = x.field(service, 'mInputEditorInfo'), x.field('Landroid/view/inputmethod/EditorInfo;', 'inputType')
-    for w in x.methods(service + '->requestShowSelf'):
-        u = x.units(w)
-        # getInstance(); move-result v1; iget mDumper v2; const v3 0; const-string v4; triggerServiceDump: a record for debugging
-        if len(u) == 29 and u[11] == 0x0071 and x.m(u[12]).endswith('ImeTracing;->getInstance') and u[14] == 0x010c \
-                and u[20] & 0xff == 0x6e and x.m(u[21]).endswith('->triggerServiceDump') and u[23] == 0x5154 and u[25] == 0x406e \
-                and x.m(u[26]).endswith('->showMySoftInput') and u[28] == 0x000e and field is not None and kind is not None:
-            x.write(w, 11, [0x5154, field,                      # iget-object v1, this, mInputEditorInfo
-                            0x0138, 10,                         # if-eqz v1, on
-                            0x1152, kind,                       # iget v1, v1, inputType
-                            0x01dd, 0x0f01,                     # and-int/lit8 v1, v1, TYPE_MASK_CLASS
-                            0x3212,                             # const/4 v2, TYPE_CLASS_PHONE
-                            0x2133, 3,                          # if-ne v1, v2, on
-                            0x000e])                            # return
-            return True
-    raise Unknown('requestShowSelf')
+    u = x.units(w)
+    printing = x.find_method('Landroid/view/KeyEvent;->isPrintingKey')
+    field, kind = x.field(manager, 'mCurrentEditorInfo'), x.field('Landroid/view/inputmethod/EditorInfo;', 'inputType')
+    # monitor-enter; if-eqz available,NO; if (event instanceof KeyEvent && the key is SYM) show the picker; 42: a line for the log
+    # of developers, 21 units; 63: v0 = mCurBindState ...; 108: NO: monitor-exit; return 0     (v9 this, v10 event)
+    if not (len(u) == 115 and u[7] == 0x0038 and u[8] == 101 and u[9] == 0xa020 and u[12] == 0x0038 and u[13] == 30
+            and u[42] == 0x0071 and x.m(u[43]).endswith('Flags;->imetrackerProtolog') and u[46] == 0x0038 and u[47] == 17
+            and x.m(u[61]).endswith('ProtoLog;->v') and u[63] == 0x9054 and u[108:111] == [0x011e, 0x0a12, 0x0a0f]
+            and None not in (printing, field, kind)):
+        raise Unknown('dispatchInputEvent')
+    x.write(w, 13, [51])                                        # not a key: straight to 63
+    x.write(w, 42, [0x0a1f, u[10],                              # check-cast event, KeyEvent
+                    0x106e, printing, 0x000a, 0x000a,           # v0 = event.isPrintingKey()
+                    0x0038, 15,                                 # if-eqz v0, 63
+                    0x9054, field,                              # v0 = this.mCurrentEditorInfo
+                    0x0038, 11,                                 # if-eqz v0, 63
+                    0x0052, kind,                               # v0 = v0.inputType
+                    0x00dd, 0x0f00,                             # v0 &= TYPE_MASK_CLASS
+                    0x3312,                                     # v3 = TYPE_CLASS_PHONE
+                    0x3032, 49,                                 # if-eq v0, v3, 108
+                    0, 0])
+    return True
 
 
 def receiver(x):
