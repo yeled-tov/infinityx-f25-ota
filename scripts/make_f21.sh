@@ -5,7 +5,7 @@
 #   - features the vendor declares by mistake are taken back (f21/features.xml)
 #   - the system's network program is one that this phone's kernel can work with (scripts/patch_bpf.py, f21/f21net.sh)
 #   - the star, the green key and OK of its keypad are known (scripts/f21_keys.py)
-#   - the clock on the home screen is as high as its row on this screen (scripts/f21_launcher.py)
+#   - the home screen has four rows and the clock on it is as high as one of them (scripts/f21_launcher.py)
 #   - its graphics chip is woken before the screen's service comes to it (f21/f21gpu.rc)
 #   - updates on the phone take a slot of 4 GiB, as phh-ota had it, not 6: a phone of 32 GB has less to spare
 # Everything else that differs is decided on the phone by ro.board.platform (mt6761): f25d.sh, f25keys, Phone.java, rw-system.sh.
