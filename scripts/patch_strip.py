@@ -320,6 +320,10 @@ def _sims(text):
 
 
 def _sims_found(text):
+    about = re.findall(r"\.method [^\n]*?(\w*Search\w*\([^\n]*)\n\s*(\.locals \d+)", text)
+    if not [m for m, _ in about if m.startswith("getSearchItems(")]:       # an older Settings: the search hears nothing of its rows
+        print("patch_strip: the list of SIMs has no rows for the search:", about)
+        return text
     return _first(text, r"getSearchItems\(", NODATA % """    invoke-static {}, Lkotlin/collections/CollectionsKt;->emptyList()Ljava/util/List;
 
     move-result-object v0
