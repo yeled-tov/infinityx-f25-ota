@@ -9,7 +9,7 @@
 #   f25ed.sh show         what is in force (root shell)
 #   f25ed.sh check        whether it really is (root shell)
 #   f25ed.sh is ITEM...   is one of these blocked? (for f25d.sh)
-#   f25ed.sh late         what was opened by a code for a while is over
+#   f25ed.sh late         what was opened by a code for a while is over; what apps switched on again is closed
 #
 # A phone that was already in use when this came to it (an update) is edition 0: nothing about it changes.
 # The state is kept twice: in /data, and in a small partition that a factory reset does not erase - so a reset does not
@@ -217,9 +217,10 @@ rows() {
     [ "$all" = , ] && all=
     changed=; for_settings f25_hide "$all" && changed=1; for_settings f25_pages "$(pages)" && changed=1
     # the search of the settings remembers every row it ever saw: it looks at all of them again
-    [ -n "$changed" ] && for p in $FINDERS; do pm clear --user 0 $p < /dev/null > /dev/null 2>&1; done
+    [ -n "$changed" ] && finders_clear
     return 0
 }
+finders_clear() { for p in $FINDERS; do pm clear --user 0 $p < /dev/null > /dev/null 2>&1; done; }
 # for_settings NAME VALUE: says yes if it was another one until now
 for_settings() {
     was=$(settings get global "$1" 2> /dev/null); [ "$was" = null ] && was=
@@ -230,7 +231,7 @@ for_settings() {
 # another page, its search, a shortcut, an app - and its search does not know them (scripts/strip_patch/X.smali, closed).
 pages() {
     list=
-    for i in no_wifi no_data no_hotspot no_vpn no_bluetooth no_accounts no_apk no_usb no_location no_time no_gms no_reset locked debug strict; do
+    for i in no_wifi no_data no_hotspot no_vpn no_bluetooth no_accounts no_apk no_usb no_location no_time no_gms no_reset offline locked debug strict; do
         holds $i || continue
         case $i in
             no_wifi) set -- wifi. network.NetworkProviderSettings location.WifiScanning ;;
@@ -245,6 +246,7 @@ pages() {
             no_time) set -- datetime. ;;
             no_gms) set -- security.ContentProtection ;;
             no_reset) set -- system.ResetDashboard ;;
+            offline) set -- network.AdaptiveConnectivity ;;
             locked) set -- users. privatespace. applications.specialaccess.interactacrossprofiles. ;;
             debug) set -- development. ;;
             strict) set -- supervision. ;;
@@ -621,6 +623,8 @@ parts() {
     P=$OWN/parts; O=$OWN/others; touch "$P" "$O"
     # an app may switch its own pages on again (Settings does it with three of them): then they are switched off once more
     { echo -; parts_open; } > "$P.a"; grep -vxFf "$P.a" "$P" > "$P.b"; mv -f "$P.b" "$P"
+    # (Google's services do it with the rows they give to the search, and the search remembers what it was told)
+    grep -qi search "$P.a" && again=1 || again=
     # (a receiver that is switched off is not found again, so it is remembered)
     if holds locked; then { cat "$O"; secrets; } | sort -u > "$O.new"; else : > "$O.new"; fi; mv -f "$O.new" "$O"
     last=; now=
@@ -636,6 +640,7 @@ parts() {
       grep -vxFf "$P.b" "$P.new" | while read -r part; do pm disable --user 0 "$part" < /dev/null > /dev/null 2>&1 && echo "$part"; done
     } | sort -u > "$P.c"
     mv -f "$P.c" "$P"; rm -f "$P.a" "$P.b" "$P.new"
+    [ -n "$again" ] && finders_clear
     # and Settings is told which pages it has to leave alone (scripts/strip_patch/X.smali, turn)
     list=$(sed -n 's|^com.android.settings/||p' "$P" | tr '\n' ',')
     if [ -n "$list" ]; then settings put global f25_off ",$list"; else settings delete global f25_off; fi > /dev/null 2>&1
@@ -889,6 +894,7 @@ boot() {
     if [ -f "$OWN/reset" ]; then strict && provisioned; rm -f "$OWN/reset"; fi
     [ -n "$new" ] && { restart; return; }
     tell
+    [ "$(edition)" -ge 2 ] && later 240                  # Google's services put themselves in order after the start
     filter_show &
     volte_apn &
 }
@@ -942,6 +948,8 @@ late() {
     [ -f "$OWN/open_apps" ] && ! apps_on && apps_close
     [ -f "$OWN/open_reset" ] && ! opened reset 600 && { rm -f "$OWN/open_reset"; rule no_factory_reset no_reset; }
     [ -f "$OWN/lent" ] && ! allowed && { rm -f "$OWN/filter_get"; take_back; }
+    # and what an app switched on again after the start
+    [ "$(edition)" -ge 2 ] && [ -n "$(parts_open)" ] && { parts; say "parts were switched on again; closed"; }
 }
 
 dial() {

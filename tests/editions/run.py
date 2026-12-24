@@ -638,12 +638,18 @@ def every_app():
     sh('input keyevent HOME')
 
 
-# rows of the messages app and of Google's about their own downloads: they name a network, and switch none on
-OTHERS = ('Auto-download files you receive over mobile data', 'Only download data on Wi-Fi')
+# they name a network and switch none on: rows of the messages app about its own downloads, and the page that takes a certificate.
+# The last one is in the emulator's own list of what is safe, which our phones do not have
+OTHERS = ('Auto-download files you receive over mobile data', 'Only download data on Wi-Fi', 'VPN & app user certificate', 'Google Play Protect')
 
 
 def search_settings():
     """the search of the settings is there, and finds nothing that is blocked"""
+    # Google's services switch their rows on again a while after the start, and f25ed.sh looks for that after four minutes
+    began = time.time(); left = lambda: re.findall(r'check: (\S+) is open', sh('/system/bin/f25ed.sh check > /dev/null; logcat -d -s f25ed | tail -20'))
+    print('   switched on again:', set(left()))
+    until(lambda: int(float(sh('cat /proc/uptime').split()[0])) > 330, 330, 10)
+    print('   waited %.0f s; now:' % (time.time() - began), sh('/system/bin/f25ed.sh check | grep parts'))
     # the page that says "nothing was found" has a picture that moves all the time, and a page that moves cannot be read (nodes)
     sh('for i in window_animation_scale transition_animation_scale animator_duration_scale; do settings put global $i 0; done')
     def found(word):
