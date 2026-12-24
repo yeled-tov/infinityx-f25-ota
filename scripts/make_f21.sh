@@ -4,6 +4,7 @@
 #   - the settings app calls itself "F21" (built with F25_PHONE=F21)
 #   - features the vendor declares by mistake are taken back (f21/features.xml)
 #   - the system's network program is one that this phone's kernel can work with (scripts/patch_bpf.py, f21/f21net.sh)
+#   - the star, the green key and OK of its keypad are known (scripts/f21_keys.py)
 #   - its graphics chip is woken before the screen's service comes to it (f21/f21gpu.rc)
 #   - updates on the phone take a slot of 4 GiB, as phh-ota had it, not 6: a phone of 32 GB has less to spare
 # Everything else that differs is decided on the phone by ro.board.platform (mt6761): f25d.sh, f25keys, Phone.java, rw-system.sh.
@@ -19,10 +20,12 @@ python3 "$HERE/shrink_ext4.py" check "$IN" "$OUT" "$HERE/../f21/remove.txt"
 python3 "$HERE/../patch/patch_gsi.py" "$OUT" --slot-4g
 L=$(mktemp) NET=$(mktemp -d)
 python3 "$HERE/patch_bpf.py" "$IN" "$NET/netd.o"
+python3 "$HERE/f21_keys.py" "$IN" "$NET/mtk-kpd.kl"
 echo "$APK /system/priv-app/F25Settings/F25Settings.apk 0644 replace" > "$L"
 echo "$HERE/../f21/features.xml /system/etc/permissions/f21-features.xml 0644" >> "$L"
 echo "$NET/netd.o /system/etc/f21/netd.o 0644" >> "$L"
 echo "$NET/netd.o.sha256 /system/etc/f21/netd.o.sha256 0644" >> "$L"
+echo "$NET/mtk-kpd.kl /system/usr/keylayout/mtk-kpd.kl 0644" >> "$L"
 echo "$HERE/../f21/f21net.sh /system/bin/f21net.sh 0755" >> "$L"
 echo "$HERE/../f21/f21net.rc /system/etc/init/f21net.rc 0644" >> "$L"
 echo "$HERE/../f21/f21gpu.rc /system/etc/init/f21gpu.rc 0644" >> "$L"
