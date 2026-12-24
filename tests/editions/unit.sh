@@ -197,18 +197,14 @@ cat > "$W/bin/getprop" <<'E'
 #!/bin/sh
 case "$1" in gsm.sim.operator.numeric) echo 42508,42503 ;; esac
 E
-cat > "$W/bin/content" <<'E'
-#!/bin/sh
-echo "content $*" >> "$UNIT/calls"
-case "$*" in *query*42503*) echo "Row: 0 _id=1, type=ims" ;; esac
-E
+nets() { echo $(sed -n 's/.*settings\.APN --es net \([0-9]*\)$/\1/p' "$W/calls"); }      # the app looks what each of them has (Apn)
 printf '#!/bin/sh\nexit 0\n' > "$W/bin/setprop"; chmod +x "$W/bin/"*
 new; touch "$W/sys/packages.xml"; ed early; ed boot
-is "a phone in use gets no VoLTE part" "$(ls "$W" | grep -cx ims)$(grep -c 'content insert' "$W/calls")" 00
+is "a phone in use gets no VoLTE part" "$(ls "$W" | grep -cx ims)$(nets)" 0
 new; ed early; ed boot
 is "a new phone gets it" "$(cat "$W/ims")" "the part"
 ask act=choose want=4; : > "$W/calls"; ed boot; sleep 2
-is "once, with an access point only for the network that has none" "$(grep -c 'pm install' "$W/calls") $(grep -c 'content insert' "$W/calls") $(grep -o 'numeric:s:[0-9]* --bind mcc:s:[0-9]* --bind mnc:s:[0-9]*' "$W/calls")" "0 1 numeric:s:42508 --bind mcc:s:425 --bind mnc:s:08"
+is "once, and the app is asked for the access point of each SIM" "$(grep -c 'pm install' "$W/calls") $(nets)" "0 42508 42503"
 is "and it is never hidden" "$(grep -c 'pm hide --user 0 com.mediatek.ims' "$W/calls")" 0
 rm -rf "${W:?}/sys" "${W:?}/app" "${W:?}/ims"; mkdir "$W/sys" "$W/app"; ed early; ed boot
 is "after a factory reset it is installed again, with one restart" "$(cat "$W/ims") $(state phase)" "the part restarting"
