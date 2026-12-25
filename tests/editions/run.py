@@ -1131,7 +1131,11 @@ def main():
         # on the screen: Android itself gives no network to an app in the background (APP_BACKGROUND in dumpsys netpolicy)
         opened = sh('am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p com.android.chrome 2>&1'); time.sleep(8)
         shot('10-chrome')
-        check('the browser opens again', 'com.android.chrome' in front(), (opened, front(), sh('pm list packages --user 0 com.android.chrome; pm list packages -d')))
+        fine = 'com.android.chrome' in front()
+        if not fine:
+            print(front(), sh('pm list packages --user 0 com.android.chrome; echo "switched off:"; pm list packages -d; dumpsys package com.android.chrome | grep -E "User 0|lastDisabled|versionName|hidden|enabled"; '
+                              'logcat -d | grep -E "f25ed|com.android.chrome" | grep -vE "avc|dex2oat" | cut -c1-220 | tail -40'))
+        check('the browser opens again', fine, opened)
         again = until(net, 60)
         if not again:
             uid = re.search(r'(?:appId|userId)=(\d+)', sh('dumpsys package com.android.chrome')).group(1)
