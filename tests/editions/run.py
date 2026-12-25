@@ -126,6 +126,8 @@ def booted(seconds=240):
     ok = until(lambda: sh('getprop f25.test.booted').strip() == '1' and sh('getprop sys.boot_completed').strip() == '1', seconds, 2)
     run('root')
     run('wait-for-device', timeout=30)
+    # until the storage of its user is open, Android finds hardly any app: "unable to resolve Intent" for a browser that is there
+    until(lambda: sh('getprop sys.user.0.ce_available').strip() == 'true', 60, 1)
     return ok
 
 
