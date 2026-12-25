@@ -1,0 +1,11 @@
+# The phone's name and number on the cable (f25usb.sh). The maker's part has made the cable's folder by then, and it is opened for
+# a computer only later.
+service f25usb /system/bin/sh /system/bin/f25usb.sh
+    user root
+    group root
+    seclabel u:r:phhsu_daemon:s0
+    oneshot
+    disabled
+
+on load-bpf-programs
+    start f25usb

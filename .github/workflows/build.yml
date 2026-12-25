@@ -83,6 +83,7 @@ jobs:
           bash scripts/test_numbers.sh
           bash scripts/test_f21net.sh
           bash scripts/test_f21key.sh
+          bash scripts/test_usb.sh
           bash tests/updates.sh
           bash scripts/test_policy.sh
 
@@ -228,6 +229,14 @@ jobs:
           # and what Android compiles of it when it starts for the first time
           python3 scripts/boot_profile.py system.img extra/boot-image.prof extra/jars/*.jar
           echo "extra/boot-image.prof /system/etc/boot-image.prof 0644" >> inject.list
+          # the right name on a computer: what the file transfer app says, and a number on the cable that is new to Windows
+          for n in F25 "F21 Pro"; do
+              python3 scripts/mtp_name.py system.img "Qin $n" "extra/mtp-${n% *}.apk" || echo "::warning::a computer shows the maker's name for the $n (the file transfer app changed upstream?)"
+          done
+          [ -s extra/mtp-F25.apk ] && [ -s extra/mtp-F21.apk ] || rm -f extra/mtp-*.apk        # both, or the F21 would say F25
+          [ ! -s extra/mtp-F25.apk ] || echo "extra/mtp-F25.apk /system/priv-app/MtpService/MtpService.apk 0644 replace" >> inject.list
+          echo "f25/system/etc/init/f25usb.rc /system/etc/init/f25usb.rc 0644" >> inject.list
+          echo "f25/system/bin/f25usb.sh /system/bin/f25usb.sh 0755" >> inject.list
           # binder numbers f25d needs (ring/vibrate key), taken from this image's own framework.jar
           debugfs -R "dump /system/framework/framework.jar fw.jar" system.img > /dev/null 2>&1
           python3 scripts/framework_txn.py fw.jar > extra/f25-txn.conf
@@ -272,7 +281,7 @@ jobs:
         id: f21
         continue-on-error: ${{ !inputs.dry_run }}
         run: |
-          bash scripts/make_f21.sh system.img f21.img extra/F21Settings.apk
+          bash scripts/make_f21.sh system.img f21.img extra/F21Settings.apk extra/mtp-F21.apk
           dumpe2fs -h f21.img 2> /dev/null | grep -E "^(Free blocks|Free inodes|Block count)"
           echo "f21_img_size=$(stat -c %s f21.img)" >> "$GITHUB_ENV"
           echo "f21_img_sha256=$(sha256sum f21.img | cut -d' ' -f1)" >> "$GITHUB_ENV"
