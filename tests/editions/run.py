@@ -639,8 +639,9 @@ def every_app():
 
 
 # they name a network and switch none on: rows of the messages app about its own downloads, and the page that takes a certificate.
-# The last one is in the emulator's own list of what is safe, which our phones do not have
-OTHERS = ('Auto-download files you receive over mobile data', 'Only download data on Wi-Fi', 'VPN & app user certificate', 'Google Play Protect')
+# The Play ones are in the emulator's page "Security & privacy", which our phones do not have
+OTHERS = ('Auto-download files you receive over mobile data', 'Only download data on Wi-Fi', 'VPN & app user certificate',
+          'Google Play Protect', 'Google Play system update')
 
 
 def search_settings():

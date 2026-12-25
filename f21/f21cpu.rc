@@ -1,0 +1,8 @@
+# In the first minutes after the first start, and after updates, Android and f25d.sh (fast_apps) compile the apps so that they
+# open faster. This phone has four cores and gave all of them to it, twice at a time: every app took twice as long to open just
+# when somebody looks at the phone for the first time. Now two stay free. The first start itself is not slower: it has its own number.
+on init
+    setprop dalvik.vm.background-dex2oat-threads 2
+    setprop dalvik.vm.background-dex2oat-cpu-set 0,1
+    setprop dalvik.vm.dex2oat-threads 3
+    setprop dalvik.vm.dex2oat-cpu-set 0,1,2
