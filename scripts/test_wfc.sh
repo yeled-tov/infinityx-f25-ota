@@ -3,10 +3,10 @@
 # Runs on the computer that builds: the door is a socket of this test, the numbers are made up.
 set -e
 cd "$(dirname "$0")/.."
-D=$(mktemp -d); trap 'kill $(jobs -p) 2>/dev/null; rm -rf "${D:?}"' EXIT
+D=$(mktemp -d); trap 'rm -rf "${D:?}"' EXIT
 gcc -O1 -Wall -Wextra -Wno-unused-result -Wno-format-truncation -o "$D/f25wfc" f25/keys/f25wfc.c
 timeout 60 python3 - "$D" <<'P'
-import os, socket, subprocess, sys, threading, time
+import atexit, os, socket, subprocess, sys, threading, time
 D = sys.argv[1]
 got = []
 
@@ -39,6 +39,7 @@ def is_(what, want):
 def start(name, phone):
     d = '%s/%s' % (D, name); door = 'f25wfc-test-%d-%s' % (os.getpid(), name)
     p = subprocess.Popen([D + '/f25wfc', d, door, phone], stdout=subprocess.DEVNULL)
+    atexit.register(p.kill)
     return d, door, p
 
 OFF, ON = 'woemset=%d,"cert_used","0"', 'woemset=%d,"cert_used","1"'
