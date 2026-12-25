@@ -95,12 +95,14 @@ static void sha_end(struct sha *s, uint8_t out[32]) {
 /* ---- files */
 struct file { uint8_t *p; size_t n; };
 
-static int take(const char *path, struct file *f) {             /* the whole file; 0 = there is something in it */
+static int take(const char *path, struct file *f) {             /* the whole file, which may be empty; 0 = here it is */
     struct stat st;
     int fd = open(path, O_RDONLY | O_CLOEXEC);
     if (fd < 0) return -1;
-    if (fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size <= 0 || st.st_size > MOST) { close(fd); return -1; }
+    if (fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size < 0 || st.st_size > MOST) { close(fd); return -1; }
     f->n = st.st_size;
+    f->p = NULL;
+    if (!f->n) { close(fd); return 0; }
     f->p = mmap(NULL, f->n, PROT_READ, MAP_PRIVATE | MAP_POPULATE, fd, 0);
     close(fd);
     return f->p == MAP_FAILED ? -1 : 0;
@@ -134,7 +136,7 @@ static const char *key_of(int argc, char **argv, uint8_t key[32]) {
         if (take(argv[i], &f)) return NULL;
         struct sha c;
         sha_begin(&c); sha_add(&c, f.p, f.n); sha_end(&c, d);
-        munmap(f.p, f.n);
+        if (f.n) munmap(f.p, f.n);
         sha_add(&s, d, 32);
         files++;
     }
@@ -168,8 +170,8 @@ static void keep(const uint8_t key[32], const char *out) {
     struct sha s;
     int fd, bad;
     /* a place of its own, not a folder of the system; it is small, and updates need some of it */
-    if (stat(ROOM, &a) || stat("/", &b) || a.st_dev == b.st_dev || take(out, &f)) return;
-    if (statvfs(ROOM, &v) || (uint64_t)v.f_bavail * v.f_frsize < f.n + (3u << 20)) return;
+    if (stat(ROOM, &a) || stat("/", &b) || a.st_dev == b.st_dev || take(out, &f) || !f.n) return;
+    if (statvfs(ROOM, &v) || (uint64_t)v.f_bavail * v.f_frsize < f.n + (2u << 20)) return;
     memcpy(h.magic, MAGIC, 8);
     memcpy(h.key, key, 32);
     h.n = f.n;
