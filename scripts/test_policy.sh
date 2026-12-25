@@ -19,6 +19,7 @@ for i in "${!a[@]}"; do [ "${a[$i]}" != -o ] || out=${a[$((i+1))]}; done
 X
 chmod +x "$W/real"
 for i in 1 2 3; do head -c $((i * 70001)) /dev/urandom > "$W/in/$i.cil"; done
+: > "$W/in/4.cil"                    # some parts are empty files: the mapping of /product in this system is one
 : > "$W/count"
 n=0
 ok() { echo "ok: $1"; }
@@ -28,7 +29,7 @@ go() {
   local name=$1 want=$2 v=${3:-30} before after got rc=0
   before=$(wc -l < "$W/count")
   echo old > "$W/out"
-  "$W/secilc" "$W/in/1.cil" -m -M true -G -N -c "$v" "$W/in/2.cil" -o "$W/out" -f /sys/fs/selinux/null "$W/in/3.cil" || rc=$?
+  "$W/secilc" "$W/in/1.cil" -m -M true -G -N -c "$v" "$W/in/2.cil" -o "$W/out" -f /sys/fs/selinux/null "$W/in/3.cil" "$W/in/4.cil" || rc=$?
   after=$(wc -l < "$W/count")
   [ "$after" = "$before" ] && got=kept || got=asked
   [ "$got" = "$want" ] || bad "$name: $got, not $want"
@@ -36,7 +37,7 @@ go() {
   [ $rc = 0 ] || bad "$name: exit $rc"
   # what the real one says to the same call
   cp "$W/out" "$W/mine"
-  "$W/real" "$W/in/1.cil" -m -M true -G -N -c "$v" "$W/in/2.cil" -o "$W/out" -f /sys/fs/selinux/null "$W/in/3.cil"
+  "$W/real" "$W/in/1.cil" -m -M true -G -N -c "$v" "$W/in/2.cil" -o "$W/out" -f /sys/fs/selinux/null "$W/in/3.cil" "$W/in/4.cil"
   cmp "$W/mine" "$W/out" || bad "$name: not the rules of the real one"
   ok "$name ($got)"
 }
@@ -53,6 +54,8 @@ go "and back again: only the last one is kept" asked
 printf x | dd of="$W/in/3.cil" bs=1 seek=100000 conv=notrunc status=none
 go "one byte of one part is different" asked
 go "and is known from then on" kept
+printf x > "$W/in/4.cil"
+go "the empty part is empty no more" asked
 cp "$W/in/2.cil" "$W/t"; cp "$W/in/1.cil" "$W/in/2.cil"; cp "$W/t" "$W/in/1.cil"
 go "two parts changed places" asked
 P=$W/meta/f25/policy
@@ -80,6 +83,10 @@ d = open(sys.argv[1], 'rb').read()
 assert d[:8] == b'F25POL1\n' and d[80:] == open(sys.argv[2], 'rb').read() and hashlib.sha256(d[80:]).digest() == d[40:72]
 print('ok: SHA-256')
 X
+touch "$W/nothing"; mv "$W/real" "$W/real2"; printf '#!/bin/sh\nfor a; do last=$a; done; : > "$last"\n' > "$W/real"; chmod +x "$W/real"
+rm -f "$P"; "$W/secilc" "$W/in/1.cil" -o "$W/nothing"
+[ ! -e "$P" ] || bad "rules with nothing in them were kept"
+mv "$W/real2" "$W/real"; ok "rules with nothing in them are not kept"
 # a call that names no file, or one that is not there, is not ours to judge
 before=$(wc -l < "$W/count"); "$W/secilc" -h -o "$W/out" > /dev/null || true
 "$W/secilc" "$W/in/none.cil" -o "$W/out" || true
