@@ -1,0 +1,8 @@
+update=24
+version=F21 עדכון 24 · Infinity-X 4.3
+date=25.12.2026
+url=https://github.com/yeled-tov/infinityx-f25-ota/releases/download/f25-update-24/F21-Update-24_Infinity-X-4.3-20261205.img.xz
+size=1511088788
+sha256=c311502e3fa10457c13044d92fa955afaad7f267ae75a7fd54a3b951c6753288
+img_size=3426746368
+img_sha256=af5e7426774ebfef44790989e7fa5a2b0dc9c6f64808f3a738e1139aaeea5861
