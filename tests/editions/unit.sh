@@ -30,6 +30,8 @@ printf '#!/bin/sh\n[ "$1" = sys.boot_completed ] && echo 1\nexit 0\n' > "$W/bin/
 cat > "$W/bin/pm" <<'E'
 #!/bin/sh
 echo "pm $*" >> "$UNIT/calls"; mkdir -p "$UNIT/set"; touch "$UNIT/set/off"
+# as on a phone, it takes a while until there is an answer
+if [ "$1 $2" = "path android" ] && [ ! -e "$UNIT/set/up" ]; then echo x >> "$UNIT/set/asked"; [ "$(grep -c . "$UNIT/set/asked")" -gt 2 ] || exit 1; touch "$UNIT/set/up"; fi
 case "$1 $4" in
     disable\ */*) echo "$4" >> "$UNIT/set/off" ;;
     default-state\ */*) grep -vxF "$4" "$UNIT/set/off" > "$UNIT/set/off.new"; mv "$UNIT/set/off.new" "$UNIT/set/off" ;;
@@ -80,6 +82,7 @@ code $DEV; is "and its developer options are nobody's business" "$(state dev) $(
 code $MENU; is "but the code opens the choice" "$(state phase)" open
 ask act=close; ask act=choose want=4; is "until it is closed" "$(edition) $(state phase)" "0 refused"
 
+new; ed early; is "the questions of Google are off before Android shows anything" "$(grep -c 'pm disable-user --user 0 com.google.android.setupwizard' "$W/calls") $(grep -c 'pm enable --user 0 org.f25.settings/.EditionHome' "$W/calls")" "1 1"
 new; ed early; ed boot
 is "a new phone asks" "$(state fresh)" 1
 is "and lets no computer in before" "$(debug)" 1

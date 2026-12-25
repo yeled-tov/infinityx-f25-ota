@@ -946,6 +946,11 @@ def codes():
     check('and later it opens the menu', until(lambda: 'Edition' in front(), 20), front())
 
 
+def no_questions():
+    seen = sorted(set(re.findall(r'wm_create_activity.*?((?:com\.google\.android|org\.lineageos)[\w.]*setupwizard/[\w.]+)', sh('logcat -b events -d'))))
+    check("Google's questions did not come up", not seen, seen)
+
+
 def erase(before, other, kosher=False):
     """what the recovery of a real phone does (the emulator has none): everything in the phone goes, except what is not in /data"""
     sh('stop; for d in /data/* /data/.[a-z]*; do case "$d" in /data/gsi|/data/lost+found) ;; *) rm -rf "$d" 2> /dev/null ;; esac; done; ls -A /data; sync', 90)
@@ -956,8 +961,10 @@ def erase(before, other, kosher=False):
         seen = until(lambda: 'Edition' in front() and front(), 240, 2)
         shot('w-closing')
         check('nothing is seen until it is closed', seen, front())
+        no_questions()
         check('then it restarts', until(other, 300, 3))
     check('it is up', until(other, 200, 3) and booted(300))
+    no_questions()
     check('everything was erased', not sh('ls /data/local/tmp/was-here 2> /dev/null').strip(), sh('ls -la /data/local/tmp'))
     time.sleep(10)
 

@@ -818,8 +818,9 @@ language() {
     [ -n "$(getprop persist.sys.locale)" ] || used_before && return
     setprop persist.sys.locale he-IL; say "an empty phone: it begins in Hebrew"
 }
-# (an F21 that was just erased needs five minutes until there is an answer)
-packages_up() { n=0; until pm path android > /dev/null 2>&1; do sleep 0.3; n=$((n + 1)); [ $n -gt 6000 ] && return 1; done; }
+# (the last word is needed: a loop that went round once ends with the answer of its last test, which is "no". Without it nothing
+# below was done on a real phone, and Google's questions were on the screen for more than a minute)
+packages_up() { n=0; until pm path android > /dev/null 2>&1; do sleep 0.3; n=$((n + 1)); [ $n -gt 6000 ] && return 1; done; return 0; }
 # our page instead of the usual questions of a new phone: it is the home screen, so nothing else can be reached
 page_first() { wizard_off; pm enable --user 0 "$HOME_PAGE" > /dev/null 2>&1; }
 page_show() {
@@ -895,9 +896,9 @@ boot() {
     fi
     # the copy that survives a factory reset is there too
     [ "$(edition)" = 0 ] || cmp -s "$ST" "$KEEP/edition" || { cp "$ST" "$OWN/w"; save "$OWN/w"; rm -f "$OWN/w"; }
-    new=; volte && [ ! -f "$OWN/volte" ] && { touch "$OWN/volte"; new=1; }      # a restart for it, once
     # a kosher phone after a factory reset has all its apps again: nobody sees them until they are closed, and then it restarts
-    if [ -f "$OWN/reset" ] && strict; then tell working; page_show; new=1; fi
+    new=; if [ -f "$OWN/reset" ] && strict; then tell working; page_show; new=1; fi
+    volte && [ ! -f "$OWN/volte" ] && { touch "$OWN/volte"; new=1; }      # a restart for it, once
     enforce
     if [ -f "$OWN/filter_first" ]; then tell; page_show; return; fi
     if [ -f "$OWN/reset" ]; then strict && { provisioned; page_gone; }; rm -f "$OWN/reset"; fi
