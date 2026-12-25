@@ -1,0 +1,9 @@
+# calls over Wi-Fi with every operator (see f25/keys/f25wfc.c); sleeps until the phone tries to connect to one
+service f25wfc /system/bin/f25wfc
+    user root
+    group root
+    seclabel u:r:phhsu_daemon:s0
+    disabled
+
+on zygote-start
+    start f25wfc

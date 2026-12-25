@@ -87,6 +87,7 @@ jobs:
           bash scripts/test_lamp.sh
           bash tests/updates.sh
           bash scripts/test_policy.sh
+          bash scripts/test_wfc.sh
 
       - name: Free disk space
         if: steps.go.outputs.run == 'true'
@@ -145,6 +146,7 @@ jobs:
           F25_PHONE=F21 bash scripts/build_f25app.sh extra/F21Settings.apk "$K/key.pk8" "$K/cert.pem"
           bash scripts/build_translate.sh extra/F25Translate.apk "$K/key.pk8" "$K/cert.pem"
           bash scripts/build_f25keys.sh extra/f25keys
+          bash scripts/build_f25keys.sh extra/f25wfc f25wfc
           bash scripts/build_f25policy.sh extra/f25policy
           rm -rf "$K"
           sh -n f25/system/bin/f25d.sh
@@ -157,6 +159,7 @@ jobs:
           # let the F25 app write secure settings (f25_hebtable) where privapp perms are enforced
           echo "f25/system/etc/permissions/privapp-permissions-f25.xml /system/etc/permissions/privapp-permissions-f25.xml 0644" >> inject.list
           echo "extra/f25keys /system/bin/f25keys 0755" >> inject.list
+          echo "extra/f25wfc /system/bin/f25wfc 0755" >> inject.list
           # Call recording: BCR (github.com/chenxiaolong/BCR, GPL-3.0), its own signed release, as a priv-app. Off until
           # the user turns it on in its settings.
           curl -fL --retry 5 -o bcr.zip https://github.com/chenxiaolong/BCR/releases/download/v3.12/BCR-3.12-release.zip
@@ -275,6 +278,7 @@ jobs:
           echo "f25/system/etc/f25-mic.awk /system/etc/f25-mic.awk 0644" >> inject.list
           echo "f25/system/etc/init/f25d.rc /system/etc/init/f25d.rc 0644" >> inject.list
           echo "f25/system/etc/init/f25keys.rc /system/etc/init/f25keys.rc 0644" >> inject.list
+          echo "f25/system/etc/init/f25wfc.rc /system/etc/init/f25wfc.rc 0644" >> inject.list
           cat inject.list
           dumpe2fs -h system.img 2> /dev/null | grep -E "^(Free blocks|Block size)"
           bash scripts/inject_files.sh system.img inject.list

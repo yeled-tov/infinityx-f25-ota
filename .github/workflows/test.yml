@@ -25,8 +25,10 @@ jobs:
           bash scripts/test_usb.sh
           bash scripts/test_lamp.sh
           bash scripts/test_policy.sh
+          bash scripts/test_wfc.sh
           mkdir -p out
           bash scripts/build_f25keys.sh out/f25keys
+          bash scripts/build_f25keys.sh out/f25wfc f25wfc
           bash scripts/build_f25policy.sh out/f25policy
           bash scripts/build_f25policy.sh out/f25policy-try -DREAL='"/system/bin/secilc"' -DROOM='"/metadata"' -DHOME='"/metadata/f25try"'
           K=$(mktemp -d)
