@@ -16,11 +16,14 @@ Extra:
     so an on-phone update fails at the end of the download. The slot is raised to 6 GiB. Note: the slot is created
     by the phh-ota of the system that is *running* when the update is installed.
  5. the OS sees a locked bootloader / verified boot (INTEGRITY_BLOCK) without Magisk; the TEE keeps the real state.
+ 6. rw-system.sh does its work in 2 seconds instead of 5: init waits for it at every start (see quicker()).
 
 usage: patch_gsi.py IMAGE [--ota-url URL] [--date-utc N] [--check]
 """
 import argparse
 import os
+import re
+import shlex
 import struct
 import sys
 
@@ -154,11 +157,12 @@ def insert_after(text, anchor, block, what):
 def build_new_text(text, ota_url, date_utc='', update=''):
     if MARK in text:
         raise PatchError('image is already patched')
-    t = text
+    t = quicker(text)
     extra = (OTA_BLOCK.format(url=ota_url) if ota_url else '') + (DATE_BLOCK.format(date=date_utc) if date_utc else '')
     extra += UPDATE_BLOCK.format(n=update) if update else ''
     extra += BTNAME_BLOCK
     extra += INTEGRITY_BLOCK
+    extra += QUICK_BLOCK
     t = insert_after(t, 'setprop sys.usb.ffs.aio_compat true\n', DIGEST_BLOCK + extra, 'digest/ota')
     t = insert_after(t, '        setprop ro.keymaster.brn Android\n', KM_BLOCK, 'keymaster block')
     loop_old = ' $additional; do\n'
@@ -169,12 +173,102 @@ def build_new_text(text, ota_url, date_utc='', update=''):
     return t
 
 
+# rw-system.sh is for every phone there is. Seventy times it asks what phone this is, with two new programs each time, and it
+# reads whole partitions to look for a name that only phones of Oppo have. On our two phones (mt6761: F21 Pro, mt6768: F25) the
+# answers are known: q() says no without asking. Other phones are asked as before.
+QUICK_BLOCK = (
+    MARK + ' questions about phones of other makers: on ours the answer is no\n'
+    'case "$(getprop ro.board.platform)" in mt6761|mt6768) ours=1 ;; *) ours= ;; esac\n'
+    'q() { [ -z "$ours" ] || return 1; local n=$1; shift; getprop "$n" | grep "$@"; }\n')
+# what those properties are on our phones: the F25, the F21 as its maker sells it, and the F21 with a vendor made for older GSIs
+OURS = {
+    'ro.vendor.build.fingerprint': (
+        'Qin/full_k61v1_64_gms/k61v1_64_bsp:11/RP1A.200720.011/51:user/release-keys',
+        'alps/full_k61v1_64_bsp/k61v1_64_bsp:11/RP1A.200720.011/427:user/release-keys',
+        'google/sailfish/sailfish:10/QP1A.191005.007.A3/5972272:user/release-keys'),
+    'ro.build.overlay.deviceid': ('',),       # set by this script itself, from the name of an Oppo phone
+}
+QUESTION = re.compile(r'getprop (%s)[ \t]*\|\s*grep(?=\s)' % '|'.join(re.escape(k) for k in OURS))
+
+
+def grep_words(text, at):
+    """The words that grep gets in the command that goes on at `at`."""
+    quote, i = '', at
+    while i < len(text):
+        c = text[i]
+        if c == '\\' and quote != "'":
+            i += 2
+            continue
+        if quote:
+            quote = '' if c == quote else quote
+        elif c in '"\'':
+            quote = c
+        elif c in ';&|)\n':
+            break
+        i += 1
+    return shlex.split(text[at:i].replace('\\\n', ' '))
+
+
+def grep_says(words, value):
+    """What `grep WORDS` answers to a line. Only the options this script uses; anything else is an error."""
+    flags, patterns, rest = set(), [], list(words)
+    while rest:
+        w = rest.pop(0)
+        if w == '-e' and rest:
+            patterns.append(rest.pop(0))
+        elif re.fullmatch('-[qiEF]+', w):
+            flags |= set(w[1:])
+        elif not w.startswith('-') and not patterns:
+            patterns.append(w)
+        else:
+            raise PatchError('a question that cannot be judged: grep %r' % (words,))
+    if not patterns or any(c in p for p in patterns for c in '\\$`'):
+        raise PatchError('a question that cannot be judged: grep %r' % (words,))
+    for p in patterns:
+        if 'F' in flags:
+            p = re.escape(p)
+        elif 'E' not in flags:                # there these are letters like any other
+            p = re.sub(r'([()|+?{}])', r'\\\1', p)
+        if re.search(p, value, re.I if 'i' in flags else 0):
+            return True
+    return False
+
+
+def quicker(text):
+    kept = []
+
+    def one(m):
+        words = grep_words(text, m.end())
+        if any(grep_says(words, value) for value in OURS[m[1]]):      # yes on one of our phones: it has to be asked
+            kept.append(' '.join(words))
+            return m[0]
+        return 'q ' + m[1]
+    t, n = QUESTION.subn(one, text)
+    if n - len(kept) < 40:
+        raise PatchError('only %d questions about other phones found; upstream changed rw-system.sh?' % n)
+    print('rw-system.sh: %d of %d questions about other phones need no answer; still asked: %s' % (n - len(kept), n, kept))
+    # The place of the version is in the head of a vbmeta partition, and that is never longer than 64 KiB (VBMETA_MAX_SIZE of
+    # libavb). The rest of these partitions, tens of megabytes, is empty.
+    for old, new, what in (
+            ('$(strings -n 2 /dev/block/by-name/vbmeta* |',
+             '$(for v in /dev/block/by-name/vbmeta*; do head -c 65536 "$v"; done | strings -n 2 |', 'vbmeta'),
+            ('    if [ -b "$part" ];then\n', '    if [ -z "$ours" ] && [ -b "$part" ];then\n', 'name of an Oppo phone')):
+        if t.count(old) != 1:
+            raise PatchError('%s: found %d times' % (what, t.count(old)))
+        t = t.replace(old, new)
+    return t
+
+
 def fit_length(text, size):
-    """Shrink pure comment lines (never the shebang, never our own) until the encoded size equals `size`."""
+    """Shrink pure comment lines (never the shebang, never our own) until the encoded size equals `size`; what is too short gets
+    a last line of comment."""
+    short = size - len(text.encode('utf-8'))
+    if short > 0:
+        text += ('' if text.endswith('\n') else '\n')
+        short = size - len(text.encode('utf-8'))
+        return text + ('#' * (short - 1) + '\n' if short else '')
     lines = text.split('\n')
-    over = len(text.encode('utf-8')) - size
-    if over < 0:
-        raise PatchError('new text is shorter than the original (unexpected)')
+    over = -short
     for i, line in enumerate(lines):
         if over <= 0:
             break

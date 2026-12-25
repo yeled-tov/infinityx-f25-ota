@@ -84,6 +84,7 @@ jobs:
           bash scripts/test_f21net.sh
           bash scripts/test_f21key.sh
           bash tests/updates.sh
+          bash scripts/test_policy.sh
 
       - name: Free disk space
         if: steps.go.outputs.run == 'true'
@@ -140,6 +141,7 @@ jobs:
           F25_PHONE=F21 bash scripts/build_f25app.sh extra/F21Settings.apk "$K/key.pk8" "$K/cert.pem"
           bash scripts/build_translate.sh extra/F25Translate.apk "$K/key.pk8" "$K/cert.pem"
           bash scripts/build_f25keys.sh extra/f25keys
+          bash scripts/build_f25policy.sh extra/f25policy
           rm -rf "$K"
           sh -n f25/system/bin/f25d.sh
           : > inject.list
@@ -194,6 +196,9 @@ jobs:
           SET=/system/system_ext/priv-app/Settings/Settings.apk
           debugfs -R "dump $SET set-orig.apk" system.img > /dev/null 2>&1
           bash scripts/settings_patch.sh "$PWD/apktool.jar" set-orig.apk extra/Settings.apk set-work
+          # the mark of FilterPhone on its version page
+          if python3 scripts/settings_brand.py extra/Settings.apk f25/brand/mark.png extra/branded.apk; then mv extra/branded.apk extra/Settings.apk
+          else echo "::warning::settings: the version page keeps the mark of Infinity-X (the page changed upstream?)"; fi
           echo "extra/Settings.apk $SET 0644 replace" >> inject.list
           # and the pages behind it, which f25ed.sh switches off
           python3 scripts/settings_parts.py "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/aapt2" set-orig.apk > extra/f25-parts
@@ -208,6 +213,15 @@ jobs:
           echo "2ea638def3891b3105f16ea0151a36b1295f24349ff61ac4ea5929fe3650b04e  ims-mtk.apk" | sha256sum -c -
           gzip -9nc ims-mtk.apk > extra/f25-ims.apk.gz
           echo "extra/f25-ims.apk.gz /system/etc/f25-ims.apk.gz 0644" >> inject.list
+          # a shorter start: the picture of it (scripts/make_brand.py), the rules of SELinux kept from the last start
+          # (f25/policy/f25policy.c), and files read in bigger pieces until the phone is up (f25fast)
+          echo "f25/system/media/bootanimation.zip /system/media/bootanimation.zip 0644 replace" >> inject.list
+          debugfs -R "dump /system/bin/secilc extra/secilc.orig" system.img > /dev/null 2>&1
+          test "$(head -c 4 extra/secilc.orig | tail -c 3)" = ELF
+          echo "extra/secilc.orig /system/bin/secilc.orig 0700" >> inject.list
+          echo "extra/f25policy /system/bin/secilc 0700 replace" >> inject.list
+          echo "f25/system/etc/init/f25fast.rc /system/etc/init/f25fast.rc 0644" >> inject.list
+          echo "f25/system/bin/f25fast.sh /system/bin/f25fast.sh 0755" >> inject.list
           # faults of the system's own code: minutes of a busy processor after a start, slow screens, a Play Store that closes
           python3 scripts/patch_jars.py system.img extra/jars
           for j in extra/jars/*; do echo "$j /system/framework/$(basename "$j") 0644 replace" >> inject.list; done

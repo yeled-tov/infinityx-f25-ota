@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- made by scripts/make_brand.py -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#ffffffff" android:fillType="evenOdd"
+        android:pathData="M 12 1 C 14.48 2.4 17.21 3.1 20.33 3.23 Q 21.35 3.26 21.35 4.31 L 21.35 11.49 C 21.35 16.96 17.53 20.9 12 23 C 6.47 20.9 2.65 16.96 2.65 11.49 L 2.65 4.31 Q 2.65 3.26 3.67 3.23 C 6.79 3.1 9.52 2.4 12 1 Z M 5.66 5.86 L 11 5.86 L 11 8.21 L 8.15 8.21 L 8.15 10.13 L 10.22 10.13 L 10.22 12.27 L 8.15 12.27 L 8.15 16.54 L 5.66 16.54 Z M 12.07 5.86 L 15.13 5.86 A 3.17 3.17 0 0 1 15.13 12.2 L 14.56 12.2 L 14.56 16.54 L 12.07 16.54 Z M 14.56 8.07 L 15.06 8.07 A 0.96 0.96 0 0 1 15.06 9.99 L 14.56 9.99 Z" />
+</vector>

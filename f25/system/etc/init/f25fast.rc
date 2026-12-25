@@ -1,0 +1,20 @@
+# files are read in bigger pieces until the phone is up (f25fast.sh)
+service f25fast /system/bin/sh /system/bin/f25fast.sh 1024
+    user root
+    group root
+    seclabel u:r:phhsu_daemon:s0
+    oneshot
+    disabled
+
+service f25calm /system/bin/sh /system/bin/f25fast.sh 128
+    user root
+    group root
+    seclabel u:r:phhsu_daemon:s0
+    oneshot
+    disabled
+
+on load-bpf-programs
+    start f25fast
+
+on property:sys.boot_completed=1
+    start f25calm

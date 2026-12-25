@@ -22,8 +22,11 @@ jobs:
           bash scripts/test_numbers.sh
           bash scripts/test_f21net.sh
           bash scripts/test_f21key.sh
+          bash scripts/test_policy.sh
           mkdir -p out
           bash scripts/build_f25keys.sh out/f25keys
+          bash scripts/build_f25policy.sh out/f25policy
+          bash scripts/build_f25policy.sh out/f25policy-try -DREAL='"/system/bin/secilc"' -DROOM='"/metadata"' -DHOME='"/metadata/f25try"'
           K=$(mktemp -d)
           openssl req -x509 -newkey rsa:2048 -nodes -keyout "$K/key.pem" -out "$K/cert.pem" -days 10000 -subj "/CN=F25 test" 2>/dev/null
           openssl pkcs8 -topk8 -inform PEM -outform DER -in "$K/key.pem" -out "$K/key.pk8" -nocrypt

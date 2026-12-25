@@ -26,6 +26,10 @@ F25Fix_Framework  (android, config_defaultAppPredictionService)
     top row in the app drawer then shows the apps the user pinned (F25 settings > Home screen), in their order,
     instead of machine-learned suggestions that change all the time. See f25/app/src/.../PinnedAppsService.java.
 
+F25Fix_Brand  (com.android.settings, one drawable and two words)
+    The row "Infinity Suite" in the list of the settings, and the title of its page, carry the mark and the name of FilterPhone
+    (f25/brand, made by scripts/make_brand.py). The version page is changed in the app itself: scripts/settings_brand.py.
+
 F25Fix_NoShortcuts  (com.android.settings, res/xml/shortcuts.xml)
     An empty list. A long press on the icon of the settings offers Wi-Fi and the use of data, also on a phone where they are
     blocked. The only one here that is not always on: f25ed.sh switches it on where an edition blocks one of them.
@@ -76,6 +80,19 @@ FRAMEWORK_VALUES = '''<?xml version="1.0" encoding="utf-8"?>
     <string name="config_defaultAppPredictionService" translatable="false">org.f25.settings/org.f25.settings.PinnedAppsService</string>
 </resources>
 '''
+
+
+BRAND_VALUES = '''<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="infinity_suite_dash_title" translatable="false">FilterPhone</string>
+    <string name="infinity_suite_title" translatable="false">FilterPhone</string>
+</resources>
+'''
+
+
+def brand(name):
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'f25', 'brand', name), encoding='utf-8') as f:
+        return f.read()
 
 
 NO_SHORTCUTS = '''<?xml version="1.0" encoding="utf-8"?>
@@ -151,6 +168,8 @@ def main():
     build(tools, jar, a.key, a.cert, a.out, 'CarrierConfig', 'com.android.carrierconfig', {'xml/vendor.xml': VENDOR_XML})
     build(tools, jar, a.key, a.cert, a.out, 'Launcher', 'com.android.launcher3', {'values/values.xml': LAUNCHER_VALUES})
     build(tools, jar, a.key, a.cert, a.out, 'Framework', 'android', {'values/values.xml': FRAMEWORK_VALUES})
+    build(tools, jar, a.key, a.cert, a.out, 'Brand', 'com.android.settings',
+          {'values/values.xml': BRAND_VALUES, 'drawable/ic_settings_infinity.xml': brand('ic_mark.xml')})
     build(tools, jar, a.key, a.cert, a.out, 'NoShortcuts', 'com.android.settings', {'xml/shortcuts.xml': NO_SHORTCUTS}, always=False)
     build(tools, jar, a.key, a.cert, a.out, 'OfficeTemplates', 'com.mobisystems.office', {'values/values.xml': office_templates()}, always=False)
 
