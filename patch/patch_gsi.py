@@ -179,7 +179,9 @@ def build_new_text(text, ota_url, date_utc='', update=''):
 QUICK_BLOCK = (
     MARK + ' questions about phones of other makers: on ours the answer is no\n'
     'case "$(getprop ro.board.platform)" in mt6761|mt6768) ours=1 ;; *) ours= ;; esac\n'
-    'q() { [ -z "$ours" ] || return 1; local n=$1; shift; getprop "$n" | grep "$@"; }\n')
+    'q() { [ -z "$ours" ] || return 1; local n=$1; shift; getprop "$n" | grep "$@"; }\n'
+    + MARK + ' files are read in bigger pieces until the phone is up (f25fast.rc)\n'
+    'for f in /sys/block/dm-*/queue/read_ahead_kb; do echo 1024 > "$f"; done\n')
 # what those properties are on our phones: the F25, the F21 as its maker sells it, and the F21 with a vendor made for older GSIs
 OURS = {
     'ro.vendor.build.fingerprint': (

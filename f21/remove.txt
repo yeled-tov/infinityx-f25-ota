@@ -17,3 +17,5 @@
 /system/system_ext/priv-app/MagicPortraitWallpapers
 # Control by an external switch (accessibility)
 /system/product/app/SwitchAccessPrebuilt_*
+# For the modem of Qualcomm phones; it is always running
+/system/app/QcRilAm
