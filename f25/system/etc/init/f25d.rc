@@ -8,9 +8,10 @@ service f25d /system/bin/sh /system/bin/f25d.sh watch
 on property:sys.boot_completed=1
     start f25d
 
-# Treble app preferences live in credential-encrypted storage: apply again once it is unlocked
+# Treble app preferences live in credential-encrypted storage: apply them once it is unlocked. Only them: this is the moment
+# in which the home screen opens, and on the F21 all the rest takes 5 seconds of processor
 on property:sys.user.0.ce_available=true
-    exec_background u:r:phhsu_daemon:s0 root -- /system/bin/sh /system/bin/f25d.sh apply
+    exec_background u:r:phhsu_daemon:s0 root -- /system/bin/sh /system/bin/f25d.sh unlocked
 
 # right after an update the phone runs from the update slot (no Magisk there): copy it into the normal system
 # partition while the phone is still starting, then restart by itself (f25d.sh boot-commit; does nothing otherwise)

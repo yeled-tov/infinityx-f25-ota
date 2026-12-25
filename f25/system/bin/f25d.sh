@@ -5,6 +5,7 @@
 #
 #   f25d.sh watch          apply now, finish a pending update, then re-apply whenever the app saves (inotifyd)
 #   f25d.sh apply          apply once
+#   f25d.sh unlocked       the user's storage was opened: apply what is kept there
 #   f25d.sh commit         finish an update by hand (root shell)
 #   f25d.sh boot-commit    early in the boot: finish an update that just booted, then restart by itself
 #   f25d.sh install        install the newest update by hand (root shell)
@@ -1175,6 +1176,8 @@ case "$1" in
         done ;;
     apply|"")
         FORCE=1; apply_all ;;
+    unlocked)
+        ims_apply ;;
     commit)
         # manual run from a root shell: f25d.sh commit
         ota_commit ;;
