@@ -986,6 +986,7 @@ def wipe():
     shot('w-after')
     check('it is the same kosher phone', 'edition 4' in sh('sh /system/bin/f25ed.sh show') and {'no_config_wifi', 'no_install_apps', 'no_debugging_features'} <= restrictions() and hidden(), (restrictions(), hidden()))
     check('and it has no network', not net())
+    check('an empty phone speaks Hebrew', re.search(r'config:.*-(iw|he)-', sh('am get-config')), sh('am get-config | head -1; getprop persist.sys.locale; logcat -b all -d | grep f25ed | head -5'))
     # flashed by the computer: erased as well, but with the word that this is a new phone (flasher/data/make_fresh.sh)
     run('push', 'fresh.img', '/data/local/tmp/fresh.img')
     look = sh('mkdir -p /mnt/fresh; mount -t ext4 -o loop,ro /data/local/tmp/fresh.img /mnt/fresh; ls -laZR /mnt/fresh; umount /mnt/fresh')

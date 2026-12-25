@@ -812,6 +812,12 @@ used_before() {
     done
     return 1
 }
+# An empty phone begins in Hebrew. Android reads the language when it starts, so this comes before it (f25d.rc). A language that
+# somebody chose stays, and the usual questions of a new phone still ask for it. But a kosher phone is not asked: it stayed English.
+language() {
+    [ -n "$(getprop persist.sys.locale)" ] || used_before && return
+    setprop persist.sys.locale he-IL; say "an empty phone: it begins in Hebrew"
+}
 # (an F21 that was just erased needs five minutes until there is an answer)
 packages_up() { n=0; until pm path android > /dev/null 2>&1; do sleep 0.3; n=$((n + 1)); [ $n -gt 6000 ] && return 1; done; }
 # our page instead of the usual questions of a new phone: it is the home screen, so nothing else can be reached
@@ -1108,6 +1114,7 @@ restart() {
 }
 
 case "$1" in
+    language) language ;;
     early) early ;;
     boot) boot ;;
     request) request ;;

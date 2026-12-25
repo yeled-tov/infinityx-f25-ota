@@ -37,8 +37,17 @@ service f25adb /system/bin/sh /system/bin/f25adb.sh
     oneshot
     disabled
 
+# an empty phone begins in Hebrew (f25ed.sh language)
+service f25lang /system/bin/sh /system/bin/f25ed.sh language
+    user root
+    group root
+    seclabel u:r:phhsu_daemon:s0
+    oneshot
+    disabled
+
 on load-bpf-programs
     exec_start f25adb
+    exec_start f25lang
 
 on zygote-start
     start f25commit

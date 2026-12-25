@@ -65,6 +65,9 @@ edition() { ed show | sed -n 's/^edition //p'; }
 ask() { printf '%s\n' "$@" > "$W/app/edition.req"; ed request; }
 state() { grep -m1 "^$1=" "$W/app/edition" | cut -d= -f2; }
 
+speaks() { grep -c 'setprop persist.sys.locale he-IL' "$W/calls"; }
+new; : > "$W/calls"; ed language; is "an empty phone begins in Hebrew" "$(speaks)" 1
+new; : > "$W/calls"; touch "$W/sys/packages.xml"; ed language; is "a phone in use keeps its language" "$(speaks)" 0
 new; touch "$W/sys/packages.xml"; ed early; ed boot
 is "a phone in use is left alone" "$(edition)$(ls "$W/sys/f25" | grep fresh)" 0
 is "nor its debugging" "$(debug)" 0

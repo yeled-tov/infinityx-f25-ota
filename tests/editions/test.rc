@@ -9,6 +9,16 @@ service f25ed /system/bin/sh /system/bin/f25ed.sh early
     oneshot
     disabled
 
+service f25lang /system/bin/sh /system/bin/f25ed.sh language
+    user root
+    group root
+    seclabel u:r:su:s0
+    oneshot
+    disabled
+
+on load-bpf-programs
+    exec_start f25lang
+
 on zygote-start
     start f25ed
 
