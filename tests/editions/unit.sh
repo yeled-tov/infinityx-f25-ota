@@ -83,6 +83,7 @@ code $MENU; is "but the code opens the choice" "$(state phase)" open
 ask act=close; ask act=choose want=4; is "until it is closed" "$(edition) $(state phase)" "0 refused"
 
 new; ed early; is "the questions of Google are off before Android shows anything" "$(grep -c 'pm disable-user --user 0 com.google.android.setupwizard' "$W/calls") $(grep -c 'pm enable --user 0 org.f25.settings/.EditionHome' "$W/calls")" "1 1"
+is "and so is the service that crashes without its part" "$(grep -c 'pm disable com.google.android.as.oss/' "$W/calls")" 1
 new; ed early; ed boot
 is "a new phone asks" "$(state fresh)" 1
 is "and lets no computer in before" "$(debug)" 1

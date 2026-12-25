@@ -821,6 +821,9 @@ language() {
 # (the last word is needed: a loop that went round once ends with the answer of its last test, which is "no". Without it nothing
 # below was done on a real phone, and Google's questions were on the screen for more than a minute)
 packages_up() { n=0; until pm path android > /dev/null 2>&1; do sleep 0.3; n=$((n + 1)); [ $n -gt 6000 ] && return 1; done; return 0; }
+# a service of Google's that needs a part this system does not have. f25d.sh switches it off for good (pcs_apply), but at a first
+# start that came five seconds after its first crash
+pcs_off() { pm disable com.google.android.as.oss/com.google.android.apps.miphone.astrea.grpc.AstreaGrpcService > /dev/null 2>&1; }
 # our page instead of the usual questions of a new phone: it is the home screen, so nothing else can be reached
 page_first() { wizard_off; pm enable --user 0 "$HOME_PAGE" > /dev/null 2>&1; }
 page_show() {
@@ -869,12 +872,14 @@ early() {
         shut
         packages_up || return
         if [ -f "$OWN/filter_first" ] || strict; then page_first; fi
+        pcs_off
         return
     else
         touch "$OWN/fresh"; say "first start: an edition has to be chosen"
     fi
     packages_up || return
     page_first
+    pcs_off
 }
 wizard_off() { for w in $WIZARDS; do pm path $w > /dev/null 2>&1 && pm disable-user --user 0 $w > /dev/null 2>&1; done; }
 wizard_on() { for w in $WIZARDS; do pm enable --user 0 $w > /dev/null 2>&1; done; }

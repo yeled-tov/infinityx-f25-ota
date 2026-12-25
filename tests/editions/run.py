@@ -949,8 +949,11 @@ def codes():
 
 
 def no_questions():
-    seen = sorted(set(re.findall(r'wm_create_activity.*?((?:com\.google\.android|org\.lineageos)[\w.]*setupwizard/[\w.]+)', sh('logcat -b events -d'))))
-    check("Google's questions did not come up", not seen, seen)
+    # (from the lines "START u0": a real phone writes no window events. And some page has to be in it, or nothing was looked at)
+    began = sorted(set(re.findall(r'START u0 .*?cmp=([\w.]+/[\w.$]+)', sh('logcat -b system,main -d'))))
+    print('   pages since the start:', began)
+    check('the pages of this start are known', began)
+    check("Google's questions did not come up", not [x for x in began if 'setupwizard' in x], began)
 
 
 def erase(before, other, kosher=False):

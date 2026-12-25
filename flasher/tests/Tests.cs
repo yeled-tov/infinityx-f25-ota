@@ -266,8 +266,10 @@ namespace F25Flasher
             Phone(File.ReadAllLines(Path.Combine(fake, "phone.txt")).Select(x => x.StartsWith("mode=") ? "mode=fastbootd" : x).ToArray());
             Is("connected again it goes from the beginning", Flash(true, out seen), "done");
             Yes("with the check of the phone", Calls[0] == "fastboot reboot bootloader" && string.Join("\n", Calls).Contains("erase userdata"), string.Join(",", Calls));
+            Phone("mode=fastboot", "locked=no", "fail=md_udc", "times=3");
+            Is("a phone that takes the small word only at the third time", Flash(true, out seen), "done");
             Phone("mode=fastboot", "locked=no", "fail=md_udc", "times=9");
-            Is("a phone that refuses the small word is flashed too", Flash(true, out seen), "done");
+            Is("a phone that never takes it would not start twice: it is not flashed", Flash(true, out seen), "ההכנה של הטלפון נכשלה (touched)");
             Phone("mode=fastboot", "locked=no", "fail=erase userdata");
             Is("a phone that does not erase", Flash(true, out seen), "המחיקה נכשלה (touched)");
             Phone("mode=fastboot", "locked=no", "fail=flash system", "text=FAILED (remote: 'Not enough space to resize partition')");

@@ -149,7 +149,11 @@ namespace F25Flasher
                 Say(Erase, 0.7, "");
                 // the keys of what was erased; and in their place a word to the new system: this phone starts afresh
                 if (!Good(Do(60, "erase", "md_udc"))) App.Log("the keys stay");
-                if (!Good(Do(60, "flash", "md_udc", fresh))) { App.Log("no word to the new system"); Do(60, "erase", "md_udc"); }
+                // (it has to be written: with this partition empty the phone starts once, keeps the key of its storage in memory only,
+                // and at the next start stands in its recovery)
+                Answer word = Do(60, "flash", "md_udc", fresh);
+                for (int again = 0; again < 2 && !Good(word); again++) { App.Log("no word to the new system, once more"); word = Do(60, "flash", "md_udc", fresh); }
+                Must(word, "ההכנה של הטלפון נכשלה");
             }
 
             // 5. the part of the phone that can change the sizes of its partitions
