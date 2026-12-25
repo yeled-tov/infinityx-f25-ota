@@ -76,6 +76,11 @@ printf z | dd of="$W/in/1.cil" bs=1 seek=6 conv=notrunc status=none
 touch "$W/fail"; go "the real one fails: so do we, and keep nothing" asked; rm "$W/fail"
 go "the next start asks again" asked
 go "and knows" kept
+trap '' CHLD                      # whoever starts us does not care how its children end, and we inherit that
+printf w | dd of="$W/in/1.cil" bs=1 seek=7 conv=notrunc status=none
+go "started by a program that ignores its children" asked
+go "then too it is kept" kept
+trap - CHLD
 # the sum itself, against the computer's own
 python3 - "$P" "$W/out" << 'X'
 import hashlib, sys

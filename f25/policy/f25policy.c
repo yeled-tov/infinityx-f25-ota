@@ -15,6 +15,7 @@
  */
 #include <errno.h>
 #include <fcntl.h>
+#include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -190,6 +191,7 @@ int main(int argc, char **argv) {
     int st = 0;
     pid_t p;
     if (out && !give(key, out)) return 0;
+    signal(SIGCHLD, SIG_DFL);                           /* or there may be no answer of the real one to wait for */
     if (!out || (p = fork()) < 0) {
         execv(REAL, argv);
         return 127;
@@ -199,7 +201,10 @@ int main(int argc, char **argv) {
         _exit(127);
     }
     while (waitpid(p, &st, 0) < 0)
-        if (errno != EINTR) return 126;
+        if (errno != EINTR) {                           /* not known how it went: once more, without us */
+            execv(REAL, argv);
+            return 127;
+        }
     if (!WIFEXITED(st)) return 125;
     if (!WEXITSTATUS(st)) keep(key, out);
     return WEXITSTATUS(st);
