@@ -45,6 +45,7 @@ def check(name, ok, more=''):
         bad.append(name)
 
 
+# (the page of the choice has two names: EditionActivity, and EditionHome while it is the home screen. The tests ask for 'Edition')
 def until(f, seconds=60, step=1.0):
     end = time.time() + seconds
     while time.time() < end:
@@ -296,7 +297,7 @@ def after_reset():
           front() + str([t for t, c, b in nodes() if t]))
     shot('f4-after-reset')
     sh('input keyevent BACK; sleep 1; input keyevent HOME'); time.sleep(2)
-    check('there is no way around it', 'EditionActivity' in front(), front())
+    check('there is no way around it', 'Edition' in front(), front())
     before, other = wait_restart()
     serve()
 
@@ -306,7 +307,7 @@ def after_reset():
     check('it installs it and restarts', until(goes_on, 180, 3) and booted(), str([t for t, c, b in nodes() if t]) + sh('logcat -d -s f25ed | tail -4; cmd wifi status | head -5'))
     time.sleep(6)
     check('the filter manages the phone again', owner(), sh('dpm list-owners'))
-    check('and the phone can be used', 'EditionActivity' not in front(), front())
+    check('and the phone can be used', 'Edition' not in front(), front())
 
 
 def mobile_data():
@@ -927,7 +928,7 @@ def codes():
     sh('input keyevent BACK; input keyevent HOME')
     # written from the other side, and called
     dial(MENU, called=True)
-    check('a code that is called opens the menu', until(lambda: 'EditionActivity' in front(), 20), front() + sh('dumpsys package org.f25.settings | grep OUTGOING; logcat -d -s f25ed Telecom:I | tail -12'))
+    check('a code that is called opens the menu', until(lambda: 'Edition' in front(), 20), front() + sh('dumpsys package org.f25.settings | grep OUTGOING; logcat -d -s f25ed Telecom:I | tail -12'))
     shot('d-menu')
     check('and there is no call', 'mCallState=0' in sh('dumpsys telephony.registry | grep -m1 mCallState'), sh('dumpsys telephony.registry | grep mCallState'))
     calls = sh('content query --uri content://call_log/calls --projection number')
@@ -939,10 +940,10 @@ def codes():
     check('five wrong codes are counted', 'n=5' in lock(), lock())
     dial(MENU)
     time.sleep(2); shot('l-locked')
-    check('then the right one waits too', 'EditionActivity' not in front(), front())
+    check('then the right one waits too', 'Edition' not in front(), front())
     sh('mv /data/system/f25/tries /data/local/tmp/')
     dial(MENU)
-    check('and later it opens the menu', until(lambda: 'EditionActivity' in front(), 20), front())
+    check('and later it opens the menu', until(lambda: 'Edition' in front(), 20), front())
 
 
 def erase(before, other, kosher=False):
@@ -993,7 +994,7 @@ def wipe():
     sh('mkdir -p /metadata/f25; touch /metadata/f25/new')
     erase(*wait_restart())
     shot('w-new')
-    check('a phone that was flashed asks which phone it will be', until(lambda: 'EditionActivity' in front(), 60), front())
+    check('a phone that was flashed asks which phone it will be', until(lambda: 'Edition' in front(), 60), front())
     check('and nothing is blocked yet', 'no_config_wifi' not in restrictions(), restrictions())
     check('the word is used once', not sh('ls /metadata/f25/new 2> /dev/null').strip())
 
@@ -1015,7 +1016,7 @@ def main():
     if helped:
         KIND = 'custom'
     check('first start', booted(300), sh('logcat -d -s f25ed | tail'))
-    ok = until(lambda: 'EditionActivity' in front(), 60)
+    ok = until(lambda: 'Edition' in front(), 60)
     check('the choice is on the screen', ok, front())
     if KIND == 'filter':
         serve()
@@ -1089,7 +1090,7 @@ def main():
         dial(DEV)
         check('and closes them', until(lambda: 'no_debugging_features' in restrictions(), 15))
     dial(MENU)
-    opened = until(lambda: 'EditionActivity' in front(), 15)
+    opened = until(lambda: 'Edition' in front(), 15)
     check('the first code opens the menu', opened, front() + sh('logcat -d -s f25ed | tail -5'))
     time.sleep(2)
     shot('9-menu-again')
@@ -1111,7 +1112,7 @@ def main():
         crashes()
         return
     dial(MENU)                                        # its ten minutes may be over by now
-    check('the menu once more', until(lambda: 'EditionActivity' in front(), 15), front())
+    check('the menu once more', until(lambda: 'Edition' in front(), 15), front())
     if choose('open'):
         time.sleep(5)
         shot('10-open-again')
