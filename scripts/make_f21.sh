@@ -13,12 +13,13 @@
 #   - its graphics chip is woken before the screen's service comes to it (f21/f21gpu.rc)
 #   - a phone with a PIN can be opened: a mistake in the maker's part for the keys is corrected at every start (f21/f21key.sh)
 #   - a computer sees it as "Qin F21 Pro" (scripts/mtp_name.py)
+#   - MediaTek's part for calls over the network is the one that knows its modem: calls over Wi-Fi
 #   - updates on the phone take a slot of 4 GiB, as phh-ota had it, not 6: a phone of 32 GB has less to spare
 # Everything else that differs is decided on the phone by ro.board.platform (mt6761): f25d.sh, f25keys, Phone.java, rw-system.sh.
-# usage: make_f21.sh SYSTEM.img OUT.img F21SETTINGS.apk F21MTP.apk
+# usage: make_f21.sh SYSTEM.img OUT.img F21SETTINGS.apk F21MTP.apk F21IMS.apk.gz
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
-IN=$1 OUT=$2 APK=$3 MTP=$4
+IN=$1 OUT=$2 APK=$3 MTP=$4 IMS=$5
 # Two boards of this phone are sold. "super" is 4 GiB in one and 3.5 GiB in the other, where the vendor takes 313 MiB, the
 # partition table 1 and the group 1 more: what is left there is the most that both can take.
 BYTES=$((3268 * 1048576))
@@ -61,6 +62,8 @@ echo "$HERE/../f21/f21cpu.rc /system/etc/init/f21cpu.rc 0644" >> "$L"
 echo "$HERE/../f21/f21gpu.rc /system/etc/init/f21gpu.rc 0644" >> "$L"
 echo "$HERE/../f21/f21key.sh /system/bin/f21key.sh 0755" >> "$L"
 echo "$HERE/../f21/f21key.rc /system/etc/init/f21key.rc 0644" >> "$L"
+gzip -t "$IMS"
+echo "$IMS /system/etc/f25-ims.apk.gz 0644 replace" >> "$L"
 [ ! -s "$MTP" ] || echo "$MTP /system/priv-app/MtpService/MtpService.apk 0644 replace" >> "$L"
 bash "$HERE/inject_files.sh" "$OUT" "$L"
 rm -rf "$L" "$NET"

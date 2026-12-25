@@ -120,8 +120,10 @@ jobs:
         if: steps.go.outputs.run == 'true'
         uses: actions/cache@v4
         with:
-          path: ims-mtk.apk
-          key: ims-mtk-2ea638def3891b31
+          path: |
+            ims-mtk.apk
+            ims-mtk-f21.apk
+          key: ims-mtk-2ea638def3891b31-058c88a43c8e33e8
 
       - name: Hebrew overlays + F25 settings app and service
         if: steps.go.outputs.run == 'true'
@@ -214,6 +216,11 @@ jobs:
           [ -s ims-mtk.apk ] || curl -fL --retry 5 -o ims-mtk.apk https://treble.phh.me/ims-mtk-u-resigned.apk || { echo "::error::the VoLTE part cannot be downloaded"; exit 1; }
           echo "2ea638def3891b3105f16ea0151a36b1295f24349ff61ac4ea5929fe3650b04e  ims-mtk.apk" | sha256sum -c -
           gzip -9nc ims-mtk.apk > extra/f25-ims.apk.gz
+          # The F21's modem speaks an older language (mtkradioex 2.0, Android 11). The file above still finds it for calls over the
+          # mobile network, but never tells it about the Wi-Fi: no calls over Wi-Fi. So that phone gets the file made for it.
+          [ -s ims-mtk-f21.apk ] || curl -fL --retry 5 -o ims-mtk-f21.apk https://treble.phh.me/stable/ims-mtk-r-resigned.apk || { echo "::error::the VoLTE part of the F21 cannot be downloaded"; exit 1; }
+          echo "058c88a43c8e33e8bec5e86f67abda3c38cc1f6c9b8c913a4b455d07b09ab484  ims-mtk-f21.apk" | sha256sum -c -
+          gzip -9nc ims-mtk-f21.apk > extra/f21-ims.apk.gz
           echo "extra/f25-ims.apk.gz /system/etc/f25-ims.apk.gz 0644" >> inject.list
           # a shorter start: the picture of it (scripts/make_brand.py), the rules of SELinux kept from the last start
           # (f25/policy/f25policy.c), and files read in bigger pieces until the phone is up (f25fast)
@@ -282,7 +289,7 @@ jobs:
         id: f21
         continue-on-error: ${{ !inputs.dry_run }}
         run: |
-          bash scripts/make_f21.sh system.img f21.img extra/F21Settings.apk extra/mtp-F21.apk
+          bash scripts/make_f21.sh system.img f21.img extra/F21Settings.apk extra/mtp-F21.apk extra/f21-ims.apk.gz
           dumpe2fs -h f21.img 2> /dev/null | grep -E "^(Free blocks|Free inodes|Block count)"
           echo "f21_img_size=$(stat -c %s f21.img)" >> "$GITHUB_ENV"
           echo "f21_img_sha256=$(sha256sum f21.img | cut -d' ' -f1)" >> "$GITHUB_ENV"
