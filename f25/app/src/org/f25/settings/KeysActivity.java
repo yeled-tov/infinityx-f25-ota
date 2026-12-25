@@ -307,8 +307,8 @@ public class KeysActivity extends Activity {
                     });
         }
 
-        // only where f25keys is what lights the keypad
-        if (readText(statusFile).contains("light=1")) {
+        // on the F25 it is Android that lights the keypad (f25d.sh, lamp_apply); on the F21 f25keys, if it found the lamp
+        if (!Phone.F21 || readText(statusFile).contains("light=1")) {
             card(R.string.keys_light);
             root.addView(text(getString(R.string.keys_light_hint), 13, false, secondary));
             String[] names = new String[LIGHT_MS.length];

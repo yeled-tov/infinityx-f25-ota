@@ -23,6 +23,7 @@ jobs:
           bash scripts/test_f21net.sh
           bash scripts/test_f21key.sh
           bash scripts/test_usb.sh
+          bash scripts/test_lamp.sh
           bash scripts/test_policy.sh
           mkdir -p out
           bash scripts/build_f25keys.sh out/f25keys

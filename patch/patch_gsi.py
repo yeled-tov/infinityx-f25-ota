@@ -185,6 +185,7 @@ QUICK_BLOCK = (
 # what those properties are on our phones: the F25, the F21 as its maker sells it, and the F21 with a vendor made for older GSIs
 OURS = {
     'ro.vendor.build.fingerprint': (
+        'QIN/F22Pro-GL/F22Pro:12/SP1A.210812.016/1762503610:user/release-keys',
         'Qin/full_k61v1_64_gms/k61v1_64_bsp:11/RP1A.200720.011/51:user/release-keys',
         'alps/full_k61v1_64_bsp/k61v1_64_bsp:11/RP1A.200720.011/427:user/release-keys',
         'google/sailfish/sailfish:10/QP1A.191005.007.A3/5972272:user/release-keys'),

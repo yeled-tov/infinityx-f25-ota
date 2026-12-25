@@ -254,6 +254,22 @@ name_apply() {
     settings put global device_name "$new" && say "device name $is -> $new"
 }
 
+# ---------- the light of the keys on the F25 ----------
+# There Android puts it out by itself, always after 5 seconds. What was chosen in the settings of the keys becomes Android's own
+# setting (on the F21 f25keys does it, from the same file). As long as nobody chose anything, nothing is written.
+lamp_apply() {
+    [ $PHONE = F25 ] || return 0
+    ms=$(grep -m1 '^light_ms ' "$DIR/keys.conf" 2> /dev/null | tr -cd '0-9' | cut -c1-5)
+    [ "$(last lamp)" = "$ms" ] && return 0
+    case "$ms" in
+        0)  settings put --lineage secure button_brightness 0 ;;
+        '') settings delete --lineage secure button_brightness; settings delete --lineage secure button_backlight_timeout ;;
+        *)  settings delete --lineage secure button_brightness; settings put --lineage secure button_backlight_timeout "$ms" ;;
+    esac > /dev/null 2>&1
+    remember lamp "$ms"
+    say "light of the keys: ${ms:-as Android has it}"
+}
+
 # ---------- Play Protect certification (BASIC) on every phone, no per-device setup ----------
 # The ROM has a built-in, process-scoped Play Integrity fix (secure settings spoof_pif_*). It presents a certified
 # Pixel build fingerprint ONLY to Google's own apps (GMS / Play Store), so the phone is seen as Play-certified and
@@ -829,6 +845,7 @@ apply_all() {
     pif_apply
     ui_apply
     name_apply
+    lamp_apply
     hebdate_apply
     [ "$LOOPS" = 1 ] && { charge_apply; wifi_apply; hold_apply; }     # not from "apply": init ends everything that one leaves behind
     write_status
@@ -1184,7 +1201,8 @@ case "$1" in
         awake; ota_install; sleepy; rmdir "$LOCK"
         cat "$OTAST" ;;
     *)
-        # inotifyd: EVENT DIR FILE - only react to the settings file itself
+        # inotifyd: EVENT DIR FILE - only react to the files that the app writes
+        if [ "$3" = keys.conf ]; then lamp_apply; fi
         if [ "$3" = f25.conf ]; then LOOPS=1; apply_all; ota_requests; fi
         if [ "$3" = edition.req ]; then sh /system/bin/f25ed.sh request; fi ;;
 esac
