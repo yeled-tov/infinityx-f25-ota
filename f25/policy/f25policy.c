@@ -122,7 +122,11 @@ static int put(int fd, const void *data, size_t n) {
 
 struct head { char magic[8]; uint8_t key[32], sum[32]; uint64_t n; };
 
-/* what the rules are made of: every word of the order but the name of the result, and what is in every file it names */
+/*
+ * What the rules are made of: every word of the order but the name of the result, and what is in every file it names. The names
+ * of the files are left out: init unpacks the parts anew at every start, into a folder with a name of chance
+ * (/dev/selinux-cil.8OJexF/0.cil), and only what is in them, and their order, makes the rules.
+ */
 static const char *key_of(int argc, char **argv, uint8_t key[32]) {
     const char *out = NULL;
     struct sha s;
@@ -131,8 +135,8 @@ static const char *key_of(int argc, char **argv, uint8_t key[32]) {
     sha_begin(&s);
     for (i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "-o") && i + 1 < argc && !out) { out = argv[++i]; continue; }
-        sha_add(&s, argv[i], strlen(argv[i]) + 1);
-        if (argv[i][0] != '/' || !strncmp(argv[i], "/sys/", 5)) continue;
+        if (argv[i][0] != '/' || !strncmp(argv[i], "/sys/", 5)) { sha_add(&s, argv[i], strlen(argv[i]) + 1); continue; }
+        sha_add(&s, "/", 2);                            /* no word is like this one: here is a file */
         struct file f;
         if (take(argv[i], &f)) return NULL;
         struct sha c;
