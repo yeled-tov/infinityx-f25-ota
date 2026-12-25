@@ -311,8 +311,12 @@ def after_reset():
     time.sleep(6)
     check('the filter manages the phone again', owner(), sh('dpm list-owners'))
     check('and the phone can be used', 'Edition' not in front(), front())
-    sh('cmd statusbar expand-notifications'); time.sleep(2)
-    check('with its shade', 'NotificationShade' in sh('dumpsys window | grep mCurrentFocus'))
+    # Android opens no shade before the first questions are answered. The emulator has nobody who asks them, so they are answered here
+    sh('settings put global device_provisioned 1; settings put secure user_setup_complete 1'); time.sleep(2)
+    def shade():
+        sh('cmd statusbar expand-notifications'); time.sleep(1.5)
+        return 'NotificationShade' in sh('dumpsys window | grep mCurrentFocus')
+    check('with its shade', until(shade, 20), sh('dumpsys window | grep mCurrentFocus; dumpsys statusbar | grep -iE "disable" | head -12'))
     sh('cmd statusbar collapse'); time.sleep(1)
 
 
