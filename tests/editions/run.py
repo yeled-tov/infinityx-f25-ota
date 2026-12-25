@@ -298,8 +298,9 @@ def after_reset():
     check('the filter is asked for', until(lambda: find('הטלפון הזה נמכר עם סינון', False), 60),
           front() + str([t for t, c, b in nodes() if t]))
     shot('f4-after-reset')
-    sh('input keyevent BACK; sleep 1; input keyevent HOME'); time.sleep(2)
-    check('there is no way around it', 'Edition' in front(), front())
+    sh('input keyevent BACK; sleep 1; input keyevent HOME; sleep 1; input keyevent KEYCODE_APP_SWITCH; sleep 1; cmd statusbar expand-notifications; sleep 1; cmd statusbar expand-settings'); time.sleep(2)
+    over = sh('dumpsys window | grep mCurrentFocus').strip()
+    check('there is no way around it', 'Edition' in front() and 'Edition' in over, (front(), over))
     before, other = wait_restart()
     serve()
 
@@ -310,6 +311,9 @@ def after_reset():
     time.sleep(6)
     check('the filter manages the phone again', owner(), sh('dpm list-owners'))
     check('and the phone can be used', 'Edition' not in front(), front())
+    sh('cmd statusbar expand-notifications'); time.sleep(2)
+    check('with its shade', 'NotificationShade' in sh('dumpsys window | grep mCurrentFocus'))
+    sh('cmd statusbar collapse'); time.sleep(1)
 
 
 def mobile_data():
@@ -966,6 +970,12 @@ def erase(before, other, kosher=False):
         seen = until(lambda: 'Edition' in front() and front(), 240, 2)
         shot('w-closing')
         check('nothing is seen until it is closed', seen, front())
+        def over():                                       # the key of the recent apps, and the shade
+            sh('input keyevent KEYCODE_APP_SWITCH; cmd statusbar expand-notifications'); time.sleep(1.5)
+            return front(), sh('dumpsys window | grep mCurrentFocus').strip()
+        what = []
+        check('and nothing can be opened over it', until(lambda: what.append(over()) or ('Edition' in what[-1][0] and 'Edition' in what[-1][1]), 40, 1), what[-3:])
+        shot('w-over')
         no_questions()
         check('then it restarts', until(other, 300, 3))
     check('it is up', until(other, 200, 3) and booted(300))

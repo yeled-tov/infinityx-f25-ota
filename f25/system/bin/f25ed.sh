@@ -826,8 +826,11 @@ packages_up() { n=0; until pm path android > /dev/null 2>&1; do sleep 0.3; n=$((
 pcs_off() { pm disable com.google.android.as.oss/com.google.android.apps.miphone.astrea.grpc.AstreaGrpcService > /dev/null 2>&1; }
 # our page instead of the usual questions of a new phone: it is the home screen, so nothing else can be reached
 page_first() { wizard_off; pm enable --user 0 "$HOME_PAGE" > /dev/null 2>&1; }
+# (nothing may cover it: the key of the recent apps did. With a word after it, on a phone that is not closed yet, the shade with
+# the quick settings stays shut too. This lasts until the restart, which follows every such page)
 page_show() {
     page_first
+    cmd statusbar send-disable-flag recents ${1:+statusbar-expansion quick-settings} > /dev/null 2>&1
     cmd package set-home-activity --user 0 "$HOME_PAGE" > /dev/null 2>&1
     am start --user 0 -n "$PKG/.EditionActivity" > /dev/null 2>&1
 }
@@ -902,10 +905,10 @@ boot() {
     # the copy that survives a factory reset is there too
     [ "$(edition)" = 0 ] || cmp -s "$ST" "$KEEP/edition" || { cp "$ST" "$OWN/w"; save "$OWN/w"; rm -f "$OWN/w"; }
     # a kosher phone after a factory reset has all its apps again: nobody sees them until they are closed, and then it restarts
-    new=; if [ -f "$OWN/reset" ] && strict; then tell working; page_show; new=1; fi
+    new=; if [ -f "$OWN/reset" ] && strict; then tell working; page_show closing; new=1; fi
     volte && [ ! -f "$OWN/volte" ] && { touch "$OWN/volte"; new=1; }      # a restart for it, once
     enforce
-    if [ -f "$OWN/filter_first" ]; then tell; page_show; return; fi
+    if [ -f "$OWN/filter_first" ]; then tell; page_show closing; return; fi
     if [ -f "$OWN/reset" ]; then strict && { provisioned; page_gone; }; rm -f "$OWN/reset"; fi
     [ -n "$new" ] && { restart; return; }
     tell

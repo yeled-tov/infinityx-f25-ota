@@ -86,6 +86,7 @@ new; ed early; is "the questions of Google are off before Android shows anything
 is "and so is the service that crashes without its part" "$(grep -c 'pm disable com.google.android.as.oss/' "$W/calls")" 1
 new; ed early; ed boot
 is "a new phone asks" "$(state fresh)" 1
+is "and its shade can be opened" "$(grep -c 'send-disable-flag recents$' "$W/calls") $(grep -c 'send-disable-flag.*expansion' "$W/calls")" "1 0"
 is "and lets no computer in before" "$(debug)" 1
 is "and its screen is really off when it is off" "$(cat "$W/set/doze_always_on")" 0
 ask act=choose want=1; is "an open phone" "$(edition)" 1
@@ -211,6 +212,7 @@ is "until update 23 it was hidden: it comes back" "$(grep -c 'pm unhide --user 0
 rm -rf "$W/sys" "$W/app"; mkdir "$W/sys" "$W/app"; : > "$W/calls"; ed early; ed boot
 is "a factory reset does not bring the messages back" "$(edition) $(state no_sms)" "3 1"
 is "it closes everything behind a page, and restarts" "$(grep -c 'set-home-activity.*EditionHome' "$W/calls") $(grep -c 'pm disable .*EditionHome' "$W/calls") $(state phase) $(ls "$W/sys/f25/reset" 2> /dev/null)" "1 1 restarting "
+is "nothing covers the page while everything is closed" "$(grep -c 'statusbar send-disable-flag recents statusbar-expansion quick-settings' "$W/calls")" 1
 
 # VoLTE: its part is installed once, before anything is chosen, and never on a phone in use
 printf 'the part' | gzip -c > "$W/ims.gz"; echo mtkradioex > "$W/vintf"; export F25ED_IMS=$W/ims.gz F25ED_VINTF=$W/vintf
