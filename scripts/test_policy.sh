@@ -24,6 +24,10 @@ for i in 1 2 3; do head -c $((i * 70001)) /dev/urandom > "$W/in/$i.cil"; done
 n=0
 ok() { echo "ok: $1"; }
 bad() { echo "FAILED: $1"; exit 1; }
+# change FILE PLACE: another byte there. (The parts are random: a fixed one is there already once in 256 times)
+change() { python3 -c 'import sys
+with open(sys.argv[1], "r+b") as f:
+    f.seek(int(sys.argv[2])); b = f.read(1)[0]; f.seek(int(sys.argv[2])); f.write(bytes([(b + 1) % 256]))' "$@"; }
 # go NAME EXPECTED(asked|kept) [ARG...]: the same call as init's
 go() {
   local name=$1 want=$2 v=${3:-30} before after got p rc=0
@@ -52,7 +56,7 @@ go "third start" kept
 [ "$(stat -c %a "$W/meta/f25/policy")" = 600 ] && [ "$(stat -c %a "$W/meta/f25")" = 700 ] || bad "others can read or write it"
 go "another version is asked for" asked 31
 go "and back again: only the last one is kept" asked
-printf x | dd of="$W/in/3.cil" bs=1 seek=100000 conv=notrunc status=none
+change "$W/in/3.cil" 100000
 go "one byte of one part is different" asked
 go "and is known from then on" kept
 printf x > "$W/in/4.cil"
@@ -61,7 +65,7 @@ cp "$W/in/2.cil" "$W/t"; cp "$W/in/1.cil" "$W/in/2.cil"; cp "$W/t" "$W/in/1.cil"
 go "two parts changed places" asked
 go "and the same once more" kept
 P=$W/meta/f25/policy
-printf x | dd of="$P" bs=1 seek=$(($(stat -c %s "$P") - 5)) conv=notrunc status=none
+change "$P" $(($(stat -c %s "$P") - 5))
 go "a kept file with a mistake in it" asked
 go "is written anew" kept
 truncate -s -7 "$P"; go "a kept file that was cut off" asked
@@ -70,16 +74,16 @@ echo junk > "$P"; go "a kept file that is something else" asked
 rm "$P"; mkdir "$P"; go "a folder in its place" asked; rmdir "$P"
 go "after that" asked
 go "it is well again" kept
-echo rest > "$P.new"; printf y | dd of="$W/in/1.cil" bs=1 seek=5 conv=notrunc status=none
+echo rest > "$P.new"; change "$W/in/1.cil" 5
 go "a rest of a start that was cut off" asked
 [ ! -e "$P.new" ] || bad "the rest is still there"
 go "and then" kept
-printf z | dd of="$W/in/1.cil" bs=1 seek=6 conv=notrunc status=none
+change "$W/in/1.cil" 6
 touch "$W/fail"; go "the real one fails: so do we, and keep nothing" asked; rm "$W/fail"
 go "the next start asks again" asked
 go "and knows" kept
 trap '' CHLD                      # whoever starts us does not care how its children end, and we inherit that
-printf w | dd of="$W/in/1.cil" bs=1 seek=7 conv=notrunc status=none
+change "$W/in/1.cil" 7
 go "started by a program that ignores its children" asked
 go "then too it is kept" kept
 trap - CHLD

@@ -28,6 +28,7 @@ jobs:
           bash scripts/test_wfc.sh
           bash tests/updates.sh
           python3 tests/release.py
+          python3 tests/publish.py
           mkdir -p out
           bash scripts/build_f25keys.sh out/f25keys
           bash scripts/build_f25keys.sh out/f25wfc f25wfc

@@ -71,6 +71,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.F25_RELEASES_TOKEN || github.token }}
         run: |
+          set -o pipefail
           ALL=false
           if [ "${{ steps.up.outputs.built }}" = "false" ] || [ "${{ inputs.force }}" = "true" ] || [ "${{ inputs.dry_run }}" = "true" ]; then ALL=true; fi
           # an update of the F21 alone is announced in the newest release: a new place for updates begins with both
