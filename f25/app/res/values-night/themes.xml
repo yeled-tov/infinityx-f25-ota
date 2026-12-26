@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- the hour and the battery above the page: dark on a light page, or they cannot be seen -->
+    <style name="App" parent="@android:style/Theme.DeviceDefault.DayNight">
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
     <!-- the choice of an edition and the player fill the screen: no bar with the app's name above them -->
     <style name="Edition" parent="@android:style/Theme.DeviceDefault.DayNight">
         <item name="android:windowActionBar">false</item>

@@ -58,7 +58,7 @@
         android:icon="@drawable/ic_app"
         android:supportsRtl="true"
         android:allowBackup="false"
-        android:theme="@android:style/Theme.DeviceDefault.DayNight">
+        android:theme="@style/App">
 
         <activity
             android:name=".MainActivity"
