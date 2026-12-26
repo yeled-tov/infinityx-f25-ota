@@ -7,6 +7,7 @@ import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.res.TypedArray;
+import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
@@ -673,14 +674,16 @@ public class MainActivity extends Activity {
         banner.setGravity(Gravity.CENTER_VERTICAL);
         banner.setPadding(dp(16), dp(12), dp(14), dp(12));
         GradientDrawable bg = new GradientDrawable();
+        // in a dark theme the accent is a light colour: white letters could not be read on it
+        int letters = Color.luminance(accent) > 0.21f ? 0xFF1F1F1F : 0xFFFFFFFF;
         bg.setColor(accent);
         bg.setCornerRadius(dp(16));
         banner.setBackground(bg);
 
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        bannerTitle = text("", 16, true, 0xFFFFFFFF);
-        bannerSub = text("", 13, false, 0xFFFFFFFF);
+        bannerTitle = text("", 16, true, letters);
+        bannerSub = text("", 13, false, letters);
         bannerSub.setAlpha(0.92f);
         col.addView(bannerTitle);
         col.addView(bannerSub);
@@ -689,7 +692,7 @@ public class MainActivity extends Activity {
         bannerBtn = new Button(this);
         bannerBtn.setAllCaps(false);
         GradientDrawable btnBg = new GradientDrawable();
-        btnBg.setColor(0xFFFFFFFF);
+        btnBg.setColor(letters);
         btnBg.setCornerRadius(dp(22));
         bannerBtn.setBackground(btnBg);
         bannerBtn.setTextColor(accent);
