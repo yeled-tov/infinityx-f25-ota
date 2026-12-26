@@ -24,14 +24,18 @@ namespace F25Flasher
             Boards = new string[] { "AGN_4313R_RD_MX12832_69U_GMS" },
             Room = new long[] { 6442450944, 5905580032, 5368709120, 4831838208 }
         };
-        // two boards of it are sold. The first calls itself as many phones with that chip do, so its partitions are looked at too.
-        // Its image is always as large as the smaller board allows: no more room is needed
+        // it calls itself as many phones with that chip do, so its partitions are looked at too. Its image is always as large as
+        // the newer one of that name allows: no more room is needed
         public static readonly Kind F21 = new Kind
         {
             Id = "F21", Name = "Qin F21 Pro", Folder = "F21", Platform = "mt6761", Called = new string[] { "F21" },
-            Boards = new string[] { "AGN_3224WPA_F21PRO_C3BW_MV3224_P0_V02" }, Room = new long[0]
+            Boards = new string[0], Room = new long[0]
         };
         public const string CommonBoard = "K61V1_64_BSP";
+        // Another phone is sold as F21 Pro since the end of 2025: a red strip in its charging socket, another keypad, other parts, and
+        // less room. Files of the older one have made it useless, and ours were never tried on it: nothing is written to it.
+        // (Its bootloader also asks for a key that it does not have before it lets itself be unlocked)
+        public static bool Newer(string board, string super) { return board.ToUpperInvariant().StartsWith("AGN_3224WPA") || super == "e0000000"; }
         public static readonly Kind[] All = { F25, F21 };
         public static Kind Now = F25;                         // the one that is flashed now
         public static Kind Of(string id) { foreach (Kind k in All) if (k.Id == id) return k; return F25; }
@@ -47,6 +51,9 @@ namespace F25Flasher
 
         // which one it is, or null. Nothing is written to a phone whose bootloader does not say what is expected
         public Kind Is;
+        public bool Newer;                                    // the F21 with the red strip, see Kind.Newer
+        public const string NewerTitle = "זה ה־F21 החדש, והוא עוד לא נתמך",
+            NewerText = "בטלפון הזה הפס שבשקע הטעינה אדום, והחלקים שבפנים אחרים מאשר ב־F21 הרגיל. הגרסה עוד לא נוסתה עליו, וקבצים של הדגם הרגיל כבר השביתו טלפונים כאלה.";
     }
 
     // One run of adb or fastboot
@@ -201,6 +208,12 @@ namespace F25Flasher
             // (only how it looks: which phone it really is, is what the bootloader says before anything is written)
             string all = (name + " " + vendor + " " + g("ro.product.model") + " " + g("ro.product.vendor.device") + " " + g("ro.product.device")).ToUpperInvariant();
             foreach (Kind k in Kind.All) if (p.Board.ToLowerInvariant() == k.Platform) foreach (string c in k.Called) if (all.Contains(c)) p.Is = k;
+            if (p.Board.ToLowerInvariant() == Kind.F21.Platform && Kind.Newer(g("ro.product.board"), ""))
+            {
+                p.Newer = true;                               // what is worth knowing about it, for the report
+                string say = "the newer F21:"; foreach (string k in new string[] { "ro.product.board", "ro.vendor.build.fingerprint", "ro.duoqin.build.version", "ro.duoqin.ota.tag", "ro.boot.flash.locked", "ro.boot.verifiedbootstate", "sys.oem_unlock_allowed", "ro.boot.hardware.sku" }) say += " " + k + "=" + g(k);
+                App.Log(say);
+            }
             p.UnlockAllowed = g("sys.oem_unlock_allowed") == "1" ? true : g("sys.oem_unlock_allowed") == "0" ? false : (bool?)null;
             // our system tells apps that the phone is locked (banks ask), but it only starts on one that is open. What the
             // bootloader says is read before anything is written
@@ -234,10 +247,11 @@ namespace F25Flasher
                 sizes = Var(p, "partition-size:super", 8).ToLowerInvariant().Replace("0x", "") + " " + Var(p, "partition-size:md_udc", 8).ToLowerInvariant().Replace("0x", "");
                 if (sizes == "100000000 169a000") p.Is = Kind.F21;
             }
+            if (Kind.Newer(board, sizes.Split(' ')[0])) { p.Newer = true; p.Is = Kind.F21; }
             string u = Var(p, "unlocked", 8); p.Unlocked = u == "yes" ? true : u == "no" ? false : (bool?)null;
             string b = Var(p, "battery-soc-ok", 8); p.BatteryGood = b == "yes" ? true : b == "no" ? false : (bool?)null;
             Match m = Regex.Match(Var(p, "battery-voltage", 8), @"\d+"); if (m.Success) p.Volts = int.Parse(m.Value, CultureInfo.InvariantCulture);
-            App.Log("bootloader: product=" + p.Product + (sizes == "" ? "" : " (" + sizes + ")") + " is=" + (p.Is == null ? "?" : p.Is.Id) + " unlocked=" + u + " slot=" + p.Slot + " battery=" + b + " " + p.Volts);
+            App.Log("bootloader: product=" + p.Product + (sizes == "" ? "" : " (" + sizes + ")") + " is=" + (p.Is == null ? "?" : p.Is.Id) + (p.Newer ? " (the newer one)" : "") + " unlocked=" + u + " slot=" + p.Slot + " battery=" + b + " " + p.Volts);
         }
     }
 }

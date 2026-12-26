@@ -16,8 +16,9 @@
 #   f25d.sh EVENT DIR FILE (called by inotifyd)
 
 # the phone this runs on: the Qin F25, or the Qin F21 Pro. Each has an image of its own beside every update
-PHONE=F25; UPDATE=f25-update.txt
-[ "$(getprop ro.board.platform)" = mt6761 ] && { PHONE=F21; UPDATE=f21-update.txt; }
+# and its own changelog and number
+PHONE=F25; UPDATE=f25-update.txt NEWS=f25-changelog.txt
+[ "$(getprop ro.board.platform)" = mt6761 ] && { PHONE=F21; UPDATE=f21-update.txt NEWS=f21-changelog.txt; }
 
 PKG=org.f25.settings
 DIR=/data/user_de/0/$PKG/files
@@ -574,11 +575,13 @@ ota_fetch() {
     {
         echo "$INFO" | grep -E '^(update|version|date|size)='
         [ -n "$DFROM" ] && [ "$DFROM" = "$(getprop ro.f25.update)" ] && echo "delta_size=$DSIZE"
-        case "$base" in https://github.com/*/releases/latest/download) echo "page=${base%/latest/download}" ;; esac
+        # the page of this update: the one in the list of all of them that is about this phone
+        p=${URL%/*}
+        case "$p" in */releases/download/*) echo "page=${p%/download/*}/tag/${p##*/}" ;; esac
         echo "checked=$(date +%s)"
     } > "$t"
     own "$t"; mv -f "$t" "$AVAIL"
-    if curl -fsSL --connect-timeout 20 --max-time 60 "$base/f25-changelog.txt" > "$DIR/.cl.tmp"; then
+    if curl -fsSL --connect-timeout 20 --max-time 60 "$base/$NEWS" > "$DIR/.cl.tmp"; then
         own "$DIR/.cl.tmp"; mv -f "$DIR/.cl.tmp" "$DIR/changelog"
     else
         rm -f "$DIR/.cl.tmp"

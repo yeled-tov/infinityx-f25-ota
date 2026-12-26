@@ -109,6 +109,7 @@ namespace F25Flasher
 
             // 2. is it the right phone?
             Say(Identify, 0, "");
+            if (phone.Newer) { Do(20, "reboot"); throw new Trouble(F25Flasher.Phone.NewerTitle, F25Flasher.Phone.NewerText + " שום דבר לא נכתב אליו, והוא מופעל מחדש כרגיל."); }
             if (phone.Is != kind)
             {
                 App.Log("not an " + kind.Id + ": \"" + phone.Product + "\"");
@@ -132,7 +133,7 @@ namespace F25Flasher
                 if (a.Text.ToLowerInvariant().Contains("not allowed")) { Touched = false; Do(20, "reboot"); throw closed; }
                 Say(Unlock, 0.7, "");
                 Await(Mode.Fastboot, 60, Unlock, "הטלפון פותח את הנעילה", true);
-                if (phone.Unlocked != true) { Touched = false; throw new Trouble("הפתיחה לא אושרה בטלפון", "כשמופיעה בטלפון השאלה Unlock bootloader לוחצים על כפתור הגברת העוצמה (Volume Up). לוחצים „ניסיון נוסף” והשאלה תופיע שוב."); }
+                if (phone.Unlocked != true) { Touched = false; throw new Trouble("הפתיחה לא אושרה בטלפון", "כשמופיעה בטלפון השאלה Unlock bootloader לוחצים על " + (kind == Kind.F21 ? "המקש למעלה (▲). בטלפון כתוב Volume UP, וב־F21 זה המקש הזה" : "כפתור הגברת העוצמה (Volume Up)") + ". לוחצים „ניסיון נוסף” והשאלה תופיע שוב."); }
             }
             string slot = phone.Slot == "b" ? "b" : "a";
 

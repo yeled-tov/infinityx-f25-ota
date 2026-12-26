@@ -1,6 +1,6 @@
 /*
  * f25keys - built-in key remapping for the keypads of the Qin F25 and the Qin F21 Pro ("mtk-kpd"; the menu key of the F21
- * is a device of its own, "odm:gpio-keys"). On the F21 it also lights the keypad (Android and the maker's lights service
+ * is a device of its own, "odm:gpio-keys"; on the newer F21 Pro, with a red strip in its charging socket, it is one of the keypad). On the F21 it also lights the keypad (Android and the maker's lights service
  * cannot agree on how to switch it off, see scripts/f21_light.py), and the keys up and down are its volume keys: it has no
  * others.
  *

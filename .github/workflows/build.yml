@@ -1,8 +1,12 @@
 name: Build patched Infinity-X for Qin F25
 
-# A numbered "F25 update" (עדכון 1, 2, 3 ...) is built when Infinity-X publishes a new GSI or when anything
-# that goes into the image changes (patch/, f25/, f21/, i18n/, scripts/). Release notes come from CHANGELOG.md.
-# Every update has two images: the one of the Qin F25, and made from it, that of the Qin F21 Pro (scripts/make_f21.sh).
+# The Qin F25 and the Qin F21 Pro each have their own updates (עדכון 1, 2, 3 ...), with their own changelog and a page
+# (release) of their own: f25-update-N from CHANGELOG.md, f21-update-N from CHANGELOG-F21.md. Both phones get one when
+# Infinity-X publishes a new GSI. When something of ours changes (patch/, f25/, f21/, i18n/, scripts/), those get one whose
+# changelog says what is new in it (scripts/release_info.py). The image of the F21 is made from that of the F25
+# (scripts/make_f21.sh).
+# Phones and the flashing program read the "latest" release. That is always the one of the F25, and it holds the
+# descriptions of both.
 
 on:
   schedule:
@@ -14,7 +18,7 @@ on:
         required: false
         default: ""
       force:
-        description: "Build a new update even if nothing changed"
+        description: "Build a new update for both phones even if nothing changed"
         type: boolean
         default: false
       dry_run:
@@ -42,7 +46,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     outputs:
-      number: ${{ steps.published.outputs.number }}
+      latest: ${{ steps.published.outputs.latest }}
     steps:
       - uses: actions/checkout@v4
 
@@ -61,16 +65,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           python3 scripts/find_upstream.py --tag "${{ inputs.upstream_tag }}" --state ota.json --body-out upstream_notes.md | tee -a "$GITHUB_OUTPUT"
-          python3 scripts/release_info.py plan | tee -a "$GITHUB_OUTPUT"
 
-      - name: Decide
+      - name: Decide which phones get an update, and its number
         id: go
+        env:
+          GH_TOKEN: ${{ secrets.F25_RELEASES_TOKEN || github.token }}
         run: |
-          if [ "${{ steps.up.outputs.built }}" = "false" ] || [ "${{ steps.up.outputs.source_changed }}" = "true" ] || [ "${{ inputs.force }}" = "true" ] || [ "${{ inputs.dry_run }}" = "true" ]; then
-            echo "run=true" >> "$GITHUB_OUTPUT"; echo "Building F25 update ${{ steps.up.outputs.number }} on ${{ steps.up.outputs.asset }}"
-          else
-            echo "run=false" >> "$GITHUB_OUTPUT"; echo "Nothing new (upstream ${{ steps.up.outputs.asset }} already built, sources unchanged)"
-          fi
+          ALL=false
+          if [ "${{ steps.up.outputs.built }}" = "false" ] || [ "${{ inputs.force }}" = "true" ] || [ "${{ inputs.dry_run }}" = "true" ]; then ALL=true; fi
+          # an update of the F21 alone is announced in the newest release: a new place for updates begins with both
+          gh api "repos/$OUT_REPO/releases/latest" -q .tag_name | grep '^f25-update-' || ALL=true
+          python3 scripts/release_info.py plan --all $ALL | tee -a "$GITHUB_OUTPUT"
 
       - name: Self-test (replacing a file must not touch files that share blocks with it)
         if: steps.go.outputs.run == 'true'
@@ -86,6 +91,7 @@ jobs:
           bash scripts/test_usb.sh
           bash scripts/test_lamp.sh
           bash tests/updates.sh
+          python3 tests/release.py
           bash scripts/test_policy.sh
           bash scripts/test_wfc.sh
 
@@ -109,7 +115,7 @@ jobs:
         id: patch
         run: |
           eval "$(python3 patch/read_props.py system.img ro.system.build.date.utc ro.build.version.release ro.build.version.security_patch)"
-          N=${{ steps.up.outputs.number }}
+          N=${{ steps.go.outputs.F25_number }}
           DATE=$(( ro_system_build_date_utc + N ))
           OTA_URL="https://github.com/$OUT_REPO/releases/latest/download/ota.json"
           python3 patch/patch_gsi.py system.img --ota-url "$OTA_URL" --date-utc "$DATE" --f25-update "$N"
@@ -289,11 +295,11 @@ jobs:
       - name: The image for the Qin F21 Pro
         # It has less room. If a new Infinity-X does not fit any more, the F25 still gets its update, and the F21 keeps the
         # last one it has (f21-update.txt stays as it was)
-        if: steps.go.outputs.run == 'true'
+        if: steps.go.outputs.F21_run == 'true'
         id: f21
         continue-on-error: ${{ !inputs.dry_run }}
         run: |
-          bash scripts/make_f21.sh system.img f21.img extra/F21Settings.apk extra/mtp-F21.apk extra/f21-ims.apk.gz
+          bash scripts/make_f21.sh system.img f21.img extra/F21Settings.apk extra/mtp-F21.apk extra/f21-ims.apk.gz ${{ steps.go.outputs.F21_number }}
           dumpe2fs -h f21.img 2> /dev/null | grep -E "^(Free blocks|Free inodes|Block count)"
           echo "f21_img_size=$(stat -c %s f21.img)" >> "$GITHUB_ENV"
           echo "f21_img_sha256=$(sha256sum f21.img | cut -d' ' -f1)" >> "$GITHUB_ENV"
@@ -326,19 +332,20 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          PREV_TAG=$(python3 -c "import json; print(json.load(open('ota.json')).get('upstream_tag', ''))")
-          if [ "$PREV_TAG" != "${{ steps.up.outputs.tag }}" ]; then echo "new Infinity-X base: no delta"; exit 0; fi
           for PHONE in F25 F21; do
-            NEW=system.img; [ $PHONE = F21 ] && NEW=f21.img
+            NEW=system.img N=${{ steps.go.outputs.F25_number }} RUN=${{ steps.go.outputs.F25_run }}
+            [ $PHONE = F21 ] && NEW=f21.img N=${{ steps.go.outputs.F21_number }} RUN=${{ steps.go.outputs.F21_run }}
             TXT=${PHONE,,}-update.txt
-            if [ ! -s $NEW ] || [ ! -s $TXT ] || { [ $PHONE = F21 ] && [ "${{ steps.f21.outcome }}" != success ]; }; then echo "$PHONE: nothing to compare"; continue; fi
+            if [ $RUN != true ] || [ ! -s $NEW ] || [ ! -s $TXT ] || { [ $PHONE = F21 ] && [ "${{ steps.f21.outcome }}" != success ]; }; then echo "$PHONE: nothing to compare"; continue; fi
             of() { sed -n "s/^$1=//p" $TXT; }
-            PREV_N=$(of update) PREV_URL=$(of url)
+            PREV_N=$(of update) PREV_URL=$(of url) BASE=$(of upstream)
+            [ -n "$BASE" ] || BASE=$(python3 -c "import json; print(json.load(open('ota.json')).get('upstream_tag', ''))")
+            if [ "$BASE" != "${{ steps.up.outputs.tag }}" ]; then echo "$PHONE: new Infinity-X base, no delta"; continue; fi
             curl -fL --retry 5 -s -o prev.img.xz "$PREV_URL" ||        # (this repository may have become private since)
-              gh release download "f25-update-$PREV_N" -R "${{ github.repository }}" -p "$(basename "$PREV_URL")" -O prev.img.xz --clobber
+              gh release download "$(basename "$(dirname "$PREV_URL")")" -R "${{ github.repository }}" -p "$(basename "$PREV_URL")" -O prev.img.xz --clobber
             xz -T0 -d -f prev.img.xz
             if [ "$(sha256sum prev.img | cut -d' ' -f1)" = "$(of img_sha256)" ]; then
-              P="$PHONE-Delta-$PREV_N-to-${{ steps.up.outputs.number }}"
+              P="$PHONE-Delta-$PREV_N-to-$N"
               python3 scripts/make_delta.py prev.img $NEW "$P" && cat "$P.json" || rm -f "$P".*
             else echo "$PHONE: the previous image is not the one in $TXT"; fi
             rm -f prev.img
@@ -348,63 +355,72 @@ jobs:
         if: steps.go.outputs.run == 'true'
         id: pack
         run: |
-          pack() {
-            NAME="$1-Update-${{ steps.up.outputs.number }}_Infinity-X-${{ steps.up.outputs.version }}-${{ steps.up.outputs.date }}.img.xz"
-            xz -T0 -6 -c "$2" > "$NAME"
-            rm -f "$2"
+          pack() {   # PHONE NUMBER IMAGE
+            NAME="$1-Update-$2_Infinity-X-${{ steps.up.outputs.version }}-${{ steps.up.outputs.date }}.img.xz"
+            xz -T0 -6 -c "$3" > "$NAME"
+            rm -f "$3"
             SIZE=$(stat -c %s "$NAME")
             if [ "$SIZE" -ge 2147483648 ]; then echo "asset larger than 2GiB, GitHub would refuse it"; exit 1; fi
             { echo "$1_name=$NAME"; echo "$1_size=$SIZE"; echo "$1_sha256=$(sha256sum "$NAME" | cut -d' ' -f1)"; } | tee -a "$GITHUB_OUTPUT"
           }
-          pack F25 system.img
-          if [ "${{ steps.f21.outcome }}" = success ]; then pack F21 f21.img
-          else echo "::error::no image for the F21 in this update: that phone stays with the last one it has"; rm -f f21.img; fi
+          if [ "${{ steps.go.outputs.F25_run }}" = true ]; then pack F25 ${{ steps.go.outputs.F25_number }} system.img; else rm -f system.img; fi
+          if [ "${{ steps.f21.outcome }}" = success ]; then pack F21 ${{ steps.go.outputs.F21_number }} f21.img
+          elif [ "${{ steps.go.outputs.F21_run }}" = true ]; then
+            echo "::error::no image for the F21: that phone stays with the last one it has"; rm -f f21.img
+            [ "${{ steps.go.outputs.F25_run }}" = true ]        # and with nothing for the F25 either, this build failed
+          fi
 
       - name: Release notes
         if: steps.go.outputs.run == 'true'
         id: notes
         run: |
-          python3 scripts/release_info.py notes ${{ steps.up.outputs.number }} --date "$(TZ=Asia/Jerusalem date +%d.%m.%Y)" \
-            --upstream-ver "${{ steps.up.outputs.version }}" --upstream-date "${{ steps.up.outputs.date }}" --upstream-body upstream_notes.md
-          {
-            echo ""; echo "---"
-            echo "Android ${{ steps.patch.outputs.android }} · security patch ${{ steps.patch.outputs.spl }} · Infinity-X ${{ steps.up.outputs.version }} (${{ steps.up.outputs.asset }})"
-            echo ""; echo "F25: sha256 (xz) ${{ steps.pack.outputs.F25_sha256 }}  ·  sha256 (img) $img_sha256"
-            if [ -n "${{ steps.pack.outputs.F21_name }}" ]; then echo ""; echo "F21 Pro: sha256 (xz) ${{ steps.pack.outputs.F21_sha256 }}  ·  sha256 (img) $f21_img_sha256"; fi
-          } >> notes.md
+          notes() {   # PHONE NUMBER XZ_SHA256 IMG_SHA256 [the other phone's, if it is published too]
+            python3 scripts/release_info.py notes "$1" "$2" --date "$(TZ=Asia/Jerusalem date +%d.%m.%Y)" --repo "$OUT_REPO" --other "${5:-0}" \
+              --upstream-ver "${{ steps.up.outputs.version }}" --upstream-date "${{ steps.up.outputs.date }}" --upstream-body upstream_notes.md
+            {
+              echo ""; echo "---"
+              echo "Android ${{ steps.patch.outputs.android }} · security patch ${{ steps.patch.outputs.spl }} · Infinity-X ${{ steps.up.outputs.version }} (${{ steps.up.outputs.asset }})"
+              echo ""; echo "sha256 (xz) $3  ·  sha256 (img) $4"
+            } >> "notes-${1,,}.md"
+          }
+          F25=; F21=
+          [ -z "${{ steps.pack.outputs.F25_name }}" ] || F25=${{ steps.go.outputs.F25_number }}
+          [ -z "${{ steps.pack.outputs.F21_name }}" ] || F21=${{ steps.go.outputs.F21_number }}
+          [ -z "$F25" ] || notes F25 $F25 "${{ steps.pack.outputs.F25_sha256 }}" "$img_sha256" $F21
+          [ -z "$F21" ] || notes F21 $F21 "${{ steps.pack.outputs.F21_sha256 }}" "$f21_img_sha256" $F25
           (cd flash && zip -q ../F25-flash-kit.zip FLASH.bat)
 
       - name: The description of the update, for the phones
         if: steps.go.outputs.run == 'true'
         run: |
-          N=${{ steps.up.outputs.number }}
-          AT="https://github.com/$OUT_REPO/releases/download/f25-update-$N"
-          describe() {   # PHONE NAME SIZE SHA256 IMG_SIZE IMG_SHA256 OTA_JSON
-            DELTA_ARGS=""
+          describe() {   # PHONE NUMBER NAME SIZE SHA256 IMG_SIZE IMG_SHA256 OTA_JSON
+            N=$2 AT="https://github.com/$OUT_REPO/releases/download/${1,,}-update-$2" DELTA_ARGS=""
             P=$(ls "$1"-Delta-*-to-"$N".json 2> /dev/null | head -1); P=${P%.json}
             if [ -n "$P" ]; then
               FROM=${P#*-Delta-}; FROM=${FROM%-to-*}
               DELTA_ARGS="--delta-json $P.json --delta-from $FROM --delta-url $AT/$P.bin.xz --delta-runs-url $AT/$P.runs"
             fi
-            python3 scripts/make_ota_json.py --date "${{ steps.patch.outputs.date }}" --out "$7" --txt-out "${1,,}-update.txt" \
+            python3 scripts/make_ota_json.py --date "${{ steps.patch.outputs.date }}" --out "$8" --txt-out "${1,,}-update.txt" \
               --version "$1 עדכון $N · Infinity-X ${{ steps.up.outputs.version }}" \
-              --url "$AT/$2" --size "$3" --sha256 "$4" \
-              --img-size "$5" --img-sha256 "$6" --variants "$(cat patch/VARIANTS)" \
-              --f25-update "$N" --source-hash "${{ steps.up.outputs.source_hash }}" --changelog-file changelog.txt \
+              --url "$AT/$3" --size "$4" --sha256 "$5" \
+              --img-size "$6" --img-sha256 "$7" --variants "$(cat patch/VARIANTS)" \
+              --f25-update "$N" --source-hash "${{ steps.go.outputs.source_hash }}" --changelog-file "changelog-${1,,}.txt" \
               --upstream-tag "${{ steps.up.outputs.tag }}" --upstream-asset "${{ steps.up.outputs.asset }}" \
               --notes-date "$(TZ=Asia/Jerusalem date +%d.%m.%Y)" $DELTA_ARGS > /dev/null
             cat "${1,,}-update.txt"
           }
-          describe F25 "${{ steps.pack.outputs.F25_name }}" "${{ steps.pack.outputs.F25_size }}" "${{ steps.pack.outputs.F25_sha256 }}" "$img_size" "$img_sha256" ota.json
+          if [ -n "${{ steps.pack.outputs.F25_name }}" ]; then
+            describe F25 ${{ steps.go.outputs.F25_number }} "${{ steps.pack.outputs.F25_name }}" "${{ steps.pack.outputs.F25_size }}" "${{ steps.pack.outputs.F25_sha256 }}" "$img_size" "$img_sha256" ota.json
+          fi
           if [ -n "${{ steps.pack.outputs.F21_name }}" ]; then
-            describe F21 "${{ steps.pack.outputs.F21_name }}" "${{ steps.pack.outputs.F21_size }}" "${{ steps.pack.outputs.F21_sha256 }}" "$f21_img_size" "$f21_img_sha256" /dev/null
+            describe F21 ${{ steps.go.outputs.F21_number }} "${{ steps.pack.outputs.F21_name }}" "${{ steps.pack.outputs.F21_size }}" "${{ steps.pack.outputs.F21_sha256 }}" "$f21_img_size" "$f21_img_sha256" /dev/null
           fi
 
       - name: What would be published (dry run)
         if: steps.go.outputs.run == 'true' && inputs.dry_run
         run: |
           ls -l overlays extra *.xz *.runs *.txt *.json *.zip
-          cat notes.md
+          cat notes-f25.md; echo; echo ==========; cat notes-f21.md
           echo "dry run finished: images patched and checked, nothing published"
 
       - name: Keep the image of the F21 (dry run)
@@ -415,46 +431,73 @@ jobs:
           name: f21-image
           path: |
             F21-Update-*.img.xz
-            f21-update.txt
+            f2?-update.txt
+            f2?-changelog.txt
+            notes-f2?.md
           compression-level: 0
           retention-days: 2
 
-      - name: Publish release
-        # phones look at the newest release (OTA_URL above), so everything has to be in it from its first moment:
-        # gh uploads the files to a draft and publishes it at the end
-        if: steps.go.outputs.run == 'true' && !inputs.dry_run
+      - name: Publish the update of the F21
+        # On a page of its own, first: the phones hear of it from the "latest" release, which stays the one of the F25
+        if: steps.pack.outputs.F21_name != '' && !inputs.dry_run
         env:
           GH_TOKEN: ${{ secrets.F25_RELEASES_TOKEN || github.token }}
         run: |
-          TAG="f25-update-${{ steps.up.outputs.number }}"
+          N=${{ steps.go.outputs.F21_number }} TAG="f21-update-${{ steps.go.outputs.F21_number }}"
           gh release delete "$TAG" -R "$OUT_REPO" --yes --cleanup-tag 2>/dev/null || true
-          EXTRA=$(ls F2[15]-Delta-*.bin.xz F2[15]-Delta-*.runs f21-update.txt 2> /dev/null || true)
-          gh release create "$TAG" "${{ steps.pack.outputs.F25_name }}" ${{ steps.pack.outputs.F21_name }} F25-flash-kit.zip $EXTRA \
+          EXTRA=$(ls F21-Delta-*-to-$N.bin.xz F21-Delta-*-to-$N.runs 2> /dev/null || true)
+          gh release create "$TAG" "${{ steps.pack.outputs.F21_name }}" $EXTRA f21-update.txt f21-changelog.txt -R "$OUT_REPO" --latest=false \
+            --title "F21 עדכון $N · Infinity-X ${{ steps.up.outputs.version }}" --notes-file notes-f21.md
+
+      - name: Publish the update of the F25
+        # phones look at the newest release (OTA_URL above), so everything has to be in it from its first moment:
+        # gh uploads the files to a draft and publishes it at the end
+        if: steps.pack.outputs.F25_name != '' && !inputs.dry_run
+        env:
+          GH_TOKEN: ${{ secrets.F25_RELEASES_TOKEN || github.token }}
+        run: |
+          N=${{ steps.go.outputs.F25_number }} TAG="f25-update-${{ steps.go.outputs.F25_number }}"
+          gh release delete "$TAG" -R "$OUT_REPO" --yes --cleanup-tag 2>/dev/null || true
+          EXTRA=$(ls F25-Delta-*-to-$N.bin.xz F25-Delta-*-to-$N.runs f21-update.txt f21-changelog.txt 2> /dev/null || true)
+          gh release create "$TAG" "${{ steps.pack.outputs.F25_name }}" F25-flash-kit.zip $EXTRA \
             ota.json f25-update.txt f25-changelog.txt f25-pif.json -R "$OUT_REPO" --latest \
-            --title "F25 עדכון ${{ steps.up.outputs.number }} · Infinity-X ${{ steps.up.outputs.version }}" --notes-file notes.md
+            --title "F25 עדכון $N · Infinity-X ${{ steps.up.outputs.version }}" --notes-file notes-f25.md
+
+      - name: Tell the F21 about its update, when the F25 has none
+        if: steps.pack.outputs.F21_name != '' && steps.pack.outputs.F25_name == '' && !inputs.dry_run
+        env:
+          GH_TOKEN: ${{ secrets.F25_RELEASES_TOKEN || github.token }}
+        run: |
+          TAG="f25-update-${{ steps.go.outputs.F25_last }}"
+          gh release upload "$TAG" f21-changelog.txt -R "$OUT_REPO" --clobber
+          gh release upload "$TAG" f21-update.txt -R "$OUT_REPO" --clobber        # last: it is what a phone looks at first
 
       - name: Published
         id: published
         if: steps.go.outputs.run == 'true' && !inputs.dry_run
-        run: echo "number=${{ steps.up.outputs.number }}" >> "$GITHUB_OUTPUT"
+        run: |
+          N=${{ steps.go.outputs.F25_last }}
+          [ -z "${{ steps.pack.outputs.F25_name }}" ] || N=${{ steps.go.outputs.F25_number }}
+          echo "latest=f25-update-$N" >> "$GITHUB_OUTPUT"
 
-      - name: Keep ota.json and CHANGELOG.md
+      - name: Keep the descriptions and the changelogs
         # also what phones with update 22 or older look at
         if: steps.go.outputs.run == 'true' && !inputs.dry_run
         run: |
-          N=${{ steps.up.outputs.number }}
           git config user.name "f25-ota-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add ota.json CHANGELOG.md f25-update.txt f25-changelog.txt
-          if [ -f f21-update.txt ]; then git add f21-update.txt; fi
-          git commit -m "F25 update $N: ${{ steps.pack.outputs.F25_name }}"
+          WHAT=
+          [ -z "${{ steps.pack.outputs.F25_name }}" ] || WHAT="F25 update ${{ steps.go.outputs.F25_number }}"
+          [ -z "${{ steps.pack.outputs.F21_name }}" ] || WHAT="${WHAT:+$WHAT, }F21 update ${{ steps.go.outputs.F21_number }}"
+          git add ota.json CHANGELOG.md CHANGELOG-F21.md f2?-update.txt f2?-changelog.txt
+          git commit -m "$WHAT: Infinity-X ${{ steps.up.outputs.version }}-${{ steps.up.outputs.date }}"
           git pull --rebase -q origin main && git push
 
-  # the program that flashes phones from a Windows computer (flasher/) lies beside every update. It looks there for a newer
+  # the program that flashes phones from a Windows computer (flasher/) lies beside the newest update of the F25. It looks there for a newer
   # version of itself (Store.NewProgram): "Version" in flasher/src/Core.cs has to grow for that
   program:
     needs: build
-    if: needs.build.outputs.number != ''
+    if: needs.build.outputs.latest != ''
     uses: ./.github/workflows/flasher.yml
 
   publish-program:
@@ -468,7 +511,7 @@ jobs:
       - env:
           GH_TOKEN: ${{ secrets.F25_RELEASES_TOKEN || github.token }}
         run: |
-          TAG="f25-update-${{ needs.build.outputs.number }}"
+          TAG="${{ needs.build.outputs.latest }}"
           {
             echo "version=$(sed -n 's/.*const string Version = "\([0-9.]*\)".*/\1/p' flasher/src/Core.cs)"
             echo "url=https://github.com/$OUT_REPO/releases/download/$TAG/F25-Setup.exe"

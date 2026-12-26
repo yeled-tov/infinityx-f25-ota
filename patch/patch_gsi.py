@@ -188,7 +188,10 @@ OURS = {
         'QIN/F22Pro-GL/F22Pro:12/SP1A.210812.016/1762503610:user/release-keys',
         'Qin/full_k61v1_64_gms/k61v1_64_bsp:11/RP1A.200720.011/51:user/release-keys',
         'alps/full_k61v1_64_bsp/k61v1_64_bsp:11/RP1A.200720.011/427:user/release-keys',
-        'google/sailfish/sailfish:10/QP1A.191005.007.A3/5972272:user/release-keys'),
+        'google/sailfish/sailfish:10/QP1A.191005.007.A3/5972272:user/release-keys',
+        # the newer F21 Pro (a red strip in its charging socket), versions 2.0.3 and 3.0.2
+        'Android/Android/Android:11/RP1A.200720.011/1762416485:user/release-keys',
+        'Android/Android/Android:11/RP1A.200720.011/1761551476:user/release-keys'),
     'ro.build.overlay.deviceid': ('',),       # set by this script itself, from the name of an Oppo phone
 }
 QUESTION = re.compile(r'getprop (%s)[ \t]*\|\s*grep(?=\s)' % '|'.join(re.escape(k) for k in OURS))
@@ -355,6 +358,26 @@ def slot_4g(img):
     print('patched %s: update slot 6 GiB -> 4 GiB' % PHH_OTA)
 
 
+def renumbered(orig, number):
+    text, found = re.subn(r'^(resetprop_phh ro\.f25\.update ")\d+(")$', r'\g<1>%d\2' % number, orig.decode('utf-8'), flags=re.M)
+    if found != 1:
+        raise PatchError('our update number: found %d times' % found)
+    return fit_length(text, len(orig)).encode('utf-8')
+
+
+def renumber(img, number):
+    """The Qin F21 Pro counts its own updates: its image, made from the one of the F25, gets its own number."""
+    fs = Ext4(img)
+    n = fs.lookup(RW)
+    new, exts = renumbered(fs.data(n), number), file_extents(fs, n)
+    assert_exclusive(fs, {n: exts})
+    write_in_place(img, fs, exts, new)
+    fs.f.close()
+    if Ext4(img).data(n) != new:
+        raise PatchError('verification failed for our update number')
+    print('patched %s: update number %d' % (RW, number))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('image')
@@ -362,10 +385,14 @@ def main():
     ap.add_argument('--date-utc', default='', help='value for ro.system.build.date.utc (upstream + revision)')
     ap.add_argument('--f25-update', default='', help='our update number (ro.f25.update)')
     ap.add_argument('--slot-4g', action='store_true', help='only give phh-ota its slot of 4 GiB back (Qin F21 Pro)')
+    ap.add_argument('--renumber', type=int, default=0, help='only exchange our update number (ro.f25.update)')
     ap.add_argument('--check', action='store_true', help='only verify the patch would apply')
     a = ap.parse_args()
-    if a.slot_4g:
-        slot_4g(a.image)
+    if a.slot_4g or a.renumber:
+        if a.slot_4g:
+            slot_4g(a.image)
+        if a.renumber:
+            renumber(a.image, a.renumber)
         return
     if os.path.getsize(a.image) > SLOT_SIZE:
         raise PatchError('image is bigger than the 6 GiB update slot')

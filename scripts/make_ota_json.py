@@ -2,7 +2,7 @@
 """Write ota.json in the format read by the Treble app updater (me.phh.treble.app.UpdaterActivity):
 {"date": <ro.system.build.date.utc>, "version": "...", "variants": [{"name": ..., "size": ..., "url": ...}]}
 Extra keys (upstream_*, sha256) are ignored by the phone and used by the builder.
-Also writes f25-update.txt (key=value lines), read by the F25 updater service (f25d) on the phone.
+Also writes f25-update.txt or f21-update.txt (key=value lines), read by our updater service (f25d) on the phone.
 """
 import argparse
 import json
@@ -48,7 +48,8 @@ with open(a.out, 'w', encoding='utf-8') as f:
     f.write('\n')
 print(json.dumps(doc, ensure_ascii=False))
 txt = ['update=%d' % a.f25_update, 'version=%s' % a.version, 'date=%s' % a.notes_date, 'url=%s' % a.url,
-       'size=%d' % a.size, 'sha256=%s' % a.sha256, 'img_size=%s' % a.img_size, 'img_sha256=%s' % a.img_sha256]
+       'size=%d' % a.size, 'sha256=%s' % a.sha256, 'img_size=%s' % a.img_size, 'img_sha256=%s' % a.img_sha256,
+       'source=%s' % a.source_hash, 'upstream=%s' % a.upstream_tag]             # for the next build, see release_info.py
 if a.delta_json:
     d = json.load(open(a.delta_json))
     txt += ['delta_from=%s' % a.delta_from, 'delta_base_blocks=%d' % d['base_blocks'],

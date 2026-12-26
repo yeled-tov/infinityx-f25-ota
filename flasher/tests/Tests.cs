@@ -20,6 +20,7 @@ namespace F25Flasher
 
         // an F21 Pro: an old one of its maker (its bootloader has the name of many others, so its partitions are looked at), and the newer board
         const string OldF21 = "ro.product.vendor.model=F21 Pro;ro.product.model=F21 Pro;ro.product.vendor.device=k61v1_64_bsp;ro.board.platform=mt6761;ro.build.version.release=11;sys.oem_unlock_allowed=1;ro.boot.flash.locked=1;ro.boot.verifiedbootstate=green;ro.boot.slot_suffix=_a";
+        const string RedF21 = "ro.product.vendor.model=F21 Pro;ro.product.model=F21 Pro;ro.product.vendor.device=Android;ro.product.board=AGN_3224WPA_F21PRO_C3BW_MV3224_P0_V02;ro.board.platform=mt6761;ro.build.version.release=11;ro.duoqin.build.version=3.0.2;sys.oem_unlock_allowed=1;ro.boot.flash.locked=1";
         const string F21Super = "partition-size:super=100000000", F21Keys = "partition-size:md_udc=169a000", F21Parts = "parts=system_a,product_a,vendor_a,system_b,product_b";
 
         static void Phone(params string[] lines) { File.WriteAllLines(Path.Combine(fake, "phone.txt"), lines); App.Remove(Path.Combine(fake, "calls.txt")); }
@@ -221,7 +222,15 @@ namespace F25Flasher
             from = 0; missing = "";
             foreach (string o in order) { int i = calls.IndexOf(o, from, StringComparison.Ordinal); if (i < 0) { missing = o; break; } from = i + 1; }
             Is("in this order", missing, ""); Is("and nothing else", Calls.Length, order.Length);
-            Phone("mode=fastboot", "locked=no", "product=AGN_3224WPA_F21PRO_C3BW_MV3224_P0_V02", "parts=system_a,vendor_a"); Is("the newer board of it too", Flash(true, out seen), "done");
+            // the newer phone of that name: nothing of ours was ever tried on it
+            foreach (string[] x in new string[][] { new string[] { "product=AGN_3224WPA_F21PRO_C3BW_MV3224_P0_V02" }, new string[] { "product=k61v1_64_bsp", "partition-size:super=e0000000", F21Keys } })
+            {
+                Phone(new string[] { "mode=fastboot", "locked=no", "parts=system_a,vendor_a" }.Concat(x).ToArray());
+                Is("the newer F21 is refused", Flash(true, out seen), "זה ה־F21 החדש, והוא עוד לא נתמך"); Is("and nothing was written to it", string.Join(",", Calls), "fastboot reboot");
+            }
+            Phone("mode=device", "props=" + RedF21); p = Look.Now(); Look.Details(p); Is("it is known while Android runs too", p.Newer + " " + (p.Is == Kind.F21), "True True");
+            Yes("and the report says what it is", File.ReadAllText(App.LogFile).Contains("ro.duoqin.build.version=3.0.2"), "");
+            Phone("mode=device", "props=" + OldF21); p = Look.Now(); Look.Details(p); Is("the older one is not taken for it", p.Newer, false);
             Phone("mode=fastboot", "locked=no", "product=k61v1_64_bsp", "partition-size:super=c0000000", F21Keys);
             Is("another phone with the same chip is refused", Flash(true, out seen), "הטלפון הזה הוא לא F21"); Is("and nothing was written to it either", string.Join(",", Calls), "fastboot reboot");
             Phone("mode=device", "props=" + NewPhone); Is("nor is an F25 flashed as an F21", Flash(true, out seen), "הטלפון הזה הוא לא F21");

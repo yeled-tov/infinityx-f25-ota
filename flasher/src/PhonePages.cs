@@ -100,6 +100,7 @@ namespace F25Flasher
         List<Found> Judge(Phone p)
         {
             List<Found> r = new List<Found>();
+            if (p.Newer) { r.Add(new Found("bad", F25Flasher.Phone.NewerTitle, F25Flasher.Phone.NewerText + " שום דבר לא נכתב אליו.")); return r; }
             if (p.Mode == Mode.Android)
             {
                 r.Add(p.Is == Kind.Now ? new Found("ok", "הטלפון הוא " + p.Is.Id, p.Ours ? "כבר עם המערכת שלנו, עדכון " + p.Update : "אנדרואיד " + p.Release) : p.Is != null ? Other(p)
@@ -139,7 +140,7 @@ namespace F25Flasher
             }
             Button next = Ui.Button("המשך", "Button", Agree, "next"), look = Ui.Button("בדיקה חוזרת", bad ? "Button" : "Second", Connect, "look-again");
             next.IsEnabled = false;
-            Kind other = p.Is != null && p.Is != Kind.Now ? p.Is : null;
+            Kind other = p.Is != null && p.Is != Kind.Now && !p.Newer ? p.Is : null;
             Button[] row = other != null ? new Button[] { Ui.Button("מעבר ל־" + other.Id, "Button", delegate { Take(other); }, "switch"), Ui.Button("חזרה", "Second", Connect, "back") } : bad ? new Button[] { look, Ui.Button("חזרה", "Second", Connect, "back") } : new Button[] { next, look };
             int mine = Show(PCheck, bad ? "עוד לא אפשר להמשיך" : "הטלפון נמצא", bad ? "" : "בודקים שהכול מוכן לפני הצריבה.", Ui.Stack(18, Ui.Card(list, "Card", "Line", 22), choice), Report(), row);
             if (bad) return;
@@ -219,7 +220,8 @@ namespace F25Flasher
             if (n == Need.Nothing) return Ui.Card(Ui.Beside(Ui.Icon("\uE88E", 22, "Blue"), Ui.Text("**לא מנתקים את הכבל** ולא לוחצים על הטלפון, עד שמופיע כאן „הטלפון מוכן”.", 16), 14), "BlueSoft", "BlueSoft", 15);
             FrameworkElement icon = Ui.Circle(n == Need.VolumeUp ? "\uE995" : "\uE7BA", 58, "Card", "Warn"); Ui.Pulse(icon);
             string text = n == Need.VolumeUp
-                ? "**עכשיו בטלפון: לוחצים פעם אחת על כפתור הגברת העוצמה.**\nעל המסך שלו כתוב " + Ui.En("Unlock bootloader?") + " והכפתור הזה הוא „כן”. זה קורה פעם אחת בכל טלפון."
+                ? (Kind.Now == Kind.F21 ? "**עכשיו בטלפון: לוחצים פעם אחת על המקש למעלה (▲).**\nעל המסך שלו כתוב " + Ui.En("Unlock bootloader?") + " ובקשה ללחוץ על " + Ui.En("Volume UP") + ". ב־F21 זה המקש למעלה. זה קורה פעם אחת בכל טלפון."
+                    : "**עכשיו בטלפון: לוחצים פעם אחת על כפתור הגברת העוצמה.**\nעל המסך שלו כתוב " + Ui.En("Unlock bootloader?") + " והכפתור הזה הוא „כן”. זה קורה פעם אחת בכל טלפון.")
                 : Kind.Now == Kind.F21 ? "**הטלפון לא עבר בעצמו, ועוזרים לו:** משאירים אותו מחובר ומחזיקים את כפתור ההפעלה כ־15 שניות, עד שהוא נדלק מחדש. התוכנה תכניס אותו למצב צריבה."
                 : "**הטלפון לא עבר בעצמו, ועוזרים לו:** מחזיקים הגברת עוצמה וכפתור הפעלה עד שמופיע תפריט. בהגברת העוצמה מגיעים ל־" + Ui.En("Fastboot Mode") + ", ובהחלשת העוצמה בוחרים.";
             return Ui.Card(Ui.Beside(icon, Ui.Text(text, 17), 18), "WarnSoft", "Warn", 18);

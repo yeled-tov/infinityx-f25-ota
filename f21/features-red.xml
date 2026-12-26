@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- In place of f21-features.xml on the newer Qin F21 Pro (a red strip in its charging socket), see f21red.rc. It has a camera on
+     the front and an infrared light. -->
+<permissions>
+    <unavailable-feature name="android.hardware.biometrics.face" />
+    <unavailable-feature name="android.hardware.sensor.accelerometer" />
+    <unavailable-feature name="android.hardware.sensor.compass" />
+</permissions>

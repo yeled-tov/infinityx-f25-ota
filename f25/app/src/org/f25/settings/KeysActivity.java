@@ -59,11 +59,13 @@ public class KeysActivity extends Activity {
             R.string.key_pound, R.string.key_call, R.string.key_home, R.string.key_back, R.string.key_ok, R.string.key_up,
             R.string.key_down, R.string.key_left, R.string.key_right, R.string.key_voldown};
     private static final int[] F21_CODES = {139, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 227, 523, 231, 158, 352, 103, 108, 105, 106};
+    /** the same keys on the newer F21 */
+    private static final int[] RED_CODES = {139, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 522, 523, 28, 158, 353, 103, 108, 105, 106};
     private static final int[] F21_LABELS = {R.string.key_menu, R.string.key_1, R.string.key_2, R.string.key_3, R.string.key_4,
             R.string.key_5, R.string.key_6, R.string.key_7, R.string.key_8, R.string.key_9, R.string.key_0, R.string.key_star,
             R.string.key_pound, R.string.key_call, R.string.key_back, R.string.key_ok, R.string.key_up, R.string.key_down,
             R.string.key_left, R.string.key_right};
-    private static final int[] CODES = Phone.F21 ? F21_CODES : F25_CODES, LABELS = Phone.F21 ? F21_LABELS : F25_LABELS;
+    private static final int[] CODES = Phone.RED ? RED_CODES : Phone.F21 ? F21_CODES : F25_CODES, LABELS = Phone.F21 ? F21_LABELS : F25_LABELS;
 
     /** actions understood by f25keys / f25d */
     private static final String[] ACTIONS = {"", "none", "screen", "ringer_vibrate", "ringer_silent", "ringer_cycle", "torch",

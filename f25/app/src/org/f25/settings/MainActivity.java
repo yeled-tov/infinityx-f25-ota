@@ -53,7 +53,8 @@ public class MainActivity extends Activity {
     private static final String[] EXP_DB = {"3", "9", "12", "15"};                              // field 0..3
     private static final int[] AGC_ORDER = {1, 3, 2, 0};                                        // slider position to field value
     private static final int ES_MIN = 3, ES_STEP = 2, ES_POSITIONS = 14;                        // field 3..29
-    private static final String CHANGELOG_URL = "https://github.com/yeled-tov/infinityx-f25-ota/blob/main/CHANGELOG.md";
+    private static final String CHANGELOG_URL = "https://github.com/yeled-tov/infinityx-f25-ota/blob/main/"
+            + (Phone.F21 ? "CHANGELOG-F21.md" : "CHANGELOG.md");
     private static final Pattern INFINITY = Pattern.compile("Infinity-X-([0-9.]+)-gsi-([0-9.]+)");
     private static final int CHANGELOG_LINES = 14;
     private static final long AUTO_CHECK_MS = 10 * 60 * 1000L;
