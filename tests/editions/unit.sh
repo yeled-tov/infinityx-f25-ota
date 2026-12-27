@@ -32,7 +32,6 @@ cat > "$W/bin/pm" <<'E'
 echo "pm $*" >> "$UNIT/calls"; mkdir -p "$UNIT/set"; touch "$UNIT/set/off"
 # as on a phone, it takes a while until there is an answer
 if [ "$1 $2" = "path android" ] && [ ! -e "$UNIT/set/up" ]; then echo x >> "$UNIT/set/asked"; [ "$(grep -c . "$UNIT/set/asked")" -gt 2 ] || exit 1; touch "$UNIT/set/up"; fi
-case "$*" in "list packages --user 0") cat "$UNIT/set/seen" 2> /dev/null ;; "list packages -u --user 0") cat "$UNIT/set/seen" "$UNIT/set/unseen" 2> /dev/null ;; esac
 case "$1 $4" in
     disable\ */*) echo "$4" >> "$UNIT/set/off" ;;
     default-state\ */*) grep -vxF "$4" "$UNIT/set/off" > "$UNIT/set/off.new"; mv "$UNIT/set/off.new" "$UNIT/set/off" ;;
@@ -255,7 +254,13 @@ mkdir "$W/web"; printf 'the real thing' > "$W/web/F.apk"
 list() { printf '{ "files": [ { "name": "X.apk", "size": 5, "sha256": "%064d" },\n { "name": "F.apk", "abis": [ "a" ], "size": 14, "sha256": "%s" } ] }' 0 "$1" > "$W/web/F.json"; }
 printf 'url=file://%s\nlist=F.json\nfile=F.apk\npackage=a.filter\nadmin=a.filter/.Admin\nready=a.filter/.Ready\nopen=a.filter/.Main\n' "$W/web" > "$W/filter"
 owner() { printf '#!/bin/sh\necho "dpm $*" >> "%s/calls"\ncase "$1" in list-owners) cat "%s/owner" 2> /dev/null ;; set-device-owner) %s ;; esac\n' "$W" "$W" "$1" > "$W/bin/dpm"; }
-printf '#!/bin/sh\necho "pm $*" >> "%s/calls"\n[ "$1" = install ] && { cat > "%s/installed"; echo Success; }\nexit 0\n' "$W" "$W" > "$W/bin/pm"
+cat > "$W/bin/pm" <<'E'
+#!/bin/sh
+echo "pm $*" >> "$UNIT/calls"
+[ "$1" = install ] && { cat > "$UNIT/installed"; echo Success; }
+case "$*" in "list packages --user 0") cat "$UNIT/set/seen" 2> /dev/null ;; "list packages -u --user 0") cat "$UNIT/set/seen" "$UNIT/set/unseen" 2> /dev/null ;; esac
+exit 0
+E
 step() { grep -m1 "^$1=" "$W/app/filter" | cut -d= -f2; }
 new; ed early; ed boot; list "$(sha256sum < "$W/web/F.apk" | cut -c1-64)"; owner "echo 'a.filter/.Admin' > '$W/owner'"
 ed filter-get
