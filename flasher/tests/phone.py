@@ -114,7 +114,7 @@ def files():
         for n, c in made.items():
             i = tarfile.TarInfo(n); i.size = len(c); i.mtime = 1600000000; t.addfile(i, io.BytesIO(c))
     sh('rm -rf /sdcard/DCIM /sdcard/Pictures /sdcard/Movies /sdcard/Documents')
-    print('     made with', give('cd /sdcard; tar -xf -; echo $? > %s/rc' % T, b.getvalue()))
+    print('     made with', give('cd /sdcard; trap "" HUP TERM PIPE; tar -xf -; echo $? > %s/rc' % T, b.getvalue()))
     sh('mkdir -p /sdcard/DCIM/.thumbnails && echo x > /sdcard/DCIM/.thumbnails/1.jpg')
     dirs = [x for x in sh('sh %s/back.sh dirs' % T).split('\n') if x]
     check('its folders', {'DCIM', 'Pictures', 'Movies', 'Documents', 'התיקייה שלי', 'Android/media/com.whatsapp'} <= set(dirs) and 'Android' not in dirs, dirs)
