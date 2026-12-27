@@ -2,4 +2,5 @@
 *.img.xz
 __pycache__/
 flasher/data/fresh.gz
+flasher/data/back.apk
 flasher/out/

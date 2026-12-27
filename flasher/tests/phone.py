@@ -1,6 +1,6 @@
 """flasher/phone on a real Android, as adb's shell: what is put into a phone, saved from it and put into an empty one is the same.
-usage: phone.py back.jar"""
-import base64, json, os, subprocess, sys, tempfile, time
+usage: phone.py back.apk (back.sh is taken from flasher/phone)"""
+import base64, hashlib, io, json, os, random, subprocess, sys, tarfile, tempfile, time
 
 T = '/data/local/tmp/f25back'
 bad = 0
@@ -23,7 +23,7 @@ def check(what, ok, more=''):
 
 def back(*a):
     t = time.time()
-    r = sh('CLASSPATH=%s/back.jar app_process / org.f25.back.Back %s' % (T, ' '.join(a)))
+    r = sh('sh %s/back.sh %s' % (T, ' '.join(a)))
     print('     %s: %s (%.1f s)' % (' '.join(a), ' | '.join(x for x in r.split('\n') if x and not x.startswith('at '))[:900], time.time() - t), flush=True)
     return r
 
@@ -86,37 +86,105 @@ d = tempfile.mkdtemp()
 adb('unroot'); time.sleep(3); adb('wait-for-device')
 print('Android', sh('getprop ro.build.version.release').strip(), sh('id').strip())
 check('as the shell', 'uid=2000' in sh('id'), sh('id'))
-sh('mkdir -p ' + T); print(adb('push', sys.argv[1], T + '/back.jar').strip().split('\n')[-1])
-sh('appops set com.android.shell WRITE_SMS allow')
+sh('mkdir -p ' + T); print(adb('push', sys.argv[1], T + '/back.apk').strip().split('\n')[-1])
+adb('push', os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'phone', 'back.sh'), T + '/back.sh')
+
+
+def files():
+    """pictures and documents: out as a tar, and back into an empty storage"""
+    random.seed(5); made = {}
+    long = 'תיקייה עם שם ארוך מאוד ' * 4
+    for name, size in (('DCIM/Camera/IMG_1.jpg', 300000), ('DCIM/Camera/IMG 2 (1).jpg', 1), ('DCIM/Camera/ריק.jpg', 0), ('Pictures/a\'b $(x) `y` & ;.png', 5000), ('Pictures/-rf', 12),
+                       ('Pictures/.hidden/x.jpg', 700), ('Movies/%s/%s/סרט.mp4' % (long, long), 9000000), ('Documents/מסמך "חשוב".pdf', 512), ('התיקייה שלי/קובץ.txt', 1024), ('Android/media/com.whatsapp/WhatsApp/Databases/msgstore.db.crypt15', 4000)):
+        made[name.replace('"', '”')] = random.randbytes(size)
+    for i in range(300):
+        made['DCIM/many/%03d.jpg' % i] = random.randbytes(2000)
+    b = io.BytesIO()
+    with tarfile.open(fileobj=b, mode='w', format=tarfile.GNU_FORMAT) as t:
+        for n, d in made.items():
+            i = tarfile.TarInfo(n); i.size = len(d); i.mtime = 1600000000; t.addfile(i, io.BytesIO(d))
+    sh('rm -rf /sdcard/DCIM /sdcard/Pictures /sdcard/Movies /sdcard/Documents')
+    subprocess.run(['adb', 'exec-in', 'cd /sdcard && tar -xf -'], input=b.getvalue(), timeout=120)
+    sh('mkdir -p /sdcard/DCIM/.thumbnails && echo x > /sdcard/DCIM/.thumbnails/1.jpg')
+    dirs = [x for x in sh('sh %s/back.sh dirs' % T).split('\n') if x]
+    check('its folders', {'DCIM', 'Pictures', 'Movies', 'Documents', 'התיקייה שלי', 'Android/media/com.whatsapp'} <= set(dirs) and 'Android' not in dirs, dirs)
+    kinds = {'pictures': ['DCIM', 'Pictures', 'Movies'], 'files': ['Documents', 'התיקייה שלי'], 'whatsapp': ['Android/media/com.whatsapp']}
+    tars = {}
+
+    def size(k):
+        l = sh('sh %s/back.sh size %s' % (T, k)).split()
+        return l[-1] == 'end' and (len(l) - 1, sum(map(int, l[:-1])))
+    want = {k: [(n, d) for n, d in made.items() if n.startswith(tuple(x + '/' for x in f))] for k, f in kinds.items()}
+    for k, f in kinds.items():
+        open(d + '/l', 'w', encoding='utf8', newline='\n').write('\n'.join(f) + '\n'); adb('push', d + '/l', T + '/' + k + '.list')
+        check('how much there is of ' + k, size(k) == (len(want[k]), sum(len(x[1]) for x in want[k])), size(k))
+        t = time.time(); tars[k] = subprocess.run(['adb', 'exec-out', 'sh %s/back.sh save %s' % (T, k)], stdout=subprocess.PIPE, timeout=120).stdout
+        with tarfile.open(fileobj=io.BytesIO(tars[k])) as x:
+            got = {m.name: x.extractfile(m).read() for m in x.getmembers() if m.isfile()}
+        check('all %s are in the tar (%d, %.1f s), it ended with %s' % (k, len(got), time.time() - t, sh('cat %s/rc' % T).strip()), got == dict(want[k]), (sorted(set(got) ^ set(dict(want[k])))[:5], len(tars[k])))
+    sh('rm -rf /sdcard/DCIM /sdcard/Pictures /sdcard/Movies /sdcard/Documents "/sdcard/התיקייה שלי" /sdcard/Android/media/com.whatsapp')
+    check('they are gone', size('pictures') == (0, 0) and size('whatsapp') == (0, 0), size('pictures'))
+    for turn in ('', ' a second time'):                       # after the cable was pulled out
+        for k in kinds:
+            subprocess.run(['adb', 'exec-in', 'sh %s/back.sh put %s' % (T, k)], input=tars[k], timeout=120)
+            for i in range(20):
+                rc = sh('cat %s/rc 2> /dev/null' % T).strip()
+                if rc: break
+                time.sleep(.5)
+            check('%s are back%s, it ended with %s' % (k, turn, rc), size(k) == (len(want[k]), sum(len(x[1]) for x in want[k])), size(k))
+    again = subprocess.run(['adb', 'exec-out', 'sh %s/back.sh save pictures' % T], stdout=subprocess.PIPE, timeout=120).stdout
+    with tarfile.open(fileobj=io.BytesIO(again)) as x:
+        ms = [m for m in x.getmembers() if m.isfile()]
+        check('and they are the same', {m.name: x.extractfile(m).read() for m in ms} == dict(want['pictures']))
+        check('of the same day', {m.mtime for m in ms} == {1600000000}, {m.mtime for m in ms})
+    print('    ', sh('content call --uri content://media --method scan_volume --arg external_primary 2>&1').strip()[:200])
+    n = 0
+    for i in range(20):
+        n = sh('content query --uri content://media/external/images/media --projection _id').count('Row:')
+        if n >= 303: break
+        time.sleep(1)
+    check('the gallery knows them', n >= 303, n)
+
+
 check('an empty phone', numbers() == {'contacts': '0', 'google': '0', 'sms': '0', 'calls': '0'}, numbers())
+files()
 made = {'contacts': list(people(400)), 'sms': list(letters(1200)), 'calls': list(calls(300))}
 first = {}
+old = int(sh('getprop ro.build.version.sdk')) < 31
+if old:
+    made.pop('calls')
 for k, rows in made.items():
     f = d + '/' + k
     with open(f, 'w', encoding='utf8', newline='\n') as o:
         o.writelines(json.dumps(r, ensure_ascii=False) + '\n' for r in rows)
     adb('push', f, T + '/' + k)
-    r = back('put', k, T + '/' + k)
+    r = back('put-rows', k)
     check('all %s are put' % k, 'ok %d' % len(rows) in r, r)
-    r = back('save', k, T + '/' + k + '.out')
+    r = back('save-rows', k)
     check('and all are saved', 'ok %d' % len(rows) in r, r)
-    adb('pull', T + '/' + k + '.out', f + '.out')
+    adb('pull', T + '/' + k, f + '.out')
     got = sorted(simple(k, l) for l in open(f + '.out', encoding='utf8')) if os.path.exists(f + '.out') else []
     want = sorted(simple(k, json.dumps(r)) for r in rows)
     check('they are the same', got == want, [x for x in zip(got, want) if x[0] != x[1]][:2])
     first[k] = got
-check('the numbers', numbers() == {'contacts': '400', 'google': '0', 'sms': '1200', 'calls': '300'}, numbers())
+C = '0' if old else '300'
+check('the numbers', numbers() == {'contacts': '400', 'google': '0', 'sms': '1200', 'calls': C}, numbers())
+if old:                                                        # a real call, so that there is something to read
+    sh('am start -a android.intent.action.CALL -d tel:5551234'); time.sleep(6); sh('input keyevent KEYCODE_ENDCALL'); time.sleep(6)
+    n = numbers(); r = back('save-rows', 'calls'); adb('pull', T + '/calls', d + '/calls')
+    l = open(d + '/calls', encoding='utf8').read().strip().split('\n') if os.path.exists(d + '/calls') else []
+    check('a call of Android 11', n.get('calls') == '1' and 'ok 1' in r and json.loads(l[0])['number'] == '5551234', (n, r))
+    C = '1'
 # a second time, after the cable was pulled in the middle: nothing twice
 for k in made:
-    r = back('put', k, T + '/' + k + '.out')
+    r = back('put-rows', k)
     check('%s are not put twice' % k, 'ok %d' % len(made[k]) in r, r)
-check('the numbers are the same', numbers() == {'contacts': '400', 'google': '0', 'sms': '1200', 'calls': '300'}, numbers())
+check('the numbers are the same', numbers() == {'contacts': '400', 'google': '0', 'sms': '1200', 'calls': C}, numbers())
 # into an empty phone
 empty()
-sh('appops set com.android.shell WRITE_SMS allow')
 print('emptied:', numbers())
 for k in made:
-    r = back('put', k, T + '/' + k + '.out'); back('save', k, T + '/' + k + '.2'); adb('pull', T + '/' + k + '.2', d + '/' + k + '.2')
+    back('put-rows', k); back('save-rows', k); adb('pull', T + '/' + k, d + '/' + k + '.2')
     got = sorted(simple(k, l) for l in open(d + '/' + k + '.2', encoding='utf8')) if os.path.exists(d + '/' + k + '.2') else []
     check('the same %s in a new phone' % k, got == first[k], [x for x in zip(got, first[k]) if x[0] != x[1]][:2])
 photo = [r for l in open(d + '/contacts.2', encoding='utf8') for r in json.loads(l)['rows'] if r['mimetype'].endswith('/photo')]
@@ -125,5 +193,6 @@ check('with their pictures', len(photo) == len(range(0, 400, 7)) and all(len(r['
 sh("content insert --uri content://com.android.contacts/raw_contacts --bind account_type:s:com.google --bind account_name:s:x@example.com")
 sh("content insert --uri content://com.android.contacts/raw_contacts --bind account_type:s:com.whatsapp --bind account_name:s:WhatsApp")
 n = numbers(); check('those of an account are counted apart, and the copies of apps not at all', n.get('google') == '1' and n.get('contacts') == '400', n)
-sh('appops set com.android.shell WRITE_SMS default; rm -rf ' + T)
+check('nothing of it stays', 'org.f25' not in sh('pm list packages') and 'allow' not in sh('appops get com.android.shell WRITE_SMS'), sh('appops get com.android.shell WRITE_SMS'))
+sh('rm -rf ' + T)
 print(bad, 'failed'); sys.exit(1 if bad else 0)

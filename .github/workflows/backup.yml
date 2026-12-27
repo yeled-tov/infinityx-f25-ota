@@ -18,9 +18,9 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - run: bash flasher/phone/build.sh back.jar
+      - run: bash flasher/phone/build.sh back.apk
       - uses: actions/upload-artifact@v4
-        with: { name: back, path: back.jar, retention-days: 3 }
+        with: { name: back, path: back.apk, retention-days: 3 }
 
   phone:
     needs: tool
@@ -39,4 +39,4 @@ jobs:
       - run: bash tests/emulator.sh start
       - run: |
           export PATH=$ANDROID_HOME/platform-tools:$PATH
-          python3 flasher/tests/phone.py back.jar
+          python3 flasher/tests/phone.py back.apk

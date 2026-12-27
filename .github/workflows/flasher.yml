@@ -21,6 +21,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: |
           bash flasher/data/make_fresh.sh fresh.img fresh.gz
+          bash flasher/phone/build.sh back.apk
           gzip -dc flasher/data/vbmeta.gz | python3 -c "
           import struct, sys
           b = sys.stdin.buffer.read()
@@ -30,7 +31,7 @@ jobs:
               curl -fsSL --retry 4 -o "$f" "https://dl.google.com/android/repository/$f"; echo "$(stat -c %s "$f") $(sha256sum "$f")"
           done
       - uses: actions/upload-artifact@v4
-        with: { name: fresh, path: fresh.gz, retention-days: 3 }
+        with: { name: fresh, path: "fresh.gz\nback.apk", retention-days: 3 }
 
   # the program against what is really published (not while a version is being published)
   published:

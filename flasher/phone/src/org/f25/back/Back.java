@@ -31,6 +31,7 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
+import java.io.PrintStream;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -47,9 +48,9 @@ import java.util.TreeSet;
 
 /**
  * What the flashing program asks a phone for before it erases it, and what it puts back afterwards: people, messages and calls.
- * It runs as adb's shell, in the maker's system and in ours, and nothing of it stays on the phone:
+ * It runs as adb's shell (back.sh), in the maker's system and in ours, and nothing of it stays on the phone:
  * <pre>
- * CLASSPATH=back.jar app_process / org.f25.back.Back look
+ * CLASSPATH=back.apk app_process / org.f25.back.Back look
  *                                                  save contacts|google|sms|calls FILE
  *                                                  put  contacts|google|sms|calls FILE
  * </pre>
@@ -59,6 +60,7 @@ public final class Back {
     static final String SHELL = "com.android.shell";
     static final Uri SMS = Uri.parse("content://sms");
     static ContentResolver phone;
+    static PrintStream out = System.out;
 
     // ---------------------------------------------------------------- a way to the phone's data without being an app
 
@@ -197,8 +199,8 @@ public final class Back {
 
     static final String LETTERS = "type in (1,2)", CALLS = "type in (1,2,3,5,6,7)";       // came or sent; no voice mail
 
-    static void look() {
-        for (String k : new String[]{"contacts", "google", "sms", "calls"}) {
+    static void look(String... kinds) {
+        for (String k : kinds) {
             int n;
             try {
                 n = k.equals("sms") ? count(SMS, LETTERS) : k.equals("calls") ? count(CallLog.Calls.CONTENT_URI, CALLS) : people(k).size();
@@ -206,7 +208,7 @@ public final class Back {
                 wrong(k, e);
                 n = -1;
             }
-            System.out.println(k + "=" + n);
+            out.println(k + "=" + n);
         }
     }
 
@@ -221,7 +223,7 @@ public final class Back {
                 break;
             }
         }
-        System.out.println(s);
+        out.println(s);
     }
 
     // ---------------------------------------------------------------- saving: a line for each
@@ -378,7 +380,7 @@ public final class Back {
                 waiting = 0;
                 size = 0;
                 ops.clear();
-                System.out.println("at " + n);
+                out.println("at " + n);
             }
         }
         if (!ops.isEmpty()) phone.applyBatch(ContactsContract.AUTHORITY, ops);
@@ -413,24 +415,23 @@ public final class Back {
                 n += phone.bulkInsert(u, some.toArray(new ContentValues[0]));
                 some.clear();
                 size = 0;
-                System.out.println("at " + n);
+                out.println("at " + n);
             }
         }
         if (!some.isEmpty()) n += phone.bulkInsert(u, some.toArray(new ContentValues[0]));
         return n;
     }
 
-    public static void main(String[] a) {
-        int code = 1;
+    static int run(String... a) {
         try {
-            open();
-            if (a[0].equals("look")) look();
+            if (a[0].equals("look")) look("contacts", "google", "sms", "calls");
+            else if (a[0].equals("count")) look(a[1]);
             else if (a[0].equals("save")) {
                 int n;
                 try (BufferedWriter w = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(a[2]), StandardCharsets.UTF_8))) {
                     n = a[1].equals("sms") ? saveRows(SMS, LETTERS, LETTER, w) : a[1].equals("calls") ? saveRows(CallLog.Calls.CONTENT_URI, CALLS, CALL, w) : savePeople(a[1], w);
                 }
-                System.out.println("ok " + n);
+                out.println("ok " + n);
             } else if (a[0].equals("put")) {
                 int n;
                 try (BufferedReader r = new BufferedReader(new InputStreamReader(new FileInputStream(a[2]), StandardCharsets.UTF_8))) {
@@ -442,13 +443,24 @@ public final class Back {
                         n = putRows(CallLog.Calls.CONTENT_URI, CALLS, CALL, new String[]{"number", "date", "type"}, v, r);
                     } else n = putPeople(r);
                 }
-                System.out.println("ok " + n);
+                out.println("ok " + n);
             }
-            code = 0;
+            return 0;
         } catch (Throwable e) {
-            wrong(a.length > 1 ? a[0] + " " + a[1] : "start", e);
+            wrong(a.length > 1 ? a[1] : a[0], e);
+            return 1;
         }
-        System.out.flush();
+    }
+
+    public static void main(String[] a) {
+        int code = 1;
+        try {
+            open();
+            code = run(a);
+        } catch (Throwable e) {
+            wrong("start", e);
+        }
+        out.flush();
         System.exit(code);                                    // threads of the system's own go on otherwise
     }
 }

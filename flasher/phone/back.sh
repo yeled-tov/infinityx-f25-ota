@@ -1,0 +1,48 @@
+# What the flashing program asks of a phone (src/Back.cs), as adb's shell, in the maker's system and in ours. It lies beside back.apk and
+# the lists of the folders (KIND.list) in a folder that is removed again. No name of a file and nothing of a person is on a command line.
+#   look                    how many people, messages and calls there are ("contacts=12")
+#   dirs                    the folders of the storage
+#   size KIND               the size of every file of a kind, and "end"
+#   save-rows|put-rows KIND people, messages and calls: to and from the file KIND
+#   save|put KIND           files, as a tar on the standard output or input; how it ended is in the file rc
+T=/data/local/tmp/f25back
+L=$T/$2.list
+
+rows() { CLASSPATH=$T/back.apk app_process / org.f25.back.Back "$@" 2> /dev/null; }
+
+# Android 11 does not show the calls to the shell. An app may ask for them, so the same file is an app there, for a moment
+inside() {
+    pm install -r -g $T/back.apk > /dev/null 2>&1 || { echo "wrong calls: the app was not taken"; return 1; }
+    am instrument -w -r -e what $1 org.f25.back/.Inside 2> /dev/null | grep '^[a-z]*=[0-9]*$\|^ok \|^wrong '
+    if [ $1 = save ]; then cp /sdcard/Android/data/org.f25.back/files/calls $T/calls; fi
+    pm uninstall org.f25.back > /dev/null 2>&1
+}
+
+cd /sdcard || exit 1
+case $1 in
+    look)
+        rows look > $T/said
+        if grep -q '^calls=-1' $T/said; then
+            inside count > $T/more; grep -q '^calls=' $T/more && { cat $T/more; sed -i '/^calls=/d;/^wrong calls/d' $T/said; }
+        fi
+        cat $T/said ;;
+    dirs)
+        for d in *; do [ -d "$d" ] && [ "$d" != Android ] && echo "$d"; done
+        for d in Android/media/com.whatsapp Android/media/com.whatsapp.w4b; do [ -d $d ] && echo $d; done
+        true ;;
+    size)
+        while IFS= read -r d; do
+            [ -d "$d" ] && find "$d" -type f ! -path '*/.thumbnails/*' -exec stat -c %s {} + 2> /dev/null
+        done < $L
+        echo end ;;
+    save-rows)
+        rows save $2 $T/$2 > $T/said
+        if [ $2 = calls ] && ! grep -q '^ok ' $T/said; then inside save; else cat $T/said; fi ;;
+    put-rows)
+        [ $2 = sms ] && appops set com.android.shell WRITE_SMS allow
+        rows put $2 $T/$2
+        [ $2 = sms ] && appops set com.android.shell WRITE_SMS default
+        true ;;
+    save) rm -f $T/rc; tar -c -f - --exclude .thumbnails -T $L 2> /dev/null; echo $? > $T/rc ;;
+    put) rm -f $T/rc; tar -x -f - 2> /dev/null; echo $? > $T/rc ;;
+esac

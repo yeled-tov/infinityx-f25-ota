@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- back.apk is run by adb's shell as a program; only where the shell may not read the calls (Android 11) it is an app for a moment -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.f25.back" android:versionCode="1" android:versionName="1">
+    <uses-sdk android:minSdkVersion="30" android:targetSdkVersion="30" />
+    <uses-permission android:name="android.permission.READ_CALL_LOG" />
+    <application android:label="F25" android:allowBackup="false" android:hasCode="true" />
+    <instrumentation android:name=".Inside" android:targetPackage="org.f25.back" />
+</manifest>
