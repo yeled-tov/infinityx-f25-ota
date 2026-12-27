@@ -79,7 +79,10 @@ def numbers():
 def empty():
     for p in ('com.android.providers.contacts', 'com.android.providers.telephony'):
         sh('pm clear ' + p)
-    time.sleep(6)
+    # the messages are not where "pm clear" looks
+    sh('su 0 rm -f /data/user_de/0/com.android.providers.telephony/databases/mmssms.db /data/user_de/0/com.android.providers.telephony/databases/mmssms.db-journal'
+       ' /data/user_de/0/com.android.providers.telephony/databases/mmssms.db-wal /data/user_de/0/com.android.providers.telephony/databases/mmssms.db-shm; su 0 pkill -f com.android.phone')
+    time.sleep(8)
 
 
 d = tempfile.mkdtemp()

@@ -374,7 +374,9 @@ namespace F25Flasher
             }
             finally { dog.Dispose(); End(x); }
             if (stopped) throw new OperationCanceledException();
-            string rc = broken ? "" : Result(serial, 300); long count, bytes; Measure(serial, p, out count, out bytes);
+            string rc = broken ? "" : Result(serial, 300); long count = 0, bytes = 0;
+            // Android 11 goes on for a moment telling that a folder is not there, when somebody asked for it just before it came
+            for (int i = 0; i < 12; i++) { Measure(serial, p, out count, out bytes); if (rc == "" || count >= p.Count && bytes >= p.Bytes) break; Thread.Sleep(Tools.Fixed != null ? 100 : 1000); }
             App.Log("put " + p.Id + ": " + rc + ", " + count + " files of " + p.Count + ", " + bytes + " bytes of " + p.Bytes);
             if (rc == "" || count < p.Count || bytes < p.Bytes) throw new Trouble("לא הכול חזר: " + p.Title, "חזרו " + Math.Min(count, p.Count) + " קבצים מתוך " + p.Count + ". הם עדיין שמורים במחשב, ואפשר לנסות שוב.");
         }
