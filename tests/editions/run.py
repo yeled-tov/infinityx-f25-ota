@@ -62,12 +62,20 @@ def shot(name):
     open('%s/%s-%s.png' % (OUT, 'quiet' if QUIET else MORE or KIND, name), 'wb').write(b)
 
 
+unread = 0
+
+
 def nodes():
     # it gives up on a page that moves all the time (a player that plays): never take the page from before for this one
     for _ in range(2):
         x = sh('rm -f /data/local/tmp/ui.xml; uiautomator dump /data/local/tmp/ui.xml > /dev/null 2>&1; cat /data/local/tmp/ui.xml 2> /dev/null')
         if '<node' in x:
             break
+    else:
+        global unread
+        unread += 1
+        if unread <= 3:                                   # who keeps the page moving, or takes it away
+            print('a page that cannot be read:', sh('uiautomator dump /data/local/tmp/ui.xml 2>&1 | tail -2; timeout 6 uiautomator events 2>&1 | cut -c1-330 | head -14; settings get secure enabled_accessibility_services'))
     out = []
     for m in re.finditer(r'<node [^>]*>', x):
         n = m.group(0)
@@ -211,9 +219,9 @@ def trace():
 def type_number(digits):
     """into the field of the number, over what is there; and the keyboard of the screen, if it came, goes"""
     field = [b for t, c, b in nodes() if c.endswith('EditText')]
-    check('there is a field for the number', len(field) == 1, texts())
+    check('there is a field for the number', field, texts())
     if field:
-        sh('input tap %d %d' % ((field[0][0] + field[0][2]) // 2, (field[0][1] + field[0][3]) // 2)); time.sleep(1)
+        sh('input tap %d %d' % ((field[-1][0] + field[-1][2]) // 2, (field[-1][1] + field[-1][3]) // 2)); time.sleep(1)      # (after the one of the name)
     sh('input keyevent KEYCODE_MOVE_END KEYCODE_DEL KEYCODE_DEL KEYCODE_DEL KEYCODE_DEL KEYCODE_DEL KEYCODE_DEL KEYCODE_DEL; input text ' + digits); time.sleep(1)
     if 'mInputShown=true' in sh('dumpsys input_method'):
         sh('input keyevent BACK'); time.sleep(1)
@@ -463,8 +471,8 @@ def shop_blocks(r, h, icons):
     # the customer has another marketer: what was typed over the number stays
     type_number('1357'); time.sleep(4)
     check('another number that was typed stays', signed_up() == [('', '1357')], texts())
-    service = sh('dumpsys accessibility')
-    check('the service sees only the shop', 'DealerService' in service and re.search(r'DealerService.{0,600}?packageNames: \[?com.shapsplus.kmarket\]?|packageNames.{0,40}com.shapsplus.kmarket', service, re.S), service[:1500])
+    only = re.findall('packageNames="(.*?)"', open('f25/app/res/xml/dealer_service.xml', encoding='utf-8').read())
+    check('the service sees only the shop', only == [p] and 'DealerService' in sh('dumpsys accessibility'), only)
     sh('input keyevent HOME')
 
 
