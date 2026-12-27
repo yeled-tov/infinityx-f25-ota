@@ -645,6 +645,7 @@ public class EditionActivity extends CardsActivity {
                     asked = false;
                     if (again()) {
                         go(PAGE_WORKING);
+                        if (shop()) DealerService.again(EditionActivity.this);
                         ask("act", "filter_again");
                         handler.postDelayed(watch, 500);
                     } else send();

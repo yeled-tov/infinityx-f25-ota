@@ -450,6 +450,15 @@ def shop_page(digits, name):
     check('%s: the customer signs up with it' % name, signed_up() == [('', digits)], sh('logcat -d -s standin'))
 
 
+def a_day_later():
+    """the service that writes the number has done its work and switches itself off. (While it listens, to the shop only, Android
+    does not follow which window is in front, and uiautomator finds no other page: "null root node")"""
+    sh('input keyevent HOME; am force-stop com.shapsplus.kmarket; settings put global auto_time 0; date @$(($(date +%s) + 90000)) > /dev/null'); time.sleep(1)
+    nodes()                                               # (uiautomator lets every such service go and calls it back)
+    check('a day later the service has switched itself off', until(lambda: 'DealerService' not in sh('settings get secure enabled_accessibility_services'), 20),
+          sh('date; settings get secure enabled_accessibility_services'))
+
+
 def shop_blocks(r, h, icons):
     p = FETCHED['store'][0]
     check('no safe mode, no second user, no reset', {'no_safe_boot', 'no_add_user', 'no_factory_reset'} <= r, r)
@@ -473,7 +482,7 @@ def shop_blocks(r, h, icons):
     check('another number that was typed stays', signed_up() == [('', '1357')], texts())
     only = re.findall('packageNames="(.*?)"', open('f25/app/res/xml/dealer_service.xml', encoding='utf-8').read())
     check('the service sees only the shop', only == [p] and 'DealerService' in sh('dumpsys accessibility'), only)
-    sh('input keyevent HOME')
+    a_day_later()
 
 
 def new_number():
@@ -483,9 +492,12 @@ def new_number():
     shot('k-other-number')
     check('save', tap('שמירה'))
     check('it is kept', until(lambda: 'dealer=77' in sh('cat /data/system/f25/edition'), 15), sh('cat /data/system/f25/edition'))
-    check('and the menu is there again', until(lambda: find('Regular phone') or find('טלפון רגיל'), 15), texts())
+    time.sleep(3)                                         # (the service is on again: this page cannot be read now)
+    check('and the menu is there again', 'Edition' in front(), front())
+    shot('k-after-saving')
     sh('input keyevent HOME; logcat -c; am force-stop com.shapsplus.kmarket; am start -n com.shapsplus.kmarket/.bootact.LoadingActivityDefault'); time.sleep(3)
     shop_page('77', 'new number')
+    a_day_later()
 
 
 NETWORK = 'Network & internet'
@@ -1262,6 +1274,9 @@ def main():
     if KIND == 'store':
         new_number()
         after_reset()
+        sh('am force-stop com.shapsplus.kmarket; logcat -c; am start -W -n com.shapsplus.kmarket/.bootact.LoadingActivityDefault')
+        shop_page('77', 'after the reset')
+        a_day_later()
         crashes()
     dial(MENU)                                        # its ten minutes may be over by now
     check('the menu once more', until(lambda: 'Edition' in front(), 15), front())
