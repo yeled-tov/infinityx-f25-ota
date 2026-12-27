@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- the parts of the program that have no window, on a computer that can run an Android (backup.yml) -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><RollForward>Major</RollForward><StartupObject>F25Flasher.RealPhone</StartupObject>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems><GenerateAssemblyInfo>false</GenerateAssemblyInfo><InvariantGlobalization>true</InvariantGlobalization><NoWarn>$(NoWarn);CA1416;SYSLIB0014;CS0618</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="RealPhone.cs" /><Compile Include="../../src/*.cs" Exclude="../../src/AppsPage.cs;../../src/Main.cs;../../src/MainWindow.cs;../../src/Parts.cs;../../src/PhonePages.cs" />
+    <EmbeddedResource Include="../../data/back.apk" LogicalName="back.apk" /><EmbeddedResource Include="../../phone/back.sh" LogicalName="back.sh" />
+    <PackageReference Include="System.Management" Version="8.0.0" />
+  </ItemGroup>
+</Project>

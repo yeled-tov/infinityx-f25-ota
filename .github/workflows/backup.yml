@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
   push:
     branches: [f25-all, f25-back]
-    paths: ["flasher/phone/**", "flasher/tests/phone.py", ".github/workflows/backup.yml"]
+    paths: ["flasher/phone/**", "flasher/src/Back.cs", "flasher/tests/phone.py", "flasher/tests/real/**", ".github/workflows/backup.yml"]
 
 permissions:
   contents: read
@@ -40,3 +40,8 @@ jobs:
       - run: |
           export PATH=$ANDROID_HOME/platform-tools:$PATH
           python3 flasher/tests/phone.py back.apk
+      - name: The computer's half, with the same phone
+        run: |
+          export PATH=$ANDROID_HOME/platform-tools:$PATH
+          cp back.apk flasher/data/; mkdir tools; ln -s "$ANDROID_HOME/platform-tools/adb" tools/adb.exe; cp ~/.android/adbkey* tools/
+          dotnet run --project flasher/tests/real -c Release -- tools "$(adb devices | sed -n 's/\tdevice$//p' | head -1)" work

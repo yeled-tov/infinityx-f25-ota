@@ -4,3 +4,5 @@ __pycache__/
 flasher/data/fresh.gz
 flasher/data/back.apk
 flasher/out/
+flasher/tests/real/bin/
+flasher/tests/real/obj/

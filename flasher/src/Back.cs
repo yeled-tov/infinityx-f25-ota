@@ -185,7 +185,10 @@ namespace F25Flasher
                     }
                     at += mine;
                 }
-                Write(b); whole = true;
+                // the phone is erased after this: everything has to be on the disk, and not only on its way there
+                foreach (string f in Directory.GetFiles(b.Dir)) using (FileStream d = new FileStream(f, FileMode.Open, FileAccess.ReadWrite)) d.Flush(true);
+                Write(b); using (FileStream d = new FileStream(Path.Combine(b.Dir, About), FileMode.Open, FileAccess.ReadWrite)) d.Flush(true);
+                whole = true;
                 App.Log("kept: " + b.Parts.Count + " kinds, " + b.Bytes + " bytes");
                 return b;
             }
