@@ -448,6 +448,7 @@ def shop_page(digits, name):
     shot('k-' + name.replace(' ', '-'))
     check('%s: nothing was pressed' % name, 'signed up' not in sh('logcat -d -s standin'))
     check('%s: the customer signs up with it' % name, signed_up() == [('', digits)], sh('logcat -d -s standin'))
+    check('%s: without a payment' % name, 'way=free' in sh('logcat -d -s standin'), sh('logcat -d -s standin; ls -lZ /system/etc/fk /dev/f25ed.fk'))
 
 
 def a_day_later(stop=True):
@@ -1326,6 +1327,11 @@ def main():
         time.sleep(5)
         shot('10-open-again')
         r = restrictions()
+        lost = set(sh('pm list packages -u --user 0').split()) - set(sh('pm list packages --user 0').split())
+        check('no app stayed hidden', not lost, lost)
+        if KIND == 'store':                               # the shop itself is still there, and signs up as on any other phone
+            sh('logcat -c; am start -W -n com.shapsplus.kmarket/.bootact.LoadingActivityDefault'); time.sleep(2)
+            check('an open phone has no page without a payment', signed_up() and 'way=pay' in sh('logcat -d -s standin'), sh('logcat -d -s standin; ls -l /dev/f25ed.fk'))
         check('back to an open phone', not hidden() and not (r & {'no_config_wifi', 'no_install_apps', 'no_safe_boot'}), (hidden(), r))
         # (the shop blocks no data, so nobody touched it: it is still off since this test took the internet away)
         check('mobile data is on again', KIND == 'store' or '1' in mobile_data(), sh('settings list global | grep mobile_data; logcat -d -s f25ed | tail -5'))

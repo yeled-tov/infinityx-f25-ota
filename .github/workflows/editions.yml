@@ -80,6 +80,7 @@ jobs:
           adb push f25/system/etc/permissions/privapp-permissions-f25.xml /system/etc/permissions/
           adb push f25/system/bin/f25ed.sh /system/bin/
           adb push filter/f25-filter filter/f25-store /system/etc/
+          adb shell ln -s /dev/f25ed.fk /system/etc/fk
           [ -n "$(adb shell command -v curl)" ] || adb push tests/editions/curl.sh /system/bin/curl
           adb push tests/editions/daemon.sh /system/bin/f25test.sh
           adb push tests/editions/test.rc /system/etc/init/f25test.rc

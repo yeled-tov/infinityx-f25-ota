@@ -28,6 +28,7 @@ DATA=${F25ED_DATA:-/data/user/0}                    # where the apps keep their 
 PACK=${F25ED_PACK:-/dev/block/mapper/f25apps}     # apps that the seller put in with the program of the shop
 FILTER=${F25ED_FILTER:-/system/etc/f25-filter}   # which filter: where it is downloaded, its package, who signs it
 STORE=${F25ED_STORE:-/system/etc/f25-store}      # which shop for kosher apps: the same, and the field for the number of the marketer
+FREE=${F25ED_FREE:-/dev/f25ed.fk}                # where the link /system/etc/fk leads (track)
 WMT=${F25ED_WMT:-/dev/wmtWifi}                    # the switch of the Wi-Fi chip in this phone
 HOME_PAGE=$PKG/.EditionHome
 ST=$OWN/edition
@@ -423,6 +424,9 @@ holds() {
     esac
 }
 
+# what is hidden, whoever knows about it: Android finds such an app only when it is asked for the removed ones too
+unseen() { { pm list packages --user 0; pm list packages -u --user 0; } 2> /dev/null | sed -n 's/^package://p' | sort | uniq -u; }
+
 # apps [new]: hides and shows. "new" = another edition was chosen, so everything is looked at afresh; otherwise what was
 # hidden and is therefore not found any more stays hidden while its reason holds.
 apps() {
@@ -430,7 +434,8 @@ apps() {
     if [ "$1" != new ] && [ -f "$OWN/rescued" ]; then : > "$H"; say "no app is hidden, see guard"; return; fi
     if [ "$1" = new ]; then
         rm -f "$OWN/rescued"
-        while read -r p w; do pm unhide --user 0 "$p" < /dev/null > /dev/null 2>&1; done < "$H"
+        # an app that is hidden and in no list would stay away for ever, so Android is asked too (what the filter hides is its own business)
+        { cut -d' ' -f1 "$H"; blocked filter || unseen; } | sort -u | while read -r p; do pm unhide --user 0 "$p" < /dev/null > /dev/null 2>&1; done
         : > "$H"
     fi
     # (until update 23 the search of the settings was hidden too)
@@ -737,6 +742,7 @@ enforce() {
     restrict no_uninstall_apps 0; restrict no_install_apps 0
     pack
     office
+    track
     apps $1
     player
     shortcuts
@@ -842,6 +848,14 @@ dealer_on() {
     on=$(settings get secure enabled_accessibility_services 2> /dev/null); [ "$on" = null ] && on=
     case ":$on:" in *":$FILLER:"*) ;; *) settings put secure enabled_accessibility_services "${on:+$on:}$FILLER" > /dev/null 2>&1 ;; esac
     settings put secure accessibility_enabled 1 > /dev/null 2>&1
+}
+# The shop has a basic version that costs nothing, for the phones of marketers it agreed that with. Its app knows such a phone by a
+# file of the system, /system/etc/fk, and then signs the customer up without the page of the payment. Here that is a link, and it
+# leads to something only on a phone that was sold with this shop and with the number of a marketer.
+track() {
+    if blocked store && [ -n "$(val dealer)" ]; then
+        [ -e "$FREE" ] || { : > "$FREE"; chmod 644 "$FREE"; chcon u:object_r:system_file:s0 "$FREE" 2> /dev/null; }
+    else rm -f "$FREE"; fi
 }
 
 # once, when the questions of the new phone are over: the filter's own page, where the customer signs in
@@ -1101,7 +1115,7 @@ request() {
             if allowed && blocked store; then
                 who=$(number "$(val dealer "$q")"); w=$OWN/w
                 { grep -vE '^(dealer|end)=' "$ST"; [ -n "$who" ] && echo "dealer=$who"; echo "end=1"; } > "$w"
-                save "$w"; rm -f "$w"; dealer_on; tell open
+                save "$w"; rm -f "$w"; track; dealer_on; tell open
             else tell refused; fi ;;
         close) rm -f "$OWN/open_menu"; take_back; tell ;;
         # only while a choice is open, or while a phone waits for its filter

@@ -32,6 +32,7 @@ cat > "$W/bin/pm" <<'E'
 echo "pm $*" >> "$UNIT/calls"; mkdir -p "$UNIT/set"; touch "$UNIT/set/off"
 # as on a phone, it takes a while until there is an answer
 if [ "$1 $2" = "path android" ] && [ ! -e "$UNIT/set/up" ]; then echo x >> "$UNIT/set/asked"; [ "$(grep -c . "$UNIT/set/asked")" -gt 2 ] || exit 1; touch "$UNIT/set/up"; fi
+case "$*" in "list packages --user 0") cat "$UNIT/set/seen" 2> /dev/null ;; "list packages -u --user 0") cat "$UNIT/set/seen" "$UNIT/set/unseen" 2> /dev/null ;; esac
 case "$1 $4" in
     disable\ */*) echo "$4" >> "$UNIT/set/off" ;;
     default-state\ */*) grep -vxF "$4" "$UNIT/set/off" > "$UNIT/set/off.new"; mv "$UNIT/set/off.new" "$UNIT/set/off" ;;
@@ -46,7 +47,7 @@ case "$*" in "package resolvers receiver") ;; package*)
 case "$*" in "package resolvers receiver")
     printf '  Schemes:\n      android_secret_code:\n        1a2b3c org.f25.settings/.EditionReceiver filter 1\n        1a2b3d a.maker/.TestCodes filter 2\n          Action: "x"\n      content:\n        1a2b3e not.a/.Code filter 3\n' ;; esac
 E
-chmod +x "$W/bin/"*; export PATH=$W/bin:$PATH F25ED_STAY=1
+chmod +x "$W/bin/"*; export PATH=$W/bin:$PATH F25ED_STAY=1 F25ED_FREE=$W/free
 bad=0
 # the codes of this test, and what the app makes of a code that was typed
 HERE=$(dirname "$ED")/../../..; MENU=31415 DEV=271 RESET=1618 APPS=5772
@@ -292,6 +293,7 @@ new; ed early; ed boot; ed filter-get store
 is "the shop is downloaded, without a list" "$(step step) $(cat "$W/app/filter.apk")" "ready the shop itself"
 ask act=choose want=6 dealer=2468
 is "a phone with the shop" "$(edition) $(state store) $(state dealer) $(cat "$W/installed")" "6 1 2468 the shop itself"
+is "its page signs up without a payment" "$(stat -c %a "$W/free")" 644
 is "Google's store is hidden, the reset is closed, installing is open" "$(grep -c 'pm hide --user 0 com.android.vending' "$W/calls") $(last no_factory_reset)$(last no_install_apps)$(last no_install_unknown_sources)" "1 100"
 is "only the shop may install" "$(grep 'appops set.*REQUEST_INSTALL' "$W/calls" | sed 's/.*--user 0 //' | sort -u | tr '\n' ',')" "a.browser REQUEST_INSTALL_PACKAGES default,a.shop REQUEST_INSTALL_PACKAGES allow,"
 is "nothing writes the number before the page is shown" "$(cat "$W/set/enabled_accessibility_services" 2> /dev/null)" ""
@@ -301,13 +303,18 @@ is "with the service that writes it, beside those that were there" "$(cat "$W/se
 ask act=dealer dealer=1357; is "no other number without the code, and it says so" "$(state dealer) $(state phase)" "2468 refused"
 code $MENU; ask act=dealer dealer=1357; is "another number by the code" "$(edition) $(state dealer) $(state phase) $(cat "$W/set/enabled_accessibility_services")" "6 1357 open a.reader/.Service:$FILLER"
 ask act=dealer 'dealer=12;3'; is "a number is only digits" "$(state dealer)" ""
+is "without a marketer the page asks for a payment" "$(ls "$W" | grep -cx free)" 0
 ask act=dealer dealer=12345; is "and four of them at most" "$(state dealer)" ""
-ask act=dealer dealer=77
-rm -rf "${W:?}/sys" "${W:?}/app"; mkdir "$W/sys" "$W/app"; ed early; ed boot
-is "after a factory reset the shop comes first, and the number stayed" "$(edition) $(state filter_first) $(state dealer)" "6 1 77"
+ask act=dealer dealer=77; is "and with one it does not" "$(ls "$W" | grep -cx free)" 1
+rm -f "${W:?}/free"; rm -rf "${W:?}/sys" "${W:?}/app"; mkdir "$W/sys" "$W/app"; ed early; ed boot
+is "after a factory reset the shop comes first, and the number stayed" "$(edition) $(state filter_first) $(state dealer) $(ls "$W" | grep -cx free)" "6 1 77 1"
 ed filter-get store; rm -f "$W/installed"; ask act=filter_again
 is "then the phone goes on, with the shop" "$(state filter_first)$(state phase) $(cat "$W/installed")" "restarting the shop itself"
+printf 'package:a.b\n' > "$W/set/seen"; printf 'package:a.lost\n' > "$W/set/unseen"; : > "$W/calls"
 code $MENU; ask act=choose want=2 store=1 no_wifi=1; is "it is no block that can be chosen by itself" "$(edition) $(state store) $(state no_wifi)" "2  1"
+is "an app that is hidden and in no list comes back, the others are left alone" "$(grep -c 'pm unhide --user 0 a.lost$' "$W/calls") $(grep -c 'hide --user 0 a.b$' "$W/calls")" "1 0"
+is "and another edition has no page without a payment" "$(ls "$W" | grep -cx free)" 0
+rm -f "$W/set/seen" "$W/set/unseen"
 code $MENU; ask act=choose want=6; is "without a number there is none" "$(edition) $(state dealer)" "6 "
 cp "$W/cmd.was" "$W/bin/cmd"
 

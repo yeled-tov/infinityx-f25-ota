@@ -71,8 +71,11 @@ if e2fsck -fn "$T/plain" > /dev/null 2>&1; then quiet="e2fsck does not notice"; 
 echo "control ok: a plain replacement damages $(diff "$T/before" "$T/after" | sed -n 's/^> [0-9a-f]* //p' | tr '\n' ' ')($quiet)"
 
 echo "$T/new /system/app/target.apk 0644 replace" > "$T/list"
+echo "link:/dev/nowhere.yet /system/etc/a-link 0777" >> "$T/list"
 bash scripts/inject_files.sh "$I" "$T/list" > "$T/log" 2>&1 || { cat "$T/log"; echo "inject_files.sh failed"; exit 1; }
 grep -E 'still used by other files|^unchanged' "$T/log"
+debugfs -R "stat /system/etc/a-link" "$I" 2>/dev/null | grep -E "Type: symlink|link dest"
+debugfs -R "stat /system/etc/a-link" "$I" 2>/dev/null | grep -q 'link dest: "/dev/nowhere.yet"'
 debugfs -R "dump /system/app/victim.apk $T/f" "$I" 2>/dev/null; cmp "$T/f" "$T/root/system/app/victim.apk"
 echo "test_inject: ok"
 rm -rf "$T"

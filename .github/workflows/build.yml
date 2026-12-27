@@ -278,6 +278,7 @@ jobs:
           cp f25/system/etc/f25-store extra/f25-store
           case "$F25_DEALER" in ''|*[!0-9]*|?????*) ;; *) echo "dealer=$F25_DEALER" >> extra/f25-store ;; esac
           echo "extra/f25-store /system/etc/f25-store 0644" >> inject.list
+          echo "link:/dev/f25ed.fk /system/etc/fk 0777" >> inject.list      # leads nowhere until f25ed.sh says so (track)
           # Pixel build fingerprint for the built-in, process-scoped Play Integrity fix (f25d turns it on per device).
           # So a fresh flash is certified out of the box with a CURRENT beta, bake the root f25-pif.json that the
           # daily "Refresh Play Integrity fingerprint" workflow keeps up to date; on the phone f25d pif_sync then
