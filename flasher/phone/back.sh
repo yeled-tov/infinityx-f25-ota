@@ -14,8 +14,8 @@ rows() { CLASSPATH=$T/back.apk app_process / org.f25.back.Back "$@" 2> /dev/null
 inside() {
     said=$(pm install -r -g $T/back.apk 2>&1) || { echo "wrong calls: the app was not taken: $said" | head -c 300; echo; return 1; }
     am instrument -w -r -e what $1 org.f25.back/.Inside > $T/inside 2>&1
-    grep '^[a-z]*=[0-9]*$\|^ok \|^wrong ' $T/inside || { echo "wrong calls: $(grep -v said= $T/inside | tr '\n' ' ')" | head -c 300; echo; }
-    if [ $1 = save ]; then cp /sdcard/Android/data/org.f25.back/files/calls $T/calls; fi
+    grep -E '^[a-z]+=[0-9]+$|^ok |^wrong ' $T/inside || { echo "wrong calls: $(grep -v said= $T/inside | tr '\n' ' ')" | head -c 300; echo; }
+    if [ $1 = save ]; then cp /sdcard/Android/media/org.f25.back/calls $T/calls; fi
     pm uninstall org.f25.back > /dev/null 2>&1
 }
 

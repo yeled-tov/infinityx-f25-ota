@@ -26,7 +26,7 @@ public final class Inside extends Instrumentation {
         Back.phone = getContext().getContentResolver();
         Back.out = new PrintStream(o);
         Back.out.println();                                   // "said=" is before the first line
-        File f = new File(getContext().getExternalFilesDir(null), "calls");
+        File f = new File(getContext().getExternalMediaDirs()[0], "calls");
         int code = "save".equals(what) ? Back.run("save", "calls", f.getPath()) : Back.run("count", "calls");
         Bundle r = new Bundle();
         r.putString("said", o.toString());
