@@ -459,6 +459,37 @@ def a_day_later():
           sh('date; settings get secure enabled_accessibility_services'))
 
 
+SHOP = 'com.shapsplus.kmarket'
+GUARD = SHOP + '/' + SHOP + '.AccessService'
+
+
+def guards():
+    """the real shop watches every app with a service of its own, and is an administrator of the phone: its customer allows both in
+    the settings. Both have to be possible, and to go on beside our service that writes the number"""
+    both = sh('settings get secure enabled_accessibility_services').strip() + ':' + GUARD
+    sh('logcat -c; settings put secure enabled_accessibility_services ' + both); time.sleep(3)
+    sh('am force-stop com.android.settings; am start -W -a android.settings.SETTINGS'); time.sleep(3)
+    told = re.findall(r'guard: told of (\S+), reads (\S+)', sh('logcat -d -s standin'))
+    check("the shop's own guard sees the pages beside ours", ('com.android.settings', 'com.android.settings') in told and 'DealerService' in both, (both, told))
+    a_day_later()
+    left = sh('settings get secure enabled_accessibility_services').strip()
+    check('and stays when ours goes', left == GUARD, left)
+    # by hand, as its customer does
+    sh('settings put secure enabled_accessibility_services ""; settings put secure accessibility_enabled 0; am force-stop com.android.settings;'
+       'am start -W -a android.settings.ACCESSIBILITY_SETTINGS'); time.sleep(3)
+    check('its line in the accessibility settings', tap('Store stand-in'), texts()); time.sleep(2)
+    shot('k-guard')
+    check('its switch', tap('Use Store stand-in'), texts()); time.sleep(2)
+    shot('k-guard-asks')
+    tap('Allow'); time.sleep(2)
+    check('it can be switched on', GUARD in sh('settings get secure enabled_accessibility_services'), (texts(), sh('settings get secure enabled_accessibility_services')))
+    sh('am start -W -a android.app.action.ADD_DEVICE_ADMIN --ecn android.app.extra.DEVICE_ADMIN %s/.Admin' % SHOP); time.sleep(3)
+    shot('k-admin')
+    tap('Activate'); time.sleep(3)
+    check('it can be made an administrator', SHOP + '/.Admin' in sh('dumpsys device_policy') or SHOP + '/' + SHOP + '.Admin' in sh('dumpsys device_policy'), texts())
+    sh('input keyevent HOME')
+
+
 def shop_blocks(r, h, icons):
     p = FETCHED['store'][0]
     check('no safe mode, no second user, no reset', {'no_safe_boot', 'no_add_user', 'no_factory_reset'} <= r, r)
@@ -482,7 +513,7 @@ def shop_blocks(r, h, icons):
     check('another number that was typed stays', signed_up() == [('', '1357')], texts())
     only = re.findall('packageNames="(.*?)"', open('f25/app/res/xml/dealer_service.xml', encoding='utf-8').read())
     check('the service sees only the shop', only == [p] and 'DealerService' in sh('dumpsys accessibility'), only)
-    a_day_later()
+    guards()
 
 
 def new_number():
