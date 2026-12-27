@@ -227,7 +227,21 @@ def type_number(digits):
         sh('input keyevent BACK'); time.sleep(1)
 
 
+def settings_off():
+    """the pages of the settings that are switched off, of those that a block may switch off"""
+    ours = {re.sub(r'^(\S+)/\.', r'\1/\1.', l.split()[1]) for l in open('f25-parts') if len(l.split()) > 1}
+    out = re.findall(r'disabledComponents:\n((?: +[\w.$]+\n)+)', sh('dumpsys package com.android.settings').replace('\r', ''))
+    return {'com.android.settings/' + c for c in ''.join(out).split()} & ours
+
+
+OFF_AT_FIRST = None
+
+
 def choose(kind):
+    global OFF_AT_FIRST
+    if OFF_AT_FIRST is None:
+        OFF_AT_FIRST = settings_off()
+        print('pages that are off before any choice:', sorted(OFF_AT_FIRST))
     check('card "%s" is there' % TITLES[kind], tap(TITLES[kind]))
     if kind == 'store':
         check('it asks for the number of the marketer', find('מספר המשווק'), texts())
@@ -271,6 +285,9 @@ def choose(kind):
         shot('7-stuck')
         return False
     check('it came up again', booted())
+    wrote = sh('cat /data/system/f25/wrote').strip()
+    print('the restart waited %s s until Android had written the change' % wrote)
+    check('Android had written the change before the restart', wrote.isdigit(), wrote)
     return True
 
 
@@ -1333,9 +1350,11 @@ def main():
         lost = set(sh('pm list packages -u --user 0').split()) - set(sh('pm list packages --user 0').split())
         check('no app stayed hidden', not lost, lost)
         # if Android had forgotten at the restart that an app was shown again (it did once)
-        looked = sh('ls /data/system/f25/look 2>/dev/null').strip()
+        said = sh('logcat -d -s f25ed | grep "still closed"')
+        check('nothing was closed any more after the restart', not said and not sh('ls /data/system/f25/look 2>/dev/null').strip(), said)
+        check('no page of the settings stayed closed', settings_off() <= OFF_AT_FIRST, settings_off() - OFF_AT_FIRST)
         sh('pm hide --user 0 com.android.chrome; echo 1 > /data/system/f25/look; sh /system/bin/f25ed.sh boot', 90)
-        check('a browser that is hidden after the restart comes back', not looked and sh('pm path --user 0 com.android.chrome').strip(), (looked, sh('logcat -d -s f25ed | tail -4')))
+        check('a browser that is hidden after the restart comes back', sh('pm path --user 0 com.android.chrome').strip(), sh('logcat -d -s f25ed | tail -4'))
         if KIND == 'store':                               # the shop itself is still there, and signs up as on any other phone
             sh('logcat -c; am start -W -n com.shapsplus.kmarket/.bootact.LoadingActivityDefault'); time.sleep(2)
             check('an open phone has no page without a payment', signed_up() and 'way=pay' in sh('logcat -d -s standin'), sh('logcat -d -s standin; ls -l /dev/f25ed.fk'))

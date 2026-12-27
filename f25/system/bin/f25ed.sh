@@ -452,19 +452,61 @@ apps() {
         echo "$p $w" >> "$H.now"
     done < "$H.new"
     mv -f "$H.now" "$H"; rm -f "$H.new"
-    [ "$1" = new ] || look_again
 }
-# After the restart that follows a choice: is every app there that should be? Once in some thirty tries the browser was hidden after it
-# although it had been shown before (why was not found). What is hidden and not in our list is shown, for three starts at most.
+
+# Android writes what pm changed into its file some seconds later, and a restart in the middle of that brings the file from before
+# back: then every app is hidden again, and nobody has it in a list any more. So the restart waits until the file says what Android does.
+APPS_FILE=$SYS/users/0/package-restrictions.xml
+full() { awk -F/ '{ c = $2; if (c ~ /^\./) c = $1 c; print $1 "/" c }'; }                   # a.b/.C is a.b/a.b.C
+off_now() {     # PACKAGE...: which of their parts are switched off
+    for p in "$@"; do
+        dumpsys package "$p" < /dev/null 2> /dev/null | awk -v p="$p" '/disabledComponents:/ { on = 1; next } on && !/^ +[a-zA-Z0-9_.$]+$/ { on = 0 } on { print p "/" $1 }'
+    done
+}
+in_file() {     # PACKAGE...: what the file says about hidden apps, and about the parts of these
+    { abx2xml "$APPS_FILE" - 2> /dev/null || cat "$APPS_FILE"; } | tr '>' '\n' | awk -v only=" $* " '
+        function name(l) { sub(/.* name="/, "", l); sub(/".*/, "", l); return l }
+        /<pkg / { p = name($0); if (/ hidden="true"/) print "hidden " p }
+        /<disabled-components/ { on = 1 }
+        /<\/disabled-components/ { on = 0 }
+        on && /<item / && index(only, " " p " ") { print p "/" name($0) }'
+}
+written() {
+    command -v abx2xml > /dev/null 2>&1 || return
+    f=$OWN/written; n=0
+    set -- $({ cat "$OWN/parts" "$OWN/parts.was" 2> /dev/null; echo com.android.settings/; } | cut -d/ -f1 | sort -u)
+    off_now "$@" > "$f.off"
+    { echo -; unseen | sed 's/^/hidden /'; cat "$f.off"; } > "$f.now"                       # nothing else may be in the file
+    { grep -xFf "$f.now" <<X
+$(cut -d' ' -f1 "$OWN/hidden" | sort -u | sed 's/^/hidden /')
+X
+      cat "$f.off"; } > "$f.must"                                                           # and this has to be
+    until [ ! -e "${APPS_FILE%.xml}-backup.xml" ] && { echo -; in_file "$@"; } > "$f.file" &&
+        [ -s "$f.file" ] && ! grep -qvxFf "$f.now" "$f.file" && ! grep -vxFf "$f.file" "$f.must" | grep -q .; do
+        n=$((n + 1)); [ $n -gt 15 ] && { n=late; break; }
+        sleep 1
+    done
+    rm -f "$f".*; echo "$n" > "$OWN/wrote"; say "written by Android: $n"
+}
+# And after the restart it is looked at: what is hidden or switched off, and belongs to no block, is shown again, for three starts
+# at most. (Once also on a phone that chose its edition before this was so.)
 look_again() {
-    [ -f "$OWN/look" ] || return 0
+    [ -f "$OWN/look" ] || { [ -f "$OWN/healed" ] && return 0; echo 3 > "$OWN/look"; }
+    : > "$OWN/healed"
     tries=$(cat "$OWN/look"); left=
     blocked filter || for p in $(unseen); do
         grep -q "^$p " "$OWN/hidden" && continue
-        pm unhide --user 0 "$p" < /dev/null > /dev/null 2>&1; left="$left $p"
+        pm unhide --user 0 "$p" < /dev/null > /dev/null 2>&1; pm path --user 0 "$p" < /dev/null > /dev/null 2>&1 && left="$left $p"
     done
-    if [ -n "$left" ]; then say "still hidden after the restart, shown now:$left"; fi
-    if [ -n "$left" ] && [ "${tries:-3}" -lt 3 ]; then echo $((tries + 1)) > "$OWN/look"; else rm -f "$OWN/look"; fi
+    f=$OWN/look
+    { echo -; full < "$OWN/parts"; } > "$f.mine" 2> /dev/null
+    { echo -; { cat "$OWN/parts.was"; [ -f "$PARTS" ] && sed 's/^[^ ]* *//' "$PARTS"; } 2> /dev/null | full; } > "$f.ours"
+    for p in $(off_now $(sed '1d;s#/.*##' "$f.ours" | sort -u) | grep -xFf "$f.ours" | grep -vxFf "$f.mine"); do
+        pm default-state --user 0 "$p" < /dev/null > /dev/null 2>&1; left="$left $p"
+    done
+    rm -f "$f.mine" "$f.ours"
+    if [ -n "$left" ]; then say "still closed after the restart, opened now:$left"; fi
+    if [ -n "$left" ] && [ "${tries:-3}" -lt 3 ]; then echo $((tries + 1)) > "$OWN/look"; else rm -f "$OWN/look" "$OWN/parts.was"; fi
 }
 
 # apps (uid 10000 and up) get no network at all, or none over Wi-Fi / the mobile network. Calls over the network (VoLTE)
@@ -756,6 +798,7 @@ enforce() {
     pack
     office
     track
+    [ "$1" = new ] || look_again                         # before the hiding: what it shows by mistake is hidden again at once
     apps $1
     player
     shortcuts
@@ -1196,7 +1239,7 @@ choose() {
     save "$w"; rm -f "$w" "$OWN"/open_* "$OWN/lent"
     if ! valid "$ST"; then say "the state could not be saved"; tell failed; return; fi
     tell working
-    say "edition $e was chosen"; echo 1 > "$OWN/look"
+    say "edition $e was chosen"; echo 1 > "$OWN/look"; cp "$OWN/parts" "$OWN/parts.was" 2> /dev/null
     enforce new
     [ -f "$OWN/filter_first" ] && { first=1; rm -f "$OWN/filter_first" "$OWN/reset"; }
     if [ $first = 1 ]; then
@@ -1209,6 +1252,7 @@ choose() {
 }
 restart() {
     tell restarting
+    written
     sync; sleep 3
     [ -n "$F25ED_STAY" ] || svc power reboot || reboot
 }

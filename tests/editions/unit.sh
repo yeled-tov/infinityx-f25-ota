@@ -92,6 +92,19 @@ is "and its screen is really off when it is off" "$(cat "$W/set/doze_always_on")
 ask act=choose want=1; is "an open phone" "$(edition)" 1
 is "with nothing blocked, also not the developer options" "$(grep 'set-user-restriction' "$W/calls" | grep -c ' 1$')$(grep -c 'adb_enabled 0' "$W/calls")$(off Wifi Shortcut)" 0000
 
+# the restart waits until Android has written it: first all is as before, then the apps are there, and at last the pages too
+new; ed early; ed boot; ask act=choose want=4; cp "$W/set/off" "$W/off.was"
+printf '#!/bin/sh\n[ "$2" = - ] || exit 1\necho x >> "$UNIT/set/reads"; cat "$UNIT/xml.$(grep -c . "$UNIT/set/reads")"\n' > "$W/bin/abx2xml"; chmod +x "$W/bin/abx2xml"
+page='<pkg name="com.android.settings" inst="true"><disabled-components><item name="com.android.settings.Wifi" /></disabled-components><enabled-components><item name="a.b.C" /></enabled-components></pkg>'
+echo '<package-restrictions><pkg name="com.android.chrome" stopped="true" hidden="true" />'"$page</package-restrictions>" > "$W/xml.1"
+echo '<package-restrictions><pkg name="com.android.chrome" stopped="true" />'"$page</package-restrictions>" > "$W/xml.2"
+echo '<package-restrictions><pkg name="com.android.chrome" stopped="true" /><pkg name="com.android.settings" /></package-restrictions>' > "$W/xml.3"
+code $MENU; ask act=choose want=1; rm -f "${W:?}/bin/abx2xml"
+is "the restart waits until Android has written what was changed" "$(edition) $(cat "$W/sys/f25/wrote") $(ls "$W/sys/f25" | grep -c 'written')" "1 2 0"
+cp "$W/off.was" "$W/set/off"; : > "$W/calls"; ed boot
+is "pages that are closed after it all the same are opened" "$(grep -c 'pm default-state --user 0 com.android.settings/com.android.settings.Wifi$\|pm default-state --user 0 a.maker/a.maker.TestCodes$' "$W/calls") $(cat "$W/sys/f25/look")" "2 2"
+: > "$W/set/off"; : > "$W/calls"; ed boot; ed boot; is "and when all is well nobody looks any more" "$(grep 'pm default-state\|pm unhide' "$W/calls" | grep -vc PlayerActivity) $(ls "$W/sys/f25" | grep -c 'look\|parts.was')" "0 0"
+
 new; ed early; ed boot
 ask act=choose want=4
 is "kosher" "$(edition) $(ls "$W/sys/f25" | grep fresh)" "4 "
