@@ -18,7 +18,10 @@ namespace F25Flasher
         static int Main(string[] a)
         {
             Tools.Fixed = Path.GetFullPath(a[0]); serial = a[1]; App.Folder = Path.GetFullPath(a[2]); Directory.CreateDirectory(App.Folder); App.StartLog();
-            bool old = int.Parse(Sh("getprop ro.build.version.sdk")) < 31; Console.WriteLine("Android " + Sh("getprop ro.build.version.release"));
+            Console.WriteLine("Android " + Sh("getprop ro.build.version.release"));
+            // the person of an account that phone.py leaves has no name yet
+            string id = System.Text.RegularExpressions.Regex.Match(Sh("content query --uri content://com.android.contacts/raw_contacts --projection _id:account_type | grep com.google"), @"_id=(\d+)").Groups[1].Value;
+            Sh("content insert --uri content://com.android.contacts/data --bind raw_contact_id:i:" + id + " --bind mimetype:s:vnd.android.cursor.item/name --bind data1:s:Someone");
             Sh("settings put system font_scale 1.15; settings put system screen_off_timeout 120000");
             Is("the key of this computer", System.Text.RegularExpressions.Regex.IsMatch(Back.Key(), "^[A-Za-z0-9+/=]{700} shop$"), true);
             Back.Step quiet = delegate { return true; }; DateTime t = DateTime.UtcNow;
@@ -28,15 +31,15 @@ namespace F25Flasher
             Backup b = Back.Save(serial, "F25", all, delegate(double part, string text) { if (part < most - 1e-9) less = true; most = part; return true; });
             Console.WriteLine("     kept: " + b.Bytes + " bytes, " + (int)(DateTime.UtcNow - t).TotalSeconds + " s"); Is("the bar only grows", less, false); Is("nothing stays on the phone", Sh("ls /data/local/tmp | grep f25back; pm list packages | grep org.f25"), "");
             // like a phone that was erased
-            Sh("pm clear com.android.providers.contacts; appops set com.android.shell WRITE_SMS allow; content delete --uri content://sms; appops set com.android.shell WRITE_SMS default; settings put system font_scale 1.0; settings put system screen_off_timeout 60000");
+            Sh("pm clear com.android.providers.contacts; pm clear com.android.providers.telephony; settings put system font_scale 1.0; settings put system screen_off_timeout 60000");
             Sh("cd /sdcard && for d in *; do [ \\\"$d\\\" = Android ] || rm -rf \\\"$d\\\"; done; rm -rf Android/media/com.whatsapp; sleep 5");
-            Console.WriteLine("     emptied: " + Told(Back.See(serial, quiet)));
+            string now = Told(Back.See(serial, quiet)); Is("the phone is empty", now, "");
             List<Backup> left = Back.Left(); Is("it is on this computer", left.Count == 1 && left[0].Names(false) == b.Names(false), true);
             most = 0; t = DateTime.UtcNow; Trouble no = Back.Put(serial, left[0], delegate(double part, string text) { if (part < most - 1e-9) less = true; most = part; return true; });
             Console.WriteLine("     back: " + (int)(DateTime.UtcNow - t).TotalSeconds + " s"); Is("the bar only grows here too", less, false);
-            // Android 11 takes no calls from adb; a phone of ours does, and the maker's never has to
-            Is("everything went back", no == null ? "" : no.Title, old ? "לא הכול חזר: יומן השיחות" : "");
-            if (old) was = System.Text.RegularExpressions.Regex.Replace(was, "calls=\\d+ ?", "");
+            Is("everything went back", no == null ? "" : no.Title, "");
+            // those of an account are now of the phone itself, until the account is there again
+            was = was.Replace("contacts=400 google=1", "contacts=401");
             Is("the phone is as it was", Told(Back.See(serial, quiet)), was);
             Is("its settings too", Sh("settings get system font_scale; settings get system screen_off_timeout").Replace("\n", " "), "1.15 120000");
             foreach (Backup x in Back.Left()) Back.Forget(x); Is("and it is not on this computer any more", Back.Left().Count, 0);
