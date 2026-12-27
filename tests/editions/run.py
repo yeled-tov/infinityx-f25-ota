@@ -1221,7 +1221,9 @@ def wipe():
     check('the word is in the image that the computer writes', re.search(r'metadata_file:s0 +\d+ .*new', look) and look.count('metadata_file') >= 5, look)
     check('and the place for a key', re.search(r'metadata_file:s0 +4096 .*key', look), look)
     # ... which is written into it when the computer kept what was on the phone (flasher/src/Back.cs)
-    key = open(os.path.expanduser('~/.android/adbkey.pub')).read().split()[0]
+    mine = os.path.expanduser('~/.android/adbkey')            # adb does not always leave the public half beside it: Back.Key asks for it too
+    if not os.path.exists(mine): subprocess.run(['adb', 'keygen', mine], timeout=60)
+    key = subprocess.run(['adb', 'pubkey', mine], capture_output=True, text=True, timeout=60).stdout.split()[0]
     with open(OUT + '/key', 'w', newline='\n') as f:
         f.write(key + ' shop\n' + '-' * 3000 + '\n')
     run('push', OUT + '/key', '/data/local/tmp/key')
