@@ -463,7 +463,10 @@ public class EditionActivity extends CardsActivity {
         card(R.string.ed_blocked);
         List<String> out = blocked();
         if (filtered()) out.add(0, FILTER);
-        if (edition == SHOP) out.add(0, STORE);
+        if (edition == SHOP) {
+            out.add(0, STORE);
+            out.add(Math.min(2, out.size()), "no_browser");      // the ones of this system: f25ed.sh hides them because of the shop
+        }
         if (out.isEmpty()) note(getString(R.string.ed_nothing_blocked));
         for (String item : out) {
             LinearLayout row = new LinearLayout(this);

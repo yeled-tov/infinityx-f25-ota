@@ -1105,7 +1105,9 @@ request() {
             fi ;;
         close) rm -f "$OWN/open_menu"; take_back; tell ;;
         # only while a choice is open, or while a phone waits for its filter
-        filter_get) { allowed || [ -f "$OWN/filter_first" ]; } && { lend; true; } && setsid sh "$0" filter-get "$(val from "$q")" > /dev/null 2>&1 < /dev/null & ;;
+        filter_get)
+            from=$(val from "$q")                            # now: the request is gone before the background gets to it
+            { allowed || [ -f "$OWN/filter_first" ]; } && { lend; true; } && setsid sh "$0" filter-get "$from" > /dev/null 2>&1 < /dev/null & ;;
         filter_stop) rm -f "$OWN/filter_get"; take_back ;;
         filter_again)
             if [ -f "$OWN/filter_first" ]; then

@@ -281,6 +281,13 @@ printf 'the shop itself' > "$W/web/S.apk"; rm -f "${W:?}/owner"
 printf 'url=file://%s\nfile=S.apk\npackage=a.shop\ncert=00\nopen=a.shop/.Main\nfield=a.shop:id/friend\n' "$W/web" > "$W/store"
 cp "$W/bin/cmd" "$W/cmd.was"; sed -i 's|^case "$1 $2" in|&\n    "appops query-op") printf "a.shop\\na.browser\\n" ;;|' "$W/bin/cmd"
 FILLER=org.f25.settings/org.f25.settings.DealerService
+list "$(sha256sum "$W/web/F.apk" | cut -c1-64)"
+got=; for n in 1 2 3 4 5; do       # as the app asks for it: in the background, while the request is already thrown away
+    new; ed early; ed boot; ask act=filter_get from=store
+    for i in $(seq 50); do [ "$(step step)" = ready ] && break; sleep 0.2; done
+    got="$got $(step step):$(cat "$W/app/filter.apk")"
+done
+is "the app asks for the shop and gets it, not the filter" "$got" "$(for n in 1 2 3 4 5; do printf ' ready:the shop itself'; done)"
 new; ed early; ed boot; ed filter-get store
 is "the shop is downloaded, without a list" "$(step step) $(cat "$W/app/filter.apk")" "ready the shop itself"
 ask act=choose want=6 dealer=2468

@@ -108,14 +108,15 @@ def walk(start='', most=9):
 
 
 def tap(text, scrolls=6, exact=True):
-    for _ in range(scrolls + 1):
-        b = find(text, exact) or text in ENGLISH and find(ENGLISH[text], exact)
-        if b:
-            sh('input tap %d %d' % ((b[0] + b[2]) // 2, (b[1] + b[3]) // 2))
-            time.sleep(1)
-            return True
-        sh('input swipe 320 700 320 300 300')
-        time.sleep(0.7)
+    for start, end in ((700, 300), (300, 700))[:2 if scrolls else 1]:      # on to the end of the page, then back to its beginning
+        for _ in range(scrolls + 1):
+            b = find(text, exact) or text in ENGLISH and find(ENGLISH[text], exact)
+            if b:
+                sh('input tap %d %d' % ((b[0] + b[2]) // 2, (b[1] + b[3]) // 2))
+                time.sleep(1)
+                return True
+            sh('input swipe 320 %d 320 %d 300' % (start, end))
+            time.sleep(0.7)
     return False
 
 
@@ -245,6 +246,8 @@ def choose(kind):
         check('the choice of messages', tap('בלי הודעות' if QUIET else 'עם הודעות'))
     check('it asks once more', until(lambda: find('בטוח?', False) or find('are you sure', False), 8), texts())
     check('and says nothing about a code', not any('קוד' in t or 'code' in t.lower() for t in texts()), texts())
+    if kind == 'store':
+        check('it says that there is no browser', find('בלי דפדפן'), texts())
     shot('6-sure')
     before, other = wait_restart()
     check('yes', tap('כן, להגדיר'))
