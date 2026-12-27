@@ -93,10 +93,11 @@ adb('push', os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'phon
 def give(line, data):
     """adb is ready when it has sent everything, and the phone a moment later: it says so in a file"""
     sh('rm -f %s/rc' % T); subprocess.run(['adb', 'exec-in', line], input=data, timeout=120)
-    for i in range(60):
+    for i in range(24):
         rc = sh('cat %s/rc 2> /dev/null' % T).strip()
         if rc: return rc
         time.sleep(.5)
+    print('     no end:', sh('ls -la %s; ps -ef | grep -E "tar|back.sh" | grep -v grep' % T))
 
 
 def files():
@@ -136,7 +137,7 @@ def files():
     for turn in ('', ' a second time'):                       # after the cable was pulled out
         for k in kinds:
             rc = give('sh %s/back.sh put %s' % (T, k), tars[k])
-            check('%s are back%s, it ended with %s' % (k, turn, rc), size(k) == (len(want[k]), sum(len(x[1]) for x in want[k])), size(k))
+            check('%s are back%s, it ended with %s' % (k, turn, rc), rc == '0' and size(k) == (len(want[k]), sum(len(x[1]) for x in want[k])), size(k))
     again = subprocess.run(['adb', 'exec-out', 'sh %s/back.sh save pictures' % T], stdout=subprocess.PIPE, timeout=120).stdout
     with tarfile.open(fileobj=io.BytesIO(again)) as x:
         ms = [m for m in x.getmembers() if m.isfile()]

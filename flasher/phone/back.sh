@@ -45,5 +45,6 @@ case $1 in
         [ $2 = sms ] && appops set com.android.shell WRITE_SMS default
         true ;;
     save) rm -f $T/rc; tar -c -f - --exclude .thumbnails -T $L 2> /dev/null; echo $? > $T/rc ;;
-    put) rm -f $T/rc; tar -x -f - 2> /dev/null; echo $? > $T/rc ;;
+    # adb closes the way as soon as it has sent the last piece, and a newer Android then stops what was reading it
+    put) rm -f $T/rc; trap '' HUP TERM PIPE; tar -x -f - 2> /dev/null; echo $? > $T/rc ;;
 esac
