@@ -119,6 +119,11 @@ def tap(text, scrolls=6, exact=True):
     for start, end in ((700, 300), (300, 700))[:2 if scrolls else 1]:      # on to the end of the page, then back to its beginning
         for _ in range(scrolls + 1):
             b = find(text, exact) or text in ENGLISH and find(ENGLISH[text], exact)
+            for _ in range(3):                            # half under the bar at the bottom: the tap would press "back"
+                if not b or (b[1] + b[3]) // 2 < 870 or 'org.f25.settings' not in front():
+                    break
+                sh('input swipe 320 600 320 420 500'); time.sleep(0.7)
+                b = find(text, exact) or text in ENGLISH and find(ENGLISH[text], exact)
             if b:
                 sh('input tap %d %d' % ((b[0] + b[2]) // 2, (b[1] + b[3]) // 2))
                 time.sleep(1)
@@ -287,7 +292,7 @@ def choose(kind):
     check('it came up again', booted())
     wrote = sh('cat /data/system/f25/wrote').strip()
     print('the restart waited %s s until Android had written the change' % wrote)
-    check('Android had written the change before the restart', wrote.isdigit(), wrote)
+    check('Android had written the change before the restart', wrote.isdigit(), (wrote, sh('cat /data/system/f25/not_written 2>/dev/null')))
     return True
 
 

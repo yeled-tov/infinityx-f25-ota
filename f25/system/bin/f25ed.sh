@@ -473,20 +473,23 @@ in_file() {     # PACKAGE...: what the file says about hidden apps, and about th
 }
 written() {
     command -v abx2xml > /dev/null 2>&1 || return
-    f=$OWN/written; n=0
+    f=$OWN/written; n=0; rm -f "$OWN/not_written"
     set -- $({ cat "$OWN/parts" "$OWN/parts.was" 2> /dev/null; echo com.android.settings/; } | cut -d/ -f1 | sort -u)
-    off_now "$@" > "$f.off"
-    { echo -; unseen | sed 's/^/hidden /'; cat "$f.off"; } > "$f.now"                       # nothing else may be in the file
-    { grep -xFf "$f.now" <<X
-$(cut -d' ' -f1 "$OWN/hidden" | sort -u | sed 's/^/hidden /')
-X
-      cat "$f.off"; } > "$f.must"                                                           # and this has to be
-    until [ ! -e "${APPS_FILE%.xml}-backup.xml" ] && { echo -; in_file "$@"; } > "$f.file" &&
-        [ -s "$f.file" ] && ! grep -qvxFf "$f.now" "$f.file" && ! grep -vxFf "$f.file" "$f.must" | grep -q .; do
-        n=$((n + 1)); [ $n -gt 15 ] && { n=late; break; }
+    until differs "$@"; [ ! -s "$f.why" ]; do       # (asked anew each time: an app may switch a page of its own meanwhile)
+        n=$((n + 1)); [ $n -gt 20 ] && { head -n 20 "$f.why" > "$OWN/not_written"; n=late; break; }
         sleep 1
     done
     rm -f "$f".*; echo "$n" > "$OWN/wrote"; say "written by Android: $n"
+}
+differs() {     # PACKAGE...: into $f.why, what the file says and Android does not (-), and the other way round (+)
+    off_now "$@" > "$f.off"
+    { echo -; unseen | sed 's/^/hidden /'; cat "$f.off"; } > "$f.now"                       # nothing else may be in the file
+    { echo -; in_file "$@"; } > "$f.file"
+    cut -d' ' -f1 "$OWN/hidden" 2> /dev/null | sort -u | sed 's/^/hidden /' > "$f.ours"
+    { [ -e "${APPS_FILE%.xml}-backup.xml" ] && echo "it is being written"
+      grep -vxFf "$f.now" "$f.file" | sed 's/^/-/'
+      { grep -xFf "$f.now" "$f.ours"; cat "$f.off"; } | grep -vxFf "$f.file" | sed 's/^/+/'  # and this has to be
+    } > "$f.why"
 }
 # And after the restart it is looked at: what is hidden or switched off, and belongs to no block, is shown again, for three starts
 # at most. (Once also on a phone that chose its edition before this was so.)
@@ -502,6 +505,7 @@ look_again() {
     { echo -; full < "$OWN/parts"; } > "$f.mine" 2> /dev/null
     { echo -; { cat "$OWN/parts.was"; [ -f "$PARTS" ] && sed 's/^[^ ]* *//' "$PARTS"; } 2> /dev/null | full; } > "$f.ours"
     for p in $(off_now $(sed '1d;s#/.*##' "$f.ours" | sort -u) | grep -xFf "$f.ours" | grep -vxFf "$f.mine"); do
+        case "$p" in *.DeepLinkHomepageActivity) continue ;; esac       # Settings itself switches it off on a small screen
         pm default-state --user 0 "$p" < /dev/null > /dev/null 2>&1; left="$left $p"
     done
     rm -f "$f.mine" "$f.ours"

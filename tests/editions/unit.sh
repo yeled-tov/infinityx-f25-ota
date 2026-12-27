@@ -101,6 +101,7 @@ echo '<package-restrictions><pkg name="com.android.chrome" stopped="true" />'"$p
 echo '<package-restrictions><pkg name="com.android.chrome" stopped="true" /><pkg name="com.android.settings" /></package-restrictions>' > "$W/xml.3"
 code $MENU; ask act=choose want=1; rm -f "${W:?}/bin/abx2xml"
 is "the restart waits until Android has written what was changed" "$(edition) $(cat "$W/sys/f25/wrote") $(ls "$W/sys/f25" | grep -c 'written')" "1 2 0"
+is "and nothing was left unwritten" "$(ls "$W/sys/f25" | grep -c not_written)" 0
 cp "$W/off.was" "$W/set/off"; : > "$W/calls"; ed boot
 is "pages that are closed after it all the same are opened" "$(grep -c 'pm default-state --user 0 com.android.settings/com.android.settings.Wifi$\|pm default-state --user 0 a.maker/a.maker.TestCodes$' "$W/calls") $(cat "$W/sys/f25/look")" "2 2"
 : > "$W/set/off"; : > "$W/calls"; ed boot; ed boot; is "and when all is well nobody looks any more" "$(grep 'pm default-state\|pm unhide' "$W/calls" | grep -vc PlayerActivity) $(ls "$W/sys/f25" | grep -c 'look\|parts.was')" "0 0"
