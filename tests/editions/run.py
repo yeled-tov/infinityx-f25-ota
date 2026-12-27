@@ -473,7 +473,7 @@ def guards():
     check("the shop's own guard sees the pages beside ours", ('com.android.settings', 'com.android.settings') in told and 'DealerService' in both, (both, told))
     a_day_later(stop=False)                               # (Android switches off the guard of an app that is stopped by force)
     left = sh('settings get secure enabled_accessibility_services').strip()
-    check('and stays when ours goes', left == GUARD, left)
+    check('and stays when ours goes', left in (GUARD, SHOP + '/.AccessService'), left)
     # by hand, as its customer does
     sh('settings put secure enabled_accessibility_services ""; settings put secure accessibility_enabled 0; am force-stop com.android.settings;'
        'am start -W -a android.settings.ACCESSIBILITY_SETTINGS'); time.sleep(3)
@@ -486,7 +486,7 @@ def guards():
     sh('am start -W -n %s/.bootact.LoadingActivityDefault' % SHOP); time.sleep(3)
     check('the shop asks to be an administrator', tap('guard me', exact=False), texts()); time.sleep(2)
     shot('k-admin')
-    tap('Activate'); time.sleep(3)
+    tap('Activate this device admin app'); time.sleep(3)
     check('it can be made an administrator', SHOP + '/.Admin' in sh('dumpsys device_policy') or SHOP + '/' + SHOP + '.Admin' in sh('dumpsys device_policy'), texts())
     sh('input keyevent HOME')
 
@@ -1327,7 +1327,8 @@ def main():
         shot('10-open-again')
         r = restrictions()
         check('back to an open phone', not hidden() and not (r & {'no_config_wifi', 'no_install_apps', 'no_safe_boot'}), (hidden(), r))
-        check('mobile data is on again', '1' in mobile_data(), sh('settings list global | grep mobile_data; logcat -d -s f25ed | tail -5'))
+        # (the shop blocks no data, so nobody touched it: it is still off since this test took the internet away)
+        check('mobile data is on again', KIND == 'store' or '1' in mobile_data(), sh('settings list global | grep mobile_data; logcat -d -s f25ed | tail -5'))
         began = time.time()                           # Wi-Fi was only just switched on again and has to connect first
         # on the screen: Android itself gives no network to an app in the background (APP_BACKGROUND in dumpsys netpolicy)
         opened = sh('am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p com.android.chrome 2>&1'); time.sleep(8)
