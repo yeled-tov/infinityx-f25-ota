@@ -363,6 +363,8 @@ namespace F25Flasher
                     Stream s = x.StandardInput.BaseStream; byte[] d = new byte[1 << 18]; int n; long all = 0;
                     try
                     {
+                        // .NET writes the mark of UTF-8 in front, where that is the language of the computer: a line of its own, which back.sh skips
+                        s.Write(new byte[] { (byte)'f', (byte)'2', (byte)'5', 10 }, 0, 4);
                         while ((n = f.Read(d, 0, d.Length)) > 0) { s.Write(d, 0, n); last = DateTime.UtcNow; all += n; if (!on(0.97 * all / f.Length)) { stopped = true; break; } }
                         s.Flush(); s.Close();
                     }

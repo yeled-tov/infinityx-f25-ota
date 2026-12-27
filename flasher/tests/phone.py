@@ -136,7 +136,7 @@ def files():
     check('they are gone', size('pictures') == (0, 0) and size('whatsapp') == (0, 0), size('pictures'))
     for turn in ('', ' a second time'):                       # after the cable was pulled out
         for k in kinds:
-            rc = give('sh %s/back.sh put %s' % (T, k), tars[k])
+            rc = give('sh %s/back.sh put %s' % (T, k), b'\xef\xbb\xbff25\n' + tars[k])      # the mark that some Windows puts in front
             check('%s are back%s, it ended with %s' % (k, turn, rc), rc == '0' and size(k) == (len(want[k]), sum(len(x[1]) for x in want[k])), size(k))
     again = subprocess.run(['adb', 'exec-out', 'sh %s/back.sh save pictures' % T], stdout=subprocess.PIPE, timeout=120).stdout
     with tarfile.open(fileobj=io.BytesIO(again)) as x:

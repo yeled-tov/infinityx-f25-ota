@@ -172,10 +172,9 @@ namespace F25Flasher
         {
             if (found.Count == 0) { keep = null; Agree(); return; }
             StackPanel list = new StackPanel(); TextBlock sum = Ui.Text(" ", 15, "Soft"); Button next = Ui.Button("המשך", "Button", delegate { keep = found.FindAll(delegate(Part x) { return x.On; }); Agree(); }, "next");
-            long room = Back.Room;
             Action count = delegate
             {
-                long need = Back.Needs(found), bytes = 0; int n = 0; foreach (Part x in found) if (x.On) { n++; bytes += x.Bytes; }
+                long room = Back.Room, need = Back.Needs(found), bytes = 0; int n = 0; foreach (Part x in found) if (x.On) { n++; bytes += x.Bytes; }
                 bool fits = need <= room; next.IsEnabled = fits;
                 Ui.Fill(sum, n == 0 ? "**שום דבר לא נשמר.** הכול יימחק מהטלפון." : !fits ? "**אין מספיק מקום במחשב:** מסומנים " + App.Size(bytes) + ", ופנויים " + App.Size(room) + ". מורידים סימון, או מפנים מקום."
                     : "מסומנים " + App.Size(bytes) + ". השמירה וההחזרה מוסיפות " + App.Time(Back.Seconds(found, false) + Back.Seconds(found, true) + 300) + ".");
@@ -184,12 +183,12 @@ namespace F25Flasher
             foreach (Part x in found)
             {
                 Part p = x; bool can = p.Count > 0;
-                CheckBox box = new CheckBox { Style = (Style)Ui.Look["Tick"], IsChecked = p.On && can, IsEnabled = can, Margin = new Thickness(0, 0, 0, 8), Content = Ui.Text("**" + p.Title + "**  ·  " + (!can ? "הטלפון לא מוסר אותם" : p.Id == "settings" ? p.Hint : p.Amount + (p.Hint == "" ? "" : "  ·  " + p.Hint)), 15) };
+                CheckBox box = new CheckBox { Style = (Style)Ui.Look["Tick"], IsChecked = p.On && can, IsEnabled = can, Margin = new Thickness(0, 0, 0, 5), Padding = new Thickness(16, 6, 16, 6), Content = Ui.Text("**" + p.Title + "**\u200F  ·  " + (!can ? "הטלפון לא מוסר אותם" : p.Id == "settings" ? p.Hint : p.Amount + (p.Hint == "" ? "" : "  ·  " + p.Hint)), 15) };
                 AutomationProperties.SetAutomationId(box, "keep-" + p.Id);
                 box.Checked += delegate { p.On = true; count(); }; box.Unchecked += delegate { p.On = false; count(); }; list.Children.Add(box);
             }
             count();
-            Show(PCheck, "מה לשמור מהטלפון?", "מה שמסומן מועתק למחשב הזה, חוזר לטלפון אחרי הצריבה, ואז נמחק מהמחשב.", Ui.Stack(12, list, sum, Ui.Text(NotKept, 14, "Soft")), Report(), next, Ui.Button("חזרה", "Second", Check, "back"));
+            Show(PCheck, "מה לשמור מהטלפון?", "מה שמסומן מועתק למחשב הזה, חוזר לטלפון אחרי הצריבה, ואז נמחק מהמחשב.", Ui.Stack(8, sum, list, Ui.Text(NotKept, 14, "Soft")), Report(), next, Ui.Button("חזרה", "Second", Check, "back"));
         }
 
         static string Day(Backup b) { return Ui.En(b.When.ToString("dd.MM.yyyy HH:mm")); }
@@ -208,7 +207,7 @@ namespace F25Flasher
         }
         void Forget(Backup b)
         {
-            Ask("למחוק מהמחשב את מה שנשמר?", b.Names(true) + ", מטלפון " + b.Phone + " (" + Day(b) + "). אחרי המחיקה אי אפשר להחזיר אותם.",
+            Ask("למחוק מהמחשב את מה שנשמר?", b.Names(true) + ", מטלפון " + b.Phone + "\u200F (" + Day(b) + "). אחרי המחיקה אי אפשר להחזיר אותם.",
                 Ui.Button("לא למחוק", "Button", delegate { cover.Visibility = Visibility.Collapsed; }, "stay"), Ui.Button("למחוק", "Second", delegate { Back.Forget(b); Begin(); }, "drop-yes"));
         }
         void GiveBack(Backup b) { GiveBack(b, false); }
@@ -271,18 +270,18 @@ namespace F25Flasher
         void Flash()
         {
             bool all = erase; int mine = 0; Flasher f = new Flasher(phone, use, all, delegate { return mine != turn; }, keep, giveBack ? waiting : null); Ring ring = new Ring(196); TextBlock word = Ui.Text(" ", 15, "Soft"); word.TextAlignment = TextAlignment.Center; word.HorizontalAlignment = HorizontalAlignment.Center;
-            StackPanel list = new StackPanel { VerticalAlignment = VerticalAlignment.Center }; ContentControl[] rows = new ContentControl[Flasher.Steps.Length];
+            StackPanel list = new StackPanel { VerticalAlignment = VerticalAlignment.Center }; ContentControl[] rows = new ContentControl[Flasher.Steps.Length]; int many = 0; for (int i = 0; i < rows.Length; i++) if (!f.Skipped(i)) many++;
             Action<int, int> mark = delegate(int i, int s)     // 0 later, 1 now, 2 done
             {
                 FrameworkElement c = s == 1 ? (FrameworkElement)Wrap(Ui.Dots("Blue"), 44) : s == 2 ? Wrap(Ui.Circle("\uE73E", 26, "Good", "GoodSoft"), 44) : Wrap(new System.Windows.Shapes.Ellipse { Width = 10, Height = 10, Fill = Ui.B("Line") }, 44);
                 rows[i].Content = Ui.Beside(c, Ui.Text(Flasher.Steps[i], 16, s == 0 ? "Soft" : "Ink", s == 1), 10);
             };
-            for (int i = 0; i < rows.Length; i++) if (!f.Skipped(i)) { rows[i] = new ContentControl { Focusable = false, Margin = new Thickness(0, 0, 0, 9) }; mark(i, 0); list.Children.Add(rows[i]); }
+            for (int i = 0; i < rows.Length; i++) if (!f.Skipped(i)) { rows[i] = new ContentControl { Focusable = false, Margin = new Thickness(0, 0, 0, many > 8 ? 3 : 9) }; mark(i, 0); list.Children.Add(rows[i]); }
             Grid g = new Grid(); g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(250) }); g.ColumnDefinitions.Add(new ColumnDefinition());
             StackPanel middle = Ui.Stack(12, ring, word); middle.VerticalAlignment = VerticalAlignment.Center; g.Children.Add(middle); Grid.SetColumn(list, 1); list.Margin = new Thickness(26, 0, 0, 0); g.Children.Add(list);
             ContentControl note = new ContentControl { Focusable = false };
             Action<Need> need = delegate(Need n) { note.Content = Note(n); if (n != Need.Nothing) { System.Media.SystemSounds.Exclamation.Play(); if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal; Activate(); } };
-            mine = Show(PFlash, all ? "צורב את הטלפון" : "מעדכן את הטלפון", "", Ui.Stack(14, note, Ui.Card(g, "Card", "Line", 24)), null);
+            mine = Show(PFlash, all ? "צורב את הטלפון" : "מעדכן את הטלפון", "", Ui.Stack(14, note, Ui.Card(g, "Card", "Line", many > 8 ? 18 : 24)), null);
             note.Content = Note(Need.Nothing);
             TaskbarItemInfo.ProgressState = TaskbarItemProgressState.Normal;
             double sum = 0; for (int i = 0; i < f.Weight.Length; i++) if (!f.Skipped(i)) sum += f.Weight[i];

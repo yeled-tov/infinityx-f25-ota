@@ -62,7 +62,7 @@ static class Fake
         long cut = long.Parse(G("cutput", "0")), all = 0;
         using (Stream i = Console.OpenStandardInput())
         {
-            byte[] h = new byte[512]; string next = null;
+            byte[] h = new byte[512]; string next = null; int hello; while ((hello = i.ReadByte()) != 10) if (hello < 0) return;      // back.sh put
             while (true)
             {
                 if (!Whole(i, h)) return; if (h[0] == 0) break;

@@ -1246,7 +1246,7 @@ def wipe():
         check('%s go into a new phone of ours' % k, 'ok %d' % l.count('\n') in said, said)
     said = sh('su 2000 sh %s/back.sh look' % T)
     check('and are there', all(x in said for x in ('contacts=1', 'sms=2', 'calls=1')), said)
-    n = subprocess.run(['adb', 'exec-in', 'su 2000 sh -c "echo DCIM > %s/p.list; sh %s/back.sh put p"' % (T, T)], input=TAR(), capture_output=True, timeout=60)
+    n = subprocess.run(['adb', 'exec-in', 'su 2000 sh -c "echo DCIM > %s/p.list; sh %s/back.sh put p"' % (T, T)], input=b'f25\n' + TAR(), capture_output=True, timeout=60)
     check('a picture too', until(lambda: sh('cat /storage/emulated/0/DCIM/f25/1.txt %s/rc' % T).split() == ['picture', '0'], 20), (n.stderr, sh('ls -la /storage/emulated/0/DCIM; cat %s/rc' % T)))
     sh('rm -rf ' + T)
     check('nobody chooses in the middle of it', not any('טלפון רגיל' in t for t in texts()), texts())

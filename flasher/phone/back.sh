@@ -46,5 +46,6 @@ case $1 in
         true ;;
     save) rm -f $T/rc; tar -c -f - --exclude .thumbnails -T $L 2> /dev/null; echo $? > $T/rc ;;
     # adb closes the way as soon as it has sent the last piece, and a newer Android then stops what was reading it
-    put) rm -f $T/rc; trap '' HUP TERM PIPE; tar -x -f - 2> /dev/null; echo $? > $T/rc ;;
+    # The first line is no part of it: on some computers Windows puts its own mark in front of all that is sent
+    put) rm -f $T/rc; trap '' HUP TERM PIPE; read -r hello; tar -x -f - 2> /dev/null; echo $? > $T/rc ;;
 esac

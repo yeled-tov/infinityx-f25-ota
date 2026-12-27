@@ -7,6 +7,7 @@ using System.Linq;
 
 namespace F25Flasher
 {
+    static class Ui { public static string En(string s) { return s; } }      // the only word that the parts without a window take from it
     static class RealPhone
     {
         static int bad; static string serial;

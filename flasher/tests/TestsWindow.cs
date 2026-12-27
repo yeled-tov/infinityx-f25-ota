@@ -33,7 +33,7 @@ namespace F25Flasher
             foreach (DependencyObject o in All(w)) { TextBlock t = o as TextBlock; if (t != null && t.IsVisible) r.Add(t.Inlines.Count > 0 ? string.Concat(t.Inlines.OfType<Run>().Select(x => x.Text)) : t.Text); }
             return string.Join("\n", r).Replace("\u200E", "").Replace("\u200F", "");
         }
-        static bool Says(string s, int seconds = 15) { bool ok = Until(delegate { return Words().Contains(s); }, seconds); Yes("the window says: " + s, ok, ok ? "" : Words().Replace("\n", " | ")); return ok; }
+        static bool Says(string s, int seconds = 15) { bool ok = Until(delegate { return Words().Replace("\u200F", "").Contains(s); }, seconds); Yes("the window says: " + s, ok, ok ? "" : Words().Replace("\n", " | ")); return ok; }
         static void Press(string id)
         {
             Control c = null; bool ok = Until(delegate { c = Find(id); return c != null && c.IsEnabled; }, 15);

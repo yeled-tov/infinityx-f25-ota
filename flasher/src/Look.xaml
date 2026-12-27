@@ -97,13 +97,14 @@
 
   <Style x:Key="Tick" TargetType="CheckBox">
     <Setter Property="FontSize" Value="16"/>
+    <Setter Property="Padding" Value="16,13"/>
     <Setter Property="Foreground" Value="{StaticResource Ink}"/>
     <Setter Property="Cursor" Value="Hand"/>
     <Setter Property="FocusVisualStyle" Value="{StaticResource Focus}"/>
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="CheckBox">
-          <Border x:Name="R" CornerRadius="12" Background="White" BorderBrush="{StaticResource Line}" BorderThickness="1.5" Padding="16,13">
+          <Border x:Name="R" CornerRadius="12" Background="White" BorderBrush="{StaticResource Line}" BorderThickness="1.5" Padding="{TemplateBinding Padding}">
             <DockPanel>
               <Border x:Name="Box" DockPanel.Dock="Left" Width="24" Height="24" CornerRadius="7" BorderThickness="2" BorderBrush="#A9B6CF" Background="White" VerticalAlignment="Center">
                 <TextBlock x:Name="V" Text="&#xE73E;" FontFamily="Segoe MDL2 Assets" FontSize="14" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Hidden"/>
