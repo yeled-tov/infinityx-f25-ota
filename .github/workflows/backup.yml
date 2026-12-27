@@ -1,0 +1,42 @@
+name: Try the backup of the flashing program
+
+# flasher/: what is on a phone is kept on the computer while it is flashed, and put back. The half that runs on a phone
+# (flasher/phone) on the versions of Android that are flashed, and on the newest one.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [f25-all, f25-back]
+    paths: ["flasher/phone/**", "flasher/tests/phone.py", ".github/workflows/backup.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  tool:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash flasher/phone/build.sh back.jar
+      - uses: actions/upload-artifact@v4
+        with: { name: back, path: back.jar, retention-days: 3 }
+
+  phone:
+    needs: tool
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["system-images;android-30;google_apis;x86_64", "system-images;android-34;google_apis;x86_64", "system-images;android-36;google_apis;x86_64"]
+    env:
+      F25_IMAGE: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: back }
+      - run: bash tests/emulator.sh start
+      - run: |
+          export PATH=$ANDROID_HOME/platform-tools:$PATH
+          python3 flasher/tests/phone.py back.jar
