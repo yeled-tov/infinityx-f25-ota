@@ -31,7 +31,9 @@ namespace F25Flasher
             Backup b = Back.Save(serial, "F25", all, delegate(double part, string text) { if (part < most - 1e-9) less = true; most = part; return true; });
             Console.WriteLine("     kept: " + b.Bytes + " bytes, " + (int)(DateTime.UtcNow - t).TotalSeconds + " s"); Is("the bar only grows", less, false); Is("nothing stays on the phone", Sh("ls /data/local/tmp | grep f25back; pm list packages | grep org.f25"), "");
             // like a phone that was erased
-            Sh("pm clear com.android.providers.contacts; D=/data/user_de/0/com.android.providers.telephony/databases/mmssms.db; su 0 rm -f $D $D-journal $D-wal $D-shm; su 0 pkill -f com.android.phone; sleep 5; settings put system font_scale 1.0; settings put system screen_off_timeout 60000");
+            Sh("settings put system font_scale 1.0; settings put system screen_off_timeout 60000");
+            Sh("pm clear com.android.providers.contacts"); Sh("pm clear com.android.providers.telephony"); string db = "/data/user_de/0/com.android.providers.telephony/databases/mmssms.db";
+            Sh("su 0 rm -f " + db + " " + db + "-journal " + db + "-wal " + db + "-shm"); Sh("su 0 kill $(pidof com.android.phone)"); Sh("sleep 8");
             Sh("cd /sdcard && for d in *; do [ \\\"$d\\\" = Android ] || rm -rf \\\"$d\\\"; done; rm -rf Android/media/com.whatsapp; sleep 5");
             string now = Told(Back.See(serial, quiet)); Is("the phone is empty", now, "");
             List<Backup> left = Back.Left(); Is("it is on this computer", left.Count == 1 && left[0].Names(false) == b.Names(false), true);
