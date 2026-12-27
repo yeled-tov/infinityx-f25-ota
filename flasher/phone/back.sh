@@ -12,8 +12,9 @@ rows() { CLASSPATH=$T/back.apk app_process / org.f25.back.Back "$@" 2> /dev/null
 
 # Android 11 does not show the calls to the shell. An app may ask for them, so the same file is an app there, for a moment
 inside() {
-    pm install -r -g $T/back.apk > /dev/null 2>&1 || { echo "wrong calls: the app was not taken"; return 1; }
-    am instrument -w -r -e what $1 org.f25.back/.Inside 2> /dev/null | grep '^[a-z]*=[0-9]*$\|^ok \|^wrong '
+    said=$(pm install -r -g $T/back.apk 2>&1) || { echo "wrong calls: the app was not taken: $said" | head -c 300; echo; return 1; }
+    am instrument -w -r -e what $1 org.f25.back/.Inside > $T/inside 2>&1
+    grep '^[a-z]*=[0-9]*$\|^ok \|^wrong ' $T/inside || { echo "wrong calls: $(grep -v said= $T/inside | tr '\n' ' ')" | head -c 300; echo; }
     if [ $1 = save ]; then cp /sdcard/Android/data/org.f25.back/files/calls $T/calls; fi
     pm uninstall org.f25.back > /dev/null 2>&1
 }
@@ -23,7 +24,7 @@ case $1 in
     look)
         rows look > $T/said
         if grep -q '^calls=-1' $T/said; then
-            inside count > $T/more; grep -q '^calls=' $T/more && { cat $T/more; sed -i '/^calls=/d;/^wrong calls/d' $T/said; }
+            inside count > $T/more; cat $T/more; grep -q '^calls=' $T/more && sed -i '/^calls=/d;/^wrong calls/d' $T/said
         fi
         cat $T/said ;;
     dirs)

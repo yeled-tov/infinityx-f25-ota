@@ -90,6 +90,15 @@ sh('mkdir -p ' + T); print(adb('push', sys.argv[1], T + '/back.apk').strip().spl
 adb('push', os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'phone', 'back.sh'), T + '/back.sh')
 
 
+def give(line, data):
+    """adb is ready when it has sent everything, and the phone a moment later: it says so in a file"""
+    sh('rm -f %s/rc' % T); subprocess.run(['adb', 'exec-in', line], input=data, timeout=120)
+    for i in range(60):
+        rc = sh('cat %s/rc 2> /dev/null' % T).strip()
+        if rc: return rc
+        time.sleep(.5)
+
+
 def files():
     """pictures and documents: out as a tar, and back into an empty storage"""
     random.seed(5); made = {}
@@ -101,10 +110,10 @@ def files():
         made['DCIM/many/%03d.jpg' % i] = random.randbytes(2000)
     b = io.BytesIO()
     with tarfile.open(fileobj=b, mode='w', format=tarfile.GNU_FORMAT) as t:
-        for n, d in made.items():
-            i = tarfile.TarInfo(n); i.size = len(d); i.mtime = 1600000000; t.addfile(i, io.BytesIO(d))
+        for n, c in made.items():
+            i = tarfile.TarInfo(n); i.size = len(c); i.mtime = 1600000000; t.addfile(i, io.BytesIO(c))
     sh('rm -rf /sdcard/DCIM /sdcard/Pictures /sdcard/Movies /sdcard/Documents')
-    subprocess.run(['adb', 'exec-in', 'cd /sdcard && tar -xf -'], input=b.getvalue(), timeout=120)
+    print('     made with', give('cd /sdcard; tar -xf -; echo $? > %s/rc' % T, b.getvalue()))
     sh('mkdir -p /sdcard/DCIM/.thumbnails && echo x > /sdcard/DCIM/.thumbnails/1.jpg')
     dirs = [x for x in sh('sh %s/back.sh dirs' % T).split('\n') if x]
     check('its folders', {'DCIM', 'Pictures', 'Movies', 'Documents', 'התיקייה שלי', 'Android/media/com.whatsapp'} <= set(dirs) and 'Android' not in dirs, dirs)
@@ -114,7 +123,7 @@ def files():
     def size(k):
         l = sh('sh %s/back.sh size %s' % (T, k)).split()
         return l[-1] == 'end' and (len(l) - 1, sum(map(int, l[:-1])))
-    want = {k: [(n, d) for n, d in made.items() if n.startswith(tuple(x + '/' for x in f))] for k, f in kinds.items()}
+    want = {k: [(n, c) for n, c in made.items() if n.startswith(tuple(x + '/' for x in f))] for k, f in kinds.items()}
     for k, f in kinds.items():
         open(d + '/l', 'w', encoding='utf8', newline='\n').write('\n'.join(f) + '\n'); adb('push', d + '/l', T + '/' + k + '.list')
         check('how much there is of ' + k, size(k) == (len(want[k]), sum(len(x[1]) for x in want[k])), size(k))
@@ -126,11 +135,7 @@ def files():
     check('they are gone', size('pictures') == (0, 0) and size('whatsapp') == (0, 0), size('pictures'))
     for turn in ('', ' a second time'):                       # after the cable was pulled out
         for k in kinds:
-            subprocess.run(['adb', 'exec-in', 'sh %s/back.sh put %s' % (T, k)], input=tars[k], timeout=120)
-            for i in range(20):
-                rc = sh('cat %s/rc 2> /dev/null' % T).strip()
-                if rc: break
-                time.sleep(.5)
+            rc = give('sh %s/back.sh put %s' % (T, k), tars[k])
             check('%s are back%s, it ended with %s' % (k, turn, rc), size(k) == (len(want[k]), sum(len(x[1]) for x in want[k])), size(k))
     again = subprocess.run(['adb', 'exec-out', 'sh %s/back.sh save pictures' % T], stdout=subprocess.PIPE, timeout=120).stdout
     with tarfile.open(fileobj=io.BytesIO(again)) as x:
