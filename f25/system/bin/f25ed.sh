@@ -1,6 +1,6 @@
 #!/system/bin/sh
 # f25ed - the edition of the phone, for phones that are sold: an open one, one with an internet filter that manages it, one
-# that blocks what the seller chose, a kosher one with a camera and a player, a kosher one. Runs as root (see f25d.rc), so the phone needs no Magisk and its
+# that blocks what the seller chose, a kosher one with a camera and a player, a kosher one, one with a shop for kosher apps. Runs as root (see f25d.rc), so the phone needs no Magisk and its
 # owner gets no root: the blocks are Android's own user restrictions, hidden apps, and a firewall for the apps.
 #
 #   f25ed.sh early        early in every boot: a phone that starts for the first time gets the choice of an edition
@@ -27,6 +27,7 @@ IMS=${F25ED_IMS:-/system/etc/f25-ims.apk.gz}      # MediaTek's part for calls ov
 DATA=${F25ED_DATA:-/data/user/0}                    # where the apps keep their own files
 PACK=${F25ED_PACK:-/dev/block/mapper/f25apps}     # apps that the seller put in with the program of the shop
 FILTER=${F25ED_FILTER:-/system/etc/f25-filter}   # which filter: where it is downloaded, its package, who signs it
+STORE=${F25ED_STORE:-/system/etc/f25-store}      # which shop for kosher apps: the same, and the field for the number of the marketer
 WMT=${F25ED_WMT:-/dev/wmtWifi}                    # the switch of the Wi-Fi chip in this phone
 HOME_PAGE=$PKG/.EditionHome
 ST=$OWN/edition
@@ -35,7 +36,7 @@ umask 077
 say() { echo "f25ed: $*" > /dev/kmsg 2> /dev/null; log -t f25ed "$*" 2> /dev/null; }
 
 # every block, by its name in the app and here. The order is the order on the screen.
-ITEMS="filter no_net no_wifi no_data no_roaming no_hotspot no_bluetooth no_vpn no_play no_apk no_install no_uninstall no_gms no_browser
+ITEMS="filter store no_net no_wifi no_data no_roaming no_hotspot no_bluetooth no_vpn no_play no_apk no_install no_uninstall no_gms no_browser
 no_youtube no_search no_sms no_camera no_gallery no_recorder no_files no_usb no_accounts no_location no_time no_reset"
 
 preset() {
@@ -43,6 +44,7 @@ preset() {
         3) echo "no_net no_wifi no_data no_hotspot no_vpn no_play no_apk no_install no_gms no_browser no_accounts no_uninstall no_reset" ;;
         4) echo "no_net no_wifi no_data no_hotspot no_vpn no_play no_apk no_install no_gms no_browser no_sms no_camera no_gallery no_recorder no_files no_usb no_accounts no_uninstall no_reset" ;;
         5) echo "filter" ;;
+        6) echo "store no_play no_youtube no_search no_reset" ;;
     esac
 }
 
@@ -51,7 +53,7 @@ val() {
     [ -f "${2:-$ST}" ] || return 0
     while IFS= read -r l || [ -n "$l" ]; do case "$l" in "$1="*) echo "${l#*=}"; return 0 ;; esac; done < "${2:-$ST}"
 }
-valid() { case "$(val edition "$1")" in [0-5]) [ -n "$(val end "$1")" ] ;; *) false ;; esac; }
+valid() { case "$(val edition "$1")" in [0-6]) [ -n "$(val end "$1")" ] ;; *) false ;; esac; }
 edition() { e=$(val edition); echo "${e:-0}"; }
 blocked() {
     case "$(edition)" in
@@ -148,6 +150,16 @@ restrictions() {
     for i in no_add_user no_user_switch no_safe_boot no_add_managed_profile no_add_clone_profile no_add_private_profile; do restrict $i $v; done
     dev_apply
 }
+# The shop for kosher apps is the one place apps come from: no other app may install any, and the page of the settings that
+# would allow it to is closed (pages).
+sources() {
+    blocked store || return 0
+    shop=$(val package "$STORE")
+    cmd appops query-op --user 0 REQUEST_INSTALL_PACKAGES allow 2> /dev/null | while read -r p; do
+        [ "$p" = "$shop" ] || cmd appops set --user 0 "$p" REQUEST_INSTALL_PACKAGES default < /dev/null > /dev/null 2>&1
+    done
+    cmd appops set --user 0 "$shop" REQUEST_INSTALL_PACKAGES allow > /dev/null 2>&1
+}
 installing() {
     rule no_install_unknown_sources no_apk no_install
     rule no_install_unknown_sources_globally no_apk no_install
@@ -185,7 +197,7 @@ rows() {
             no_hotspot) set -- tether_settings event_hotspot ;;
             no_vpn) set -- vpn_settings event_vpn ;;
             no_bluetooth) set -- top_level_connected_devices bluetooth_switchbar_screen bt_address bluetooth_show_battery qs_bt_show_dialog ;;
-            no_apk|no_install) set -- manage_external_sources ;;
+            no_apk|no_install|store) set -- manage_external_sources ;;
             no_gms) set -- content_protection_preference module_version top_level_services top_level_wb top_level_google search_gesture_press_hold $(gms_rows) \
                 app:$GMS app:com.google.android.gsf ;;            # in no list of apps either (X.apps)
             no_camera) set -- privacy_camera_toggle ;;
@@ -375,6 +387,9 @@ to_hide() {
     blocked no_gms && because no_gms $GOOGLE
     blocked no_play && because no_play com.android.vending
     blocked no_browser && because no_browser com.android.chrome $(browsers)
+    # the browsers this system came with; what the shop for kosher apps installed is its business
+    blocked store && { ours=" $(pm list packages -s --user 0 2> /dev/null | sed 's/^package://' | tr '\n' ' ') "
+        for p in $(browsers); do case "$ours" in *" $p "*) echo "$p store" ;; esac; done; }
     blocked no_net && because no_net com.android.chrome $(browsers)
     blocked no_youtube && because no_youtube $YOUTUBE
     blocked no_search && because no_search $SEARCH
@@ -402,7 +417,7 @@ holds() {
         locked) [ "$(edition)" -ge 2 ] ;;
         offline) offline ;;
         debug) [ "$(edition)" -ge 2 ] && ! dev_on ;;
-        no_apk) blocked no_apk || blocked no_install ;;
+        no_apk) blocked no_apk || blocked no_install || blocked store ;;
         no_wifi|no_data|no_hotspot|no_vpn) blocked "$1" || offline ;;
         *) blocked "$1" ;;
     esac
@@ -701,6 +716,7 @@ tell() {
         echo "edition=$(edition)"
         [ -f "$OWN/fresh" ] && echo "fresh=1"
         for i in $ITEMS; do blocked "$i" && echo "$i=1"; done
+        blocked store && echo "dealer=$(val dealer)"
         dev_on && echo "dev=1"
         apps_on && echo "apps=1"
         [ -n "$1" ] && echo "phase=$1"
@@ -727,6 +743,7 @@ enforce() {
     parts
     radios
     restrictions
+    sources
     chip
     tiles $1
     say "edition $(edition) is in force, $(cut -d" " -f1 "$OWN/hidden" | sort -u | grep -c .) apps hidden"
@@ -747,15 +764,18 @@ give() {
 }
 get_step() { printf 'step=%s\npct=%s\nwhy=%s\nt=%s\n' "$1" "${2:-0}" "$3" "$(date +%s)" | give filter; }
 
-# waits for the internet, then downloads; the list at the same address tells the size and the hash of the file
+# waits for the internet, then downloads; the list at the same address tells the size and the hash of the file. The shop for
+# kosher apps has no such list, only its address: who signed the file is looked at in any case (EditionActivity.genuine)
 filter_get() {
     me=$OWN/filter_get; echo "$$" > "$me"; mine() { [ "$(cat "$me" 2> /dev/null)" = "$$" ]; }
-    url=$(val url "$FILTER"); name=$(val file "$FILTER"); list=$(val list "$FILTER"); f=$OWN/filter.apk
+    from=$FILTER; [ "$1" = store ] && from=$STORE
+    url=$(val url "$from"); name=$(val file "$from"); list=$(val list "$from"); f=$OWN/filter.apk
     get_step offline
     n=0
-    until about=$(curl -fsSL --connect-timeout 8 --max-time 20 "$url/$list" 2> /dev/null) && [ -n "$about" ]; do
+    until about=$(if [ -n "$list" ]; then curl -fsSL --connect-timeout 8 --max-time 20 "$url/$list"; else curl -fsSLI --connect-timeout 8 --max-time 20 "$url/$name"; fi 2> /dev/null) && [ -n "$about" ]; do
         mine || return; n=$((n + 1)); [ $n -gt 600 ] && { get_step error 0 net; return; }; sleep 2
     done
+    [ -n "$list" ] || about="{\"name\":\"$name\",\"size\":$(printf '%s' "$about" | tr -d '\r' | sed -n 's/^[Cc]ontent-[Ll]ength: *\([0-9]*\)$/\1/p' | tail -1),\"sha256\":\"$(printf '%064d' 0)\"}"
     about=$(printf '%s' "$about" | tr -d ' \t\r\n' | sed "s/.*\"name\":\"$name\"\([^}]*\)}.*/\1/")
     size=$(printf '%s' "$about" | sed -n 's/.*"size":\([0-9]*\).*/\1/p'); sum=$(printf '%s' "$about" | sed -n 's/.*"sha256":"\([0-9a-f]*\)".*/\1/p')
     if [ -z "$size" ] || [ ${#sum} != 64 ]; then say "filter: the list of its files is not understood"; get_step error 0 list; return; fi
@@ -766,7 +786,7 @@ filter_get() {
         sleep 1; have=$(stat -c %s "$f" 2> /dev/null); get_step downloading $((${have:-0} / 1024 * 100 / (size / 1024 + 1)))
     done
     if ! wait $c; then say "filter: the download failed"; rm -f "$f"; get_step error 0 net; return; fi
-    if [ "$(sha256sum "$f" | cut -c1-64)" != "$sum" ]; then say "filter: the file is damaged"; rm -f "$f"; get_step error 0 sum; return; fi
+    if [ -n "$list" ] && [ "$(sha256sum "$f" | cut -c1-64)" != "$sum" ]; then say "filter: the file is damaged"; rm -f "$f"; get_step error 0 sum; return; fi
     give filter.apk < "$f"; rm -f "$f"
     get_step ready 100
 }
@@ -795,13 +815,43 @@ filter_install() {
     say "the filter manages the phone"
 }
 
+# The shop for kosher apps is an app like others and guards itself; its own questions ask for what it needs. Here it only gets
+# what Android would not let it ask for in an app that did not come from a shop.
+store_install() {
+    p=$(val package "$STORE"); f=$DIR/filter.apk; WHY=other
+    for item in no_install_apps no_install_unknown_sources no_install_unknown_sources_globally; do restrict $item 0; done
+    if [ -s "$f" ]; then
+        out=$(pm install --user 0 -r --bypass-low-target-sdk-block -S "$(stat -c %s "$f")" < "$f" 2>&1); rm -f "$f"
+        case "$out" in *Success*) ;; *) say "store: $out"; return 1 ;; esac
+    fi
+    store_on || { WHY=no_file; return 1; }
+    for op in REQUEST_INSTALL_PACKAGES ACCESS_RESTRICTED_SETTINGS; do cmd appops set --user 0 "$p" $op allow > /dev/null 2>&1; done
+    touch "$OWN/filter_open"
+    say "the shop for kosher apps is installed"
+}
+store_on() { pm path --user 0 "$(val package "$STORE")" > /dev/null 2>&1; }
+fetched_install() { if [ "$1" = store ]; then store_install; else filter_install; fi; }
+
+# The number of the marketer, who gets the customer that signs up on this phone. It is a field of the shop's own page; a
+# service of our app writes it there (DealerService) and switches itself off when the page is done.
+FILLER=$PKG/$PKG.DealerService
+number() { case "$1" in *[!0-9]*|?????*) ;; *) echo "$1" ;; esac; }      # the shop takes four digits at most for a marketer
+dealer_on() {
+    [ -n "$(val dealer)" ] || return 0
+    pm enable --user 0 $PKG/.DealerService > /dev/null 2>&1
+    on=$(settings get secure enabled_accessibility_services 2> /dev/null); [ "$on" = null ] && on=
+    case ":$on:" in *":$FILLER:"*) ;; *) settings put secure enabled_accessibility_services "${on:+$on:}$FILLER" > /dev/null 2>&1 ;; esac
+    settings put secure accessibility_enabled 1 > /dev/null 2>&1
+}
+
 # once, when the questions of the new phone are over: the filter's own page, where the customer signs in
 filter_show() {
     [ -f "$OWN/filter_open" ] || return
     n=0
     until [ "$(settings get secure user_setup_complete)" = 1 ]; do n=$((n + 1)); [ $n -gt 1200 ] && return; sleep 3; done
     sleep 4; rm -f "$OWN/filter_open"
-    am start --user 0 -n "$(val open "$FILTER")" > /dev/null 2>&1
+    page=$(val open "$FILTER"); blocked store && { page=$(val open "$STORE"); dealer_on; }
+    am start --user 0 -n "$page" > /dev/null 2>&1
 }
 
 # ---------- the first start ----------
@@ -871,7 +921,7 @@ early() {
     elif valid "$KEEP/edition" && [ "$(val edition "$KEEP/edition")" != 0 ]; then
         cp "$KEEP/edition" "$ST"; touch "$OWN/reset"
         say "after a factory reset: edition $(edition) again"
-        blocked filter && touch "$OWN/filter_first"      # the reset removed the filter: it comes before anything else
+        { blocked filter || blocked store; } && touch "$OWN/filter_first"      # the reset removed it: it comes before anything else
         shut
         packages_up || return
         if [ -f "$OWN/filter_first" ] || strict; then page_first; fi
@@ -949,6 +999,7 @@ facts() {
     echo "keep=$(yes cmp "$ST" "$KEEP/edition")"
     echo "adb=$(settings get global adb_enabled)"
     blocked filter && echo "filter=$(yes filter_on)"
+    blocked store && echo "store=$(yes store_on)"
     blocked no_gms && echo "gms=$(yes gms_cut)"
     # VoLTE: is its part here, and is the phone connected to the network of the calls
     mediatek && echo "ims=$(yes pm path com.mediatek.ims)"
@@ -1046,14 +1097,20 @@ request() {
         apps_close) apps_on && { apps_close; toast apps_off; } ;;
         choose) choose "$q" ;;
         check) facts | give check ;;
+        dealer)                                          # another number of a marketer, by the code of the choice
+            if allowed && blocked store; then
+                who=$(number "$(val dealer "$q")"); w=$OWN/w
+                { grep -vE '^(dealer|end)=' "$ST"; [ -n "$who" ] && echo "dealer=$who"; echo "end=1"; } > "$w"
+                save "$w"; rm -f "$w"; dealer_on; tell open
+            fi ;;
         close) rm -f "$OWN/open_menu"; take_back; tell ;;
         # only while a choice is open, or while a phone waits for its filter
-        filter_get) { allowed || [ -f "$OWN/filter_first" ]; } && { lend; true; } && setsid sh "$0" filter-get > /dev/null 2>&1 < /dev/null & ;;
+        filter_get) { allowed || [ -f "$OWN/filter_first" ]; } && { lend; true; } && setsid sh "$0" filter-get "$(val from "$q")" > /dev/null 2>&1 < /dev/null & ;;
         filter_stop) rm -f "$OWN/filter_get"; take_back ;;
         filter_again)
             if [ -f "$OWN/filter_first" ]; then
                 tell working
-                if filter_install; then
+                if fetched_install "$(blocked store && echo store)"; then
                     rm -f "$OWN/filter_first" "$OWN/reset"
                     if blocked no_gms; then provisioned; else wizard_on; fi
                     page_gone
@@ -1087,12 +1144,14 @@ allowed() { [ -f "$OWN/fresh" ] || opened menu 600; }
 
 choose() {
     allowed || { say "refused: the menu is not open"; tell refused; return; }
-    e=$(val want "$1"); case "$e" in [1-5]) ;; *) tell refused; return ;; esac
+    e=$(val want "$1"); case "$e" in [1-6]) ;; *) tell refused; return ;; esac
+    who=$(number "$(val dealer "$1")")
     w=$OWN/w
     {
         echo "edition=$e"
         [ "$e" = 3 ] && [ "$(val no_sms "$1")" = 1 ] && echo "no_sms=1"
-        if [ "$e" = 2 ]; then for i in $ITEMS; do [ "$(val "$i" "$1")" = 1 ] && echo "$i=1"; done; fi
+        if [ "$e" = 2 ]; then for i in $ITEMS; do [ $i != store ] && [ "$(val "$i" "$1")" = 1 ] && echo "$i=1"; done; fi
+        [ "$e" = 6 ] && [ -n "$who" ] && echo "dealer=$who"
         echo "end=1"
     } > "$w"
     # the filter first: if it cannot be installed, or is there and would have to go, nothing changes
@@ -1100,6 +1159,9 @@ choose() {
         tell working
         if ! filter_install; then rm -f "$w"; tell filter_failed "$WHY"; return; fi
     elif [ -s "$FILTER" ] && filter_on; then rm -f "$w"; tell filter_on; return
+    elif [ "$e" = 6 ]; then
+        tell working
+        if ! store_install; then rm -f "$w"; tell filter_failed "$WHY"; return; fi
     fi
     first=0; [ -f "$OWN/fresh" ] && first=1
     save "$w"; rm -f "$w" "$OWN"/open_* "$OWN/lent"
@@ -1127,7 +1189,7 @@ case "$1" in
     early) early ;;
     boot) boot ;;
     request) request ;;
-    filter-get) filter_get ;;
+    filter-get) filter_get "$2" ;;
     check) facts ;;
     late) late ;;
     is) shift; for i in "$@"; do blocked "$i" && exit 0; done; exit 1 ;;

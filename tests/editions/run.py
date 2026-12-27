@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Tries one edition from start to end on an emulator: the first start, the choice on the screen, the restart, what is
-really blocked, the codes in the dialer, and the way back to an open phone. usage: run.py open|filter|custom|media|quiet|kosher|rescue|break|codes|wipe OUT_DIR
+really blocked, the codes in the dialer, and the way back to an open phone. usage: run.py open|filter|store|custom|media|quiet|kosher|rescue|break|codes|wipe OUT_DIR
 "media" is the kosher phone with a player and with text messages, "quiet" the same without them.
-"filter" gets a stand-in filter from this computer (stand-in/build.sh, folder "filter"), "rescue" hides something Android cannot start without, and the phone has to help itself.
+"filter" gets a stand-in filter from this computer (stand-in/build.sh, folder "filter"), "store" a stand-in shop for kosher apps, "rescue" hides something Android cannot start without, and the phone has to help itself.
 "break" looks for every way around the blocks of the kosher phone, "codes" tries the codes on it, "wipe" is its factory reset by the code."""
 import html
 import os
@@ -22,9 +22,10 @@ MORE = KIND if KIND in ('break', 'codes', 'wipe') else ''
 if MORE:
     KIND = 'kosher'
 PKG = 'org.f25.settings'
-TITLES = {'open': 'טלפון רגיל', 'filter': 'מסונן עם פילטרפון', 'custom': 'מותאם אישית', 'media': 'כשר עם נגן ומצלמה', 'kosher': 'כשר לגמרי'}
+TITLES = {'open': 'טלפון רגיל', 'filter': 'מסונן עם פילטרפון', 'custom': 'מותאם אישית', 'media': 'כשר עם נגן ומצלמה', 'kosher': 'כשר לגמרי',
+          'store': 'חנות כשר פליי'}
 # only the first start speaks Hebrew on this emulator; the menu that the code opens is in its own language
-ENGLISH = {'טלפון רגיל': 'Regular phone', 'כן, להגדיר': 'Yes, set it', 'המשך': 'Next', 'תיקיות': 'Folders'}
+ENGLISH = {'טלפון רגיל': 'Regular phone', 'כן, להגדיר': 'Yes, set it', 'המשך': 'Next', 'מספר המשווק': 'Marketer number', 'שמירה': 'Save', 'תיקיות': 'Folders'}
 bad = []
 
 
@@ -206,8 +207,29 @@ def trace():
     print(sh('dumpsys package org.f25.settings | grep -A3 android_secret_code; dumpsys package org.f25.settings | grep -m2 "stopped="'))
 
 
+def type_number(digits):
+    """into the field of the number, over what is there; and the keyboard of the screen, if it came, goes"""
+    field = [b for t, c, b in nodes() if c.endswith('EditText')]
+    check('there is a field for the number', len(field) == 1, texts())
+    if field:
+        sh('input tap %d %d' % ((field[0][0] + field[0][2]) // 2, (field[0][1] + field[0][3]) // 2)); time.sleep(1)
+    sh('input keyevent KEYCODE_MOVE_END KEYCODE_DEL KEYCODE_DEL KEYCODE_DEL KEYCODE_DEL KEYCODE_DEL KEYCODE_DEL KEYCODE_DEL; input text ' + digits); time.sleep(1)
+    if 'mInputShown=true' in sh('dumpsys input_method'):
+        sh('input keyevent BACK'); time.sleep(1)
+
+
 def choose(kind):
     check('card "%s" is there' % TITLES[kind], tap(TITLES[kind]))
+    if kind == 'store':
+        check('it asks for the number of the marketer', find('מספר המשווק'), texts())
+        type_number('24689')
+        check('four digits and not five', find('2468'), texts())
+        shot('2-number')
+        sh('input keyevent BACK'); time.sleep(1)
+        check('back goes to the choice', find('טלפון רגיל'), texts())
+        tap(TITLES['store'])
+        check('the number is remembered', find('2468'), texts())
+        check('next', tap('המשך'))
     if kind == 'custom':
         shot('2-custom')
         for t in ('בלי וי־פיי', 'בלי חנות Google Play', 'בלי התקנה מקובצי APK', 'בלי מצלמה'):
@@ -226,7 +248,7 @@ def choose(kind):
     shot('6-sure')
     before, other = wait_restart()
     check('yes', tap('כן, להגדיר'))
-    if kind == 'filter':
+    if kind in FETCHED:
         get_filter()
     time.sleep(1)
     shot('7-working')
@@ -239,8 +261,20 @@ def choose(kind):
     return True
 
 
+# what is downloaded: its package, the file that says where from, and what the page says about it
+FETCHED = {
+    'filter': ('com.filterphone.app', 'f25-filter', 'הקובץ הוא לא פילטרפון המקורי', 'הטלפון הזה נמכר עם סינון'),
+    'store': ('com.shapsplus.kmarket', 'f25-store', 'הקובץ הוא לא כשר פליי המקורי', 'הטלפון הזה נמכר עם כשר פליי'),
+}
+
+
+def there():
+    return bool(sh('pm path --user 0 ' + FETCHED[KIND][0]).strip())
+
+
 def owner():
-    return 'com.filterphone.app/' in sh('dpm list-owners')
+    """does the filter manage the phone; the shop for kosher apps manages nothing, it is only there"""
+    return there() if KIND == 'store' else 'com.filterphone.app/' in sh('dpm list-owners')
 
 
 def join_network():
@@ -252,7 +286,8 @@ def join_network():
 
 
 def get_filter():
-    """from "yes" to the filter being installed: first without internet, then with a file that somebody else signed"""
+    """from "yes" to the filter (or the shop) being installed: first without internet, then with a file that somebody else signed"""
+    package, conf, bad_file, again = FETCHED[KIND]
     if REAL:
         # this emulator is cut off from the internet, so it leaves the network by itself: a person chooses it from the list
         check('a network chosen from the list is used', until(lambda: join_network() or 'step=offline' not in sh('cat /data/user_de/0/org.f25.settings/files/filter'), 120, 2),
@@ -265,12 +300,12 @@ def get_filter():
     check('the network of the emulator is in it', until(lambda: find('AndroidWifi', False), 60), sh('cmd wifi list-scan-results | head; cmd wifi status'))
     shot('f2-networks')
     until(lambda: join_network() or find('הקובץ הוא לא', False), 60)
-    check('it downloads, and refuses what another one signed', until(lambda: find('הקובץ הוא לא פילטרפון המקורי', False), 90),
-          [t for t, c, b in nodes() if t] + [sh('cat /data/user_de/0/org.f25.settings/files/filter; logcat -d -s f25ed | tail -5; curl -fsSL http://10.0.2.2:8098/FilterPhone.json 2>&1 | head -c 300')])
+    check('it downloads, and refuses what another one signed', until(lambda: find(bad_file, False), 90),
+          [t for t, c, b in nodes() if t] + [sh('cat /data/user_de/0/org.f25.settings/files/filter; logcat -d -s f25ed | tail -5; curl -fsSLI http://10.0.2.2:8098/kosherplay1.apk 2>&1 | head -c 300')])
     shot('f3-not-genuine')
-    check('and installs nothing', not sh('pm path com.filterphone.app').strip() and not owner())
+    check('and installs nothing', not there() and not owner())
     run('remount')
-    sh('cat /data/local/tmp/f25-filter.good > /system/etc/f25-filter')
+    sh('cat /data/local/tmp/%s.good > /system/etc/%s' % (conf, conf))
     check('try again', tap('לנסות שוב'))
 
 
@@ -285,17 +320,18 @@ def serve():
 
 def after_reset():
     """a factory reset takes the filter away: the phone asks for it again and nothing else can be done"""
+    package, conf, bad_file, again = FETCHED[KIND]
     server.kill(); server.wait()                         # or it is installed before anybody can look
     sh('pm enable --user 0 org.f25.settings/.EditionHome; settings put global device_provisioned 0; settings put secure user_setup_complete 0'); time.sleep(12)
     sh('stop'); time.sleep(3)                            # so that Android does not write again what is taken away
     sh('rm -f /data/system/device_owner_2.xml /data/system/device_policies.xml /data/system/device_policy_state.xml;'
-       'rm -rf /data/app/*/com.filterphone.app-* /data/data/com.filterphone.app /data/user_de/0/com.filterphone.app; touch /data/system/f25/filter_first /data/system/f25/reset;'
-       'sync')
+       'rm -rf /data/app/*/%s-* /data/data/%s /data/user_de/0/%s; touch /data/system/f25/filter_first /data/system/f25/reset;'
+       'sync' % (package, package, package))
     before, other = wait_restart()
     run('reboot', timeout=20); time.sleep(5)
     check('a restart after the reset', until(other, 90, 2) and booted())
-    check('the filter is gone', not owner() and not sh('pm path com.filterphone.app').strip(), sh('dpm list-owners; pm path com.filterphone.app'))
-    check('the filter is asked for', until(lambda: find('הטלפון הזה נמכר עם סינון', False), 60),
+    check('the filter is gone', not owner() and not there(), sh('dpm list-owners; pm path --user 0 ' + package))
+    check('the filter is asked for', until(lambda: find(again, False), 60),
           front() + str([t for t, c, b in nodes() if t]))
     shot('f4-after-reset')
     sh('input keyevent BACK; sleep 1; input keyevent HOME; sleep 1; input keyevent KEYCODE_APP_SWITCH; sleep 1; cmd statusbar expand-notifications; sleep 1; cmd statusbar expand-settings'); time.sleep(2)
@@ -309,7 +345,7 @@ def after_reset():
         return other() or join_network()
     check('it installs it and restarts', until(goes_on, 180, 3) and booted(), str([t for t, c, b in nodes() if t]) + sh('logcat -d -s f25ed | tail -4; cmd wifi status | head -5'))
     time.sleep(6)
-    check('the filter manages the phone again', owner(), sh('dpm list-owners'))
+    check('the filter manages the phone again' if KIND == 'filter' else 'the shop is there again', owner(), sh('dpm list-owners'))
     check('and the phone can be used', 'Edition' not in front(), front())
     # Android opens no shade before the first questions are answered. The emulator has nobody who asks them, so they are answered here
     sh('settings put global device_provisioned 1; settings put secure user_setup_complete 1'); time.sleep(2)
@@ -348,6 +384,9 @@ def blocks(kind):
         check('nothing is hidden', not h, h)
         check('apps have a network', until(net, 60))             # Wi-Fi may still be connecting
         return
+    if kind == 'store':
+        shop_blocks(r, h, icons)
+        return
     check('no safe mode, no second user of any kind', {'no_safe_boot', 'no_add_user', 'no_add_managed_profile', 'no_add_clone_profile', 'no_add_private_profile'} <= r, r)
     check('no APK files', 'no_install_unknown_sources' in r, r)
     if kind == 'custom':
@@ -376,12 +415,72 @@ def blocks(kind):
     check('the phone does not ask the first questions', sh('settings get global device_provisioned').strip() == '1')
 
 
+def allowed_to_install():
+    return set(sh('cmd appops query-op --user 0 REQUEST_INSTALL_PACKAGES allow').split())
+
+
+def signed_up():
+    """the button of the stand-in is pressed; what does it hold?"""
+    sh('logcat -c'); tap('SIGN UP')
+    return re.findall(r'signed up, name=(.*?) dealer=(.*?)\.', sh('logcat -d -s standin'))
+
+
+def field_says(digits, seconds=30):
+    return until(lambda: find(digits), seconds)
+
+
+def shop_page(digits, name):
+    """the page for new customers opens with the number of the marketer in it, and nobody signs up by themselves"""
+    check('%s: the number of the marketer is in its page' % name, field_says(digits), (front(), texts(), sh('settings get secure enabled_accessibility_services')))
+    shot('k-' + name.replace(' ', '-'))
+    check('%s: nothing was pressed' % name, 'signed up' not in sh('logcat -d -s standin'))
+    check('%s: the customer signs up with it' % name, signed_up() == [('', digits)], sh('logcat -d -s standin'))
+
+
+def shop_blocks(r, h, icons):
+    p = FETCHED['store'][0]
+    check('no safe mode, no second user, no reset', {'no_safe_boot', 'no_add_user', 'no_factory_reset'} <= r, r)
+    check('installing is not blocked', not r & {'no_install_apps', 'no_install_unknown_sources', 'no_install_unknown_sources_globally', 'no_config_wifi'}, r)
+    check("no store of Google's, no browser", 'com.android.vending' in h and not re.search('chrome|browser|vending', ' '.join(icons)), (h, icons))
+    check('the shop is there', there() and p in ' '.join(icons), icons)
+    check('only the shop may install apps', allowed_to_install() == {p}, allowed_to_install())
+    # somebody allows another app to
+    sh('cmd appops set --user 0 com.google.android.gm REQUEST_INSTALL_PACKAGES allow; cmd appops set --user 0 com.google.android.dialer REQUEST_INSTALL_PACKAGES allow')
+    more = allowed_to_install()
+    sh('sh /system/bin/f25ed.sh boot', 90)
+    check('and another one that was allowed is not any more', len(more) > 1 and allowed_to_install() == {p}, (more, allowed_to_install()))
+    sh('am force-stop com.android.settings; am start -a android.settings.MANAGE_UNKNOWN_APP_SOURCES'); time.sleep(3)
+    check('the page that allows it is closed', 'settings' not in front(), front())
+    shot('k-sources')
+    sh('logcat -c; settings put secure user_setup_complete 1; settings put global device_provisioned 1')
+    check('its page opens by itself, once', until(lambda: p in front(), 40), front())
+    shop_page('2468', 'first')
+    # the customer has another marketer: what was typed over the number stays
+    type_number('1357'); time.sleep(4)
+    check('another number that was typed stays', signed_up() == [('', '1357')], texts())
+    service = sh('dumpsys accessibility')
+    check('the service sees only the shop', 'DealerService' in service and re.search(r'DealerService.{0,600}?packageNames: \[?com.shapsplus.kmarket\]?|packageNames.{0,40}com.shapsplus.kmarket', service, re.S), service[:1500])
+    sh('input keyevent HOME')
+
+
+def new_number():
+    """in the menu behind the code: another number for the next customer"""
+    check('the card of the number', tap('מספר המשווק'))
+    type_number('77')
+    shot('k-other-number')
+    check('save', tap('שמירה'))
+    check('it is kept', until(lambda: 'dealer=77' in sh('cat /data/system/f25/edition'), 15), sh('cat /data/system/f25/edition'))
+    check('and the menu is there again', until(lambda: find('Regular phone') or find('טלפון רגיל'), 15), texts())
+    sh('input keyevent HOME; logcat -c; am force-stop com.shapsplus.kmarket; am start -n com.shapsplus.kmarket/.bootact.LoadingActivityDefault'); time.sleep(3)
+    shop_page('77', 'new number')
+
+
 NETWORK = 'Network & internet'
 
 
 def pages(kind):
     """what is blocked is not on any page of the settings, in their search, or in the quick settings"""
-    if kind in ('open', 'custom'):                        # the questions of a new phone are over; until then no settings open
+    if kind in ('open', 'custom', 'store'):               # the questions of a new phone are over; until then no settings open
         sh('settings put global device_provisioned 1; settings put secure user_setup_complete 1')
     n = 's' if kind == KIND else 'o'                      # o: the phone was opened again
     home = walk('-a android.settings.SETTINGS')
@@ -432,6 +531,9 @@ def pages(kind):
     shot('s3-f25')
     check('our settings open', has(f25, 'Speakerphone'), f25)
     check('no calls over Wi-Fi there', 'Wi-Fi calling' not in ' '.join(f25), f25)
+    if kind == 'store':
+        check('the networks are there, the reset is not', NETWORK in home and 'internet' in got and not has(system, 'Reset'), (home, got, system))
+        return
     if kind == 'custom':
         net = walk('-a android.settings.WIRELESS_SETTINGS')
         shot('s5-network')
@@ -513,6 +615,12 @@ def self_check(kind):
     print('after opening three blocks:', page)
     check('it sees what is not blocked', good not in page and 'Not blocked!' in page and any('things are not right' in t for t in page), page)
     sh('sh /system/bin/f25ed.sh boot', 90)
+    if kind == 'store':                                   # no tile is blocked there
+        result(True)
+        page = walk()
+        check('and that it is blocked again', good in page and 'Not blocked!' not in page, page)
+        sh('input keyevent BACK'); time.sleep(1)
+        return
     # a settings app without our change, or a list of tiles that has all of them, is no less a hole
     sh('cmd overlay disable --user 0 com.android.shell:f25_tiles')
     result(True)
@@ -1045,9 +1153,9 @@ def main():
     check('first start', booted(300), sh('logcat -d -s f25ed | tail'))
     ok = until(lambda: 'Edition' in front(), 60)
     check('the choice is on the screen', ok, front())
-    if KIND == 'filter':
+    if KIND in FETCHED:
         serve()
-        run('push', 'filter/f25-filter.good', '/data/local/tmp/f25-filter.good')
+        run('push', 'filter/%s.good' % FETCHED[KIND][1], '/data/local/tmp/%s.good' % FETCHED[KIND][1])
         if not REAL:
             # a new phone knows no network; this one would join its own as soon as Wi-Fi is on
             sh('cmd wifi list-networks | while read -r id rest; do case "$id" in [0-9]*) cmd wifi forget-network $id < /dev/null ;; esac; done;'
@@ -1138,6 +1246,10 @@ def main():
         after_reset()
         crashes()
         return
+    if KIND == 'store':
+        new_number()
+        after_reset()
+        crashes()
     dial(MENU)                                        # its ten minutes may be over by now
     check('the menu once more', until(lambda: 'Edition' in front(), 15), front())
     if choose('open'):

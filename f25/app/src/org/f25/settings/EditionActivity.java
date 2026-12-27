@@ -12,8 +12,11 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.Editable;
+import android.text.InputFilter;
 import android.text.InputType;
 import android.text.TextUtils;
+import android.text.TextWatcher;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -48,8 +51,8 @@ import java.util.regex.Pattern;
  * permission at all, writes no request, and ends with a picture of the phone that would have come out.
  */
 public class EditionActivity extends CardsActivity {
-    static final int OPEN = 1, CUSTOM = 2, MEDIA = 3, KOSHER = 4, FILTERED = 5;
-    static final String FILTER = "filter";
+    static final int OPEN = 1, CUSTOM = 2, MEDIA = 3, KOSHER = 4, FILTERED = 5, SHOP = 6;
+    static final String FILTER = "filter", STORE = "store";
 
     /** the names of the blocks in f25ed.sh, in the groups of the page */
     private static final Object[][] GROUPS = {
@@ -69,14 +72,18 @@ public class EditionActivity extends CardsActivity {
     private static final String PRESET_3 = "no_net no_wifi no_data no_hotspot no_vpn no_play no_apk no_install no_gms no_browser no_accounts no_uninstall no_reset";
     private static final String PRESET_4 = "no_net no_wifi no_data no_hotspot no_vpn no_play no_apk no_install no_gms no_browser no_sms no_camera no_gallery no_recorder no_files no_usb no_accounts no_uninstall no_reset";
 
+    private static final String PRESET_6 = "no_play no_youtube no_search no_reset";
+
     private static final int PAGE_CHOOSE = 0, PAGE_CUSTOM = 1, PAGE_WORKING = 3, PAGE_SURE = 4, PAGE_GET = 5, PAGE_WIFI = 6,
-            PAGE_RESULT = 7, PAGE_SMS = 8;
+            PAGE_RESULT = 7, PAGE_SMS = 8, PAGE_NUMBER = 9;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Map<String, Boolean> picked = new LinkedHashMap<>();
     private final Map<String, Switch> switches = new HashMap<>();
     private int at = PAGE_CHOOSE, edition;
     private boolean noSms;                                   // the kosher phone with a player: with messages or without
+    private String dealer;                                   // the shop for kosher apps: the number of the marketer
+    private boolean onlyNumber;                              // and only that is changed, not the phone
 
     /** a new phone speaks Hebrew before anybody chose a language */
     @Override
@@ -107,7 +114,7 @@ public class EditionActivity extends CardsActivity {
     /** the name of the edition that was chosen for this phone; null where nobody chose */
     static String chosen(Context c) {
         String e = state(c).get("edition");
-        return e != null && e.matches("[1-5]") ? title(c, Integer.parseInt(e)) : null;
+        return e != null && e.matches("[1-6]") ? title(c, Integer.parseInt(e)) : null;
     }
 
     /** is one of these (by their names in f25ed.sh) blocked in this phone? */
@@ -124,21 +131,21 @@ public class EditionActivity extends CardsActivity {
 
     /** the name of a block, as in the list of them */
     static int label(Context c, String item) {
-        return c.getResources().getIdentifier("ed_" + (FILTER.equals(item) ? "item_filter" : item), "string", "org.f25.settings");
+        return c.getResources().getIdentifier("ed_" + (FILTER.equals(item) || STORE.equals(item) ? "item_" + item : item), "string", "org.f25.settings");
     }
 
     static String title(Context c, int edition) {
-        int[] t = {R.string.ed_open, R.string.ed_open, R.string.ed_custom, R.string.ed_media, R.string.ed_kosher, R.string.ed_filter};
+        int[] t = {R.string.ed_open, R.string.ed_open, R.string.ed_custom, R.string.ed_media, R.string.ed_kosher, R.string.ed_filter, R.string.ed_store};
         return c.getString(t[Math.max(0, Math.min(t.length - 1, edition))]);
     }
 
     private static int colour(int edition) {
-        return new int[]{0xFF1E8E3E, 0xFF1E8E3E, 0xFF1A73E8, 0xFFE37400, 0xFF5F6368, 0xFF00838F}[edition];
+        return new int[]{0xFF1E8E3E, 0xFF1E8E3E, 0xFF1A73E8, 0xFFE37400, 0xFF5F6368, 0xFF00838F, 0xFF7B1FA2}[edition];
     }
 
     private static int icon(int edition) {
         return new int[]{R.drawable.ic_ed_open, R.drawable.ic_ed_open, R.drawable.ic_ed_custom, R.drawable.ic_ed_media, R.drawable.ic_ed_kosher,
-                R.drawable.ic_ed_filter}[edition];
+                R.drawable.ic_ed_filter, R.drawable.ic_ed_store}[edition];
     }
 
     @Override
@@ -151,6 +158,8 @@ public class EditionActivity extends CardsActivity {
             at = b.getInt("at");
             edition = b.getInt("edition");
             noSms = b.getBoolean("noSms");
+            dealer = b.getString("dealer");
+            onlyNumber = b.getBoolean("onlyNumber");
             for (String k : picked.keySet()) picked.put(k, b.getBoolean(k));
         }
         if (again()) at = PAGE_GET;
@@ -166,6 +175,8 @@ public class EditionActivity extends CardsActivity {
         b.putInt("at", at);
         b.putInt("edition", edition);
         b.putBoolean("noSms", noSms);
+        b.putString("dealer", dealer);
+        b.putBoolean("onlyNumber", onlyNumber);
         for (Map.Entry<String, Boolean> e : picked.entrySet()) b.putBoolean(e.getKey(), e.getValue());
     }
 
@@ -177,6 +188,9 @@ public class EditionActivity extends CardsActivity {
                 break;
             case PAGE_SMS:
                 sms();
+                break;
+            case PAGE_NUMBER:
+                number();
                 break;
             case PAGE_SURE:
                 sure();
@@ -203,7 +217,7 @@ public class EditionActivity extends CardsActivity {
         rebuildFromTop();
     }
 
-    // ---------------------------------------------------------------- the five phones
+    // ---------------------------------------------------------------- the six phones
 
     private void choose() {
         if (demo(this)) {
@@ -221,9 +235,17 @@ public class EditionActivity extends CardsActivity {
         page.addView(s);
         phone(OPEN, R.string.ed_open_sum);
         if (canFilter()) phone(FILTERED, R.string.ed_filter_sum);
+        if (demo(this) || STORE_FILE.exists()) phone(SHOP, R.string.ed_store_sum);
         phone(CUSTOM, R.string.ed_custom_sum);
         phone(MEDIA, R.string.ed_media_sum);
         phone(KOSHER, R.string.ed_kosher_sum);
+        if (!fresh(this) && now() == SHOP) {
+            String n = DealerService.number(this);
+            tile(R.drawable.ic_ed_store, colour(SHOP), getString(R.string.ed_dealer), n.isEmpty() ? getString(R.string.ed_dealer_none) : getString(R.string.ed_dealer_now, n), v -> {
+                onlyNumber = true;
+                go(PAGE_NUMBER);
+            });
+        }
         // the shop is here, by its code: it can see that the phone is what it should be
         if (!fresh(this) && now() > 0) {
             tile(R.drawable.ic_ed_done, 0xFF5F6368, getString(R.string.ck_title), getString(R.string.ck_sum), v -> startActivity(new Intent(this, CheckActivity.class)));
@@ -231,7 +253,7 @@ public class EditionActivity extends CardsActivity {
     }
 
     private boolean canFilter() {
-        return demo(this) || new File("/system/etc/f25-filter").exists();
+        return demo(this) || FILTER_FILE.exists();
     }
 
     private int now() {
@@ -247,6 +269,10 @@ public class EditionActivity extends CardsActivity {
             edition = which;
             if (which == CUSTOM) go(PAGE_CUSTOM);
             else if (which == MEDIA) go(PAGE_SMS);
+            else if (which == SHOP) {
+                onlyNumber = false;
+                go(PAGE_NUMBER);
+            }
             else next();
         });
     }
@@ -288,9 +314,47 @@ public class EditionActivity extends CardsActivity {
         big(buttons(), R.string.ed_back, false, v -> go(PAGE_CHOOSE));
     }
 
+    /**
+     * The number of the marketer: who signs up on this phone is signed up as a customer of this marketer. DealerService writes
+     * it into the page of the shop for kosher apps.
+     */
+    private void number() {
+        heading(R.string.ed_dealer, R.string.ed_dealer_ask);
+        card(0);
+        if (dealer == null) dealer = DealerService.number(this);
+        final EditText e = new EditText(this);
+        e.setInputType(InputType.TYPE_CLASS_NUMBER);
+        e.setFilters(new InputFilter[]{new InputFilter.LengthFilter(4)});      // the shop takes a longer one for the code of a friend
+        e.setTextDirection(View.TEXT_DIRECTION_LTR);
+        e.setGravity(Gravity.CENTER);
+        e.setTextSize(30);
+        e.setText(dealer);
+        e.setSelection(dealer.length());
+        e.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) { }
+            @Override public void afterTextChanged(Editable s) { dealer = s.toString(); }
+        });
+        root.addView(e, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        note(getString(R.string.ed_dealer_note));
+        LinearLayout bar = buttons();
+        big(bar, R.string.ed_back, false, v -> go(PAGE_CHOOSE));
+        big(bar, onlyNumber ? R.string.ed_dealer_save : R.string.ed_next, true, v -> {
+            if (!onlyNumber) {
+                next();
+                return;
+            }
+            DealerService.again(this);
+            ask("act", "dealer", "dealer", dealer);
+            Toast.makeText(this, R.string.ed_dealer_saved, Toast.LENGTH_LONG).show();
+            handler.postDelayed(() -> { if (at == PAGE_NUMBER) go(PAGE_CHOOSE); }, 1500);
+        });
+        e.requestFocus();
+    }
+
     /** the page before the decision */
     private int before() {
-        return edition == CUSTOM ? PAGE_CUSTOM : edition == MEDIA ? PAGE_SMS : PAGE_CHOOSE;
+        return edition == CUSTOM ? PAGE_CUSTOM : edition == MEDIA ? PAGE_SMS : edition == SHOP ? PAGE_NUMBER : PAGE_CHOOSE;
     }
 
     // ---------------------------------------------------------------- blocking by choice
@@ -351,6 +415,7 @@ public class EditionActivity extends CardsActivity {
         List<String> all = new ArrayList<>();
         if (edition == MEDIA || edition == KOSHER) all.addAll(Arrays.asList((edition == MEDIA ? PRESET_3 : PRESET_4).split(" ")));
         if (edition == MEDIA && noSms) all.add("no_sms");
+        if (edition == SHOP) all.addAll(Arrays.asList(PRESET_6.split(" ")));
         if (edition == CUSTOM) for (Map.Entry<String, Boolean> e : picked.entrySet()) if (e.getValue() && !FILTER.equals(e.getKey())) all.add(e.getKey());
         List<String> out = new ArrayList<>(all);
         for (String[] c : COVERS) if (all.contains(c[0])) for (int i = 1; i < c.length; i++) out.remove(c[i]);
@@ -385,7 +450,7 @@ public class EditionActivity extends CardsActivity {
         LinearLayout bar = buttons();
         big(bar, R.string.ed_back, false, v -> go(before()));
         big(bar, R.string.ed_yes, true, v -> {
-            if (filtered()) {
+            if (filtered() || edition == SHOP) {
                 step = "";
                 go(PAGE_GET);
             } else send();
@@ -397,6 +462,7 @@ public class EditionActivity extends CardsActivity {
         card(R.string.ed_blocked);
         List<String> out = blocked();
         if (filtered()) out.add(0, FILTER);
+        if (edition == SHOP) out.add(0, STORE);
         if (out.isEmpty()) note(getString(R.string.ed_nothing_blocked));
         for (String item : out) {
             LinearLayout row = new LinearLayout(this);
@@ -404,7 +470,7 @@ public class EditionActivity extends CardsActivity {
             row.setPadding(0, dp(4), 0, dp(4));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(22), dp(22));
             lp.setMarginEnd(dp(12));
-            row.addView(badge(FILTER.equals(item) ? R.drawable.ic_ed_filter : R.drawable.ic_ed_lock, FILTER.equals(item) ? colour(FILTERED) : colour(edition), 22), lp);
+            row.addView(badge(FILTER.equals(item) ? R.drawable.ic_ed_filter : STORE.equals(item) ? R.drawable.ic_ed_store : R.drawable.ic_ed_lock, FILTER.equals(item) ? colour(FILTERED) : colour(edition), 22), lp);
             row.addView(text(getString(label(item)), 15, false, primary));
             root.addView(row);
         }
@@ -422,6 +488,10 @@ public class EditionActivity extends CardsActivity {
         m.put("want", String.valueOf(edition));
         if (edition == CUSTOM) for (Map.Entry<String, Boolean> e : picked.entrySet()) if (e.getValue()) m.put(e.getKey(), "1");
         if (edition == MEDIA && noSms) m.put("no_sms", "1");
+        if (edition == SHOP) {
+            m.put("dealer", dealer);
+            DealerService.again(this);
+        }
         ask(m);
         handler.postDelayed(watch, 500);
     }
@@ -461,7 +531,7 @@ public class EditionActivity extends CardsActivity {
             if (no || ++waited > 120 && !"working".equals(phase) && !"restarting".equals(phase)) {
                 waited = 0;
                 int why = "refused".equals(phase) ? R.string.ed_refused : "filter_on".equals(phase) ? R.string.ed_filter_on
-                        : !"filter_failed".equals(phase) ? R.string.ed_failed : "accounts".equals(m.get("why")) ? R.string.ed_accounts : R.string.ed_filter_failed;
+                        : !"filter_failed".equals(phase) ? R.string.ed_failed : "accounts".equals(m.get("why")) ? R.string.ed_accounts : shop() ? R.string.ed_store_failed : R.string.ed_filter_failed;
                 go(again() ? PAGE_GET : PAGE_CHOOSE);
                 new AlertDialog.Builder(EditionActivity.this).setMessage(why).setPositiveButton(android.R.string.ok, null).show();
                 return;
@@ -470,7 +540,9 @@ public class EditionActivity extends CardsActivity {
         }
     };
 
-    // ---------------------------------------------------------------- the filter: f25ed.sh downloads and installs it
+    // ---------------------------------------------------------------- the filter, or the shop for kosher apps: f25ed.sh downloads and installs it
+
+    static final File STORE_FILE = new File("/system/etc/f25-store"), FILTER_FILE = new File("/system/etc/f25-filter");
 
     private static final String[] STEPS = {"offline", "downloading", "checking", "installing"};
     private String step = "", why = "";
@@ -483,11 +555,19 @@ public class EditionActivity extends CardsActivity {
         return "1".equals(m.get("filter_first")) && !"open".equals(m.get("phase"));      // the shop's code opens the choice
     }
 
+    /** is it the shop for kosher apps, and not the filter? */
+    private boolean shop() {
+        return again() ? "1".equals(state(this).get(STORE)) : edition == SHOP;
+    }
+
     private void get() {
-        heading(R.string.ed_get, again() ? R.string.ed_get_again : R.string.ed_get_sum);
+        boolean shop = shop();
+        heading(shop ? R.string.ed_get_store : R.string.ed_get, shop ? again() ? R.string.ed_get_store_again : R.string.ed_get_store_sum
+                : again() ? R.string.ed_get_again : R.string.ed_get_sum);
         card(0);
         int now = Math.max(0, Arrays.asList(STEPS).indexOf(step));
-        int[] names = {R.string.ed_step_net, R.string.ed_step_get, R.string.ed_step_check, R.string.ed_step_put};
+        int[] names = {R.string.ed_step_net, R.string.ed_step_get, shop ? R.string.ed_step_check_store : R.string.ed_step_check,
+                shop ? R.string.ed_step_put_store : R.string.ed_step_put};
         for (int i = 0; i < names.length; i++) {
             LinearLayout row = new LinearLayout(this);
             row.setGravity(Gravity.CENTER_VERTICAL);
@@ -507,7 +587,7 @@ public class EditionActivity extends CardsActivity {
             root.addView(row);
         }
         if ("error".equals(step)) {
-            note(getString("bad".equals(why) ? R.string.ed_bad_file : R.string.ed_failed));
+            note(getString(!"bad".equals(why) ? R.string.ed_failed : shop ? R.string.ed_bad_store : R.string.ed_bad_file));
             wide(R.string.ed_try_again, v -> fetch());
         } else if ("offline".equals(step) && !demo(this)) {
             note(getString(R.string.ed_no_net_now));
@@ -536,7 +616,7 @@ public class EditionActivity extends CardsActivity {
         percent = 0;
         if (!demo(this)) {
             Conf.file(this, "filter").delete();
-            ask("act", "filter_get");
+            ask("act", "filter_get", "from", shop() ? STORE : FILTER);
         }
         handler.removeCallbacks(look);
         handler.postDelayed(look, 700);
@@ -601,9 +681,9 @@ public class EditionActivity extends CardsActivity {
         return s != null && s.matches("[0-9]{1,3}") ? Integer.parseInt(s) : 0;
     }
 
-    /** signed by the maker of the filter, whose certificate the builder of the system wrote into f25-filter */
+    /** signed by its maker, whose certificate the builder of the system wrote into f25-filter or f25-store */
     private boolean genuine(File apk) {
-        Map<String, String> want = MainActivity.readKv(new File("/system/etc/f25-filter"));
+        Map<String, String> want = MainActivity.readKv(shop() ? STORE_FILE : FILTER_FILE);
         PackageInfo p = getPackageManager().getPackageArchiveInfo(apk.getPath(), PackageManager.GET_SIGNING_CERTIFICATES);
         if (p == null || p.signingInfo == null || !p.packageName.equals(want.get("package"))) return false;
         Signature[] by = p.signingInfo.getApkContentsSigners();
@@ -696,13 +776,13 @@ public class EditionActivity extends CardsActivity {
         if (edition == KOSHER) return KOSHER_APPS.contains(" " + p + " ");
         if (edition == MEDIA && noSms && p.contains("messaging")) return false;
         if (edition == MEDIA) return (KOSHER_APPS + MEDIA_APPS).contains(" " + p + " ");
-        if (edition != CUSTOM) return true;
+        if (edition != CUSTOM && edition != SHOP) return true;
         String[][] gone = {
                 {"no_play", "com.android.vending"}, {"no_youtube", ".youtube"}, {"no_search", "googlequicksearchbox", "apps.bard", "searchlite"},
                 {"no_browser", "chrome", "browser", "firefox", "jelly", "opera"}, {"no_camera", "camera", "aperture"},
                 {"no_gallery", "apps.photos", "gallery", "glimpse"}, {"no_recorder", "recorder"}, {"no_files", "documentsui"}, {"no_sms", "messaging"},
         };
-        for (String[] g : gone) if (picked.get(g[0])) for (int i = 1; i < g.length; i++) if (p.contains(g[i])) return false;
+        for (String[] g : gone) if (edition == SHOP ? (PRESET_6 + " no_browser").contains(g[0]) : picked.get(g[0])) for (int i = 1; i < g.length; i++) if (p.contains(g[i])) return false;
         return true;
     }
 
@@ -729,6 +809,7 @@ public class EditionActivity extends CardsActivity {
         }
         List<View> cells = new ArrayList<>();
         if (filtered()) cells.add(cell(badge(R.drawable.ic_ed_filter, colour(FILTERED), 42), "FilterPhone"));
+        if (edition == SHOP) cells.add(cell(badge(R.drawable.ic_ed_store, colour(SHOP), 42), getString(R.string.ed_store_name)));
         boolean player = edition == MEDIA || edition == CUSTOM && (picked.get("no_play") || picked.get("no_install"));      // as player() in f25ed.sh
         if (player) cells.add(cell(badge(R.drawable.ic_note, colour(MEDIA), 42), getString(R.string.player)));
         for (Map.Entry<String, ResolveInfo> e : apps.entrySet()) {
@@ -795,7 +876,7 @@ public class EditionActivity extends CardsActivity {
         else if (at == PAGE_WIFI) go(PAGE_GET);
         else if (at == PAGE_GET) {
             if (!again()) stop();                            // after a reset the filter comes first
-        } else if (at == PAGE_CUSTOM || at == PAGE_SMS || at == PAGE_RESULT) go(PAGE_CHOOSE);
+        } else if (at == PAGE_CUSTOM || at == PAGE_SMS || at == PAGE_NUMBER || at == PAGE_RESULT) go(PAGE_CHOOSE);
         else if (!fresh(this) || demo(this)) finish();       // a new phone has nowhere to go back to
     }
 

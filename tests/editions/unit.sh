@@ -60,7 +60,7 @@ off() { for k in "$@"; do if grep -q "\.$k\$" "$W/sys/f25/parts" 2> /dev/null; t
 debug() { grep -c 'setprop persist.sys.usb.config none' "$W/calls"; }
 said() { grep -o 'SAY --es what [a-z_]* --ei n [0-9]*' "$W/calls" | tail -1 | sed 's/.*what //;s/ --ei n / /'; }
 last() { grep "set-user-restriction --user 0 $1 " "$W/calls" | tail -1 | grep -o '.$'; }
-new() { rm -rf "$W/sys" "$W/sys."* "$W/keep" "$W/app" "$W/calls" "$W/set" "$W/ims"; mkdir -p "$W/sys" "$W/keep" "$W/app"; started 1; export F25ED_SYS=$W/sys F25ED_KEEP=$W/keep/f25 F25ED_DIR=$W/app F25ED_FILTER=$W/filter F25ED_NEW=$W/none; }
+new() { rm -rf "$W/sys" "$W/sys."* "$W/keep" "$W/app" "$W/calls" "$W/set" "$W/ims"; mkdir -p "$W/sys" "$W/keep" "$W/app"; started 1; export F25ED_SYS=$W/sys F25ED_KEEP=$W/keep/f25 F25ED_DIR=$W/app F25ED_FILTER=$W/filter F25ED_STORE=$W/store F25ED_NEW=$W/none; }
 ed() { $SH "$ED" "$@" 2> /dev/null; }
 is() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: \"$2\" instead of \"$3\""; bad=1; fi; }
 edition() { ed show | sed -n 's/^edition //p'; }
@@ -246,6 +246,7 @@ J=$(dirname "$ED")/../../app/src/org/f25/settings/EditionActivity.java
 for n in 3 4; do
     is "the app and the engine agree on edition $n" "$(sed -n "s/.*PRESET_$n = \"\(.*\)\";/\1/p" "$J")" "$(sed -n "s/^ *$n) echo \"\(no_net .*\)\" ;;/\1/p" "$ED")"
 done
+is "the app and the engine agree on the edition with the shop for kosher apps" "store $(sed -n "s/.*PRESET_6 = \"\(.*\)\";/\1/p" "$J")" "$(sed -n 's/^ *6) echo "\(store .*\)" ;;/\1/p' "$ED")"
 for i in $(sed -n '/^ITEMS=/,/"$/p' "$ED" | tr -d '"' | sed 's/ITEMS=//'); do grep -q "\"$i\"" "$J" || { echo "FAIL the page does not offer $i"; bad=1; }; done
 
 # the filter: downloaded as its list says, installed as the manager or not at all
@@ -274,6 +275,34 @@ ask act=choose want=5
 is "with accounts there is no manager and nothing changes" "$(state fresh) $(state phase) $(state why)" "1 filter_failed accounts"
 list "$(printf '%064d' 1)"; ed filter-get
 is "a damaged file is thrown away" "$(step step) $(step why) $(ls "$W/sys/f25" | grep -c apk)" "error sum 0"
+
+# the shop for kosher apps: no list of files on its site, the number of the marketer, and nobody else installs apps
+printf 'the shop itself' > "$W/web/S.apk"; rm -f "${W:?}/owner"
+printf 'url=file://%s\nfile=S.apk\npackage=a.shop\ncert=00\nopen=a.shop/.Main\nfield=a.shop:id/friend\n' "$W/web" > "$W/store"
+cp "$W/bin/cmd" "$W/cmd.was"; sed -i 's|^case "$1 $2" in|&\n    "appops query-op") printf "a.shop\\na.browser\\n" ;;|' "$W/bin/cmd"
+FILLER=org.f25.settings/org.f25.settings.DealerService
+new; ed early; ed boot; ed filter-get store
+is "the shop is downloaded, without a list" "$(step step) $(cat "$W/app/filter.apk")" "ready the shop itself"
+ask act=choose want=6 dealer=2468
+is "a phone with the shop" "$(edition) $(state store) $(state dealer) $(cat "$W/installed")" "6 1 2468 the shop itself"
+is "Google's store is hidden, the reset is closed, installing is open" "$(grep -c 'pm hide --user 0 com.android.vending' "$W/calls") $(last no_factory_reset)$(last no_install_apps)$(last no_install_unknown_sources)" "1 100"
+is "only the shop may install" "$(grep 'appops set.*REQUEST_INSTALL' "$W/calls" | sed 's/.*--user 0 //' | sort -u | tr '\n' ',')" "a.browser REQUEST_INSTALL_PACKAGES default,a.shop REQUEST_INSTALL_PACKAGES allow,"
+is "nothing writes the number before the page is shown" "$(cat "$W/set/enabled_accessibility_services" 2> /dev/null)" ""
+mkdir -p "$W/set"; echo 1 > "$W/set/user_setup_complete"; echo a.reader/.Service > "$W/set/enabled_accessibility_services"; ls "$W/sys/f25" | grep -c filter_open > "$W/x"; ed boot; sleep 7
+is "the page of the shop opens, once" "$(cat "$W/x") $(grep -c 'am start --user 0 -n a.shop/.Main' "$W/calls") $(ls "$W/sys/f25" | grep -c filter_open)" "1 1 0"
+is "with the service that writes it, beside those that were there" "$(cat "$W/set/enabled_accessibility_services")" "a.reader/.Service:$FILLER"
+ask act=dealer dealer=1357; is "no other number without the code" "$(state dealer)" 2468
+code $MENU; ask act=dealer dealer=1357; is "another number by the code" "$(edition) $(state dealer) $(state phase) $(cat "$W/set/enabled_accessibility_services")" "6 1357 open a.reader/.Service:$FILLER"
+ask act=dealer 'dealer=12;3'; is "a number is only digits" "$(state dealer)" ""
+ask act=dealer dealer=12345; is "and four of them at most" "$(state dealer)" ""
+ask act=dealer dealer=77
+rm -rf "${W:?}/sys" "${W:?}/app"; mkdir "$W/sys" "$W/app"; ed early; ed boot
+is "after a factory reset the shop comes first, and the number stayed" "$(edition) $(state filter_first) $(state dealer)" "6 1 77"
+ed filter-get store; rm -f "$W/installed"; ask act=filter_again
+is "then the phone goes on, with the shop" "$(state filter_first)$(state phase) $(cat "$W/installed")" "restarting the shop itself"
+code $MENU; ask act=choose want=2 store=1 no_wifi=1; is "it is no block that can be chosen by itself" "$(edition) $(state store) $(state no_wifi)" "2  1"
+code $MENU; ask act=choose want=6; is "without a number there is none" "$(edition) $(state dealer)" "6 "
+cp "$W/cmd.was" "$W/bin/cmd"
 
 # the apps that the seller put in: installed in the editions they are for, again after a factory reset, and never lost by an update
 cat > "$W/bin/pm" <<'E'

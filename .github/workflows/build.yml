@@ -137,6 +137,7 @@ jobs:
         if: steps.go.outputs.run == 'true'
         env:
           F25_CODES: ${{ secrets.F25_CODES }}
+          F25_DEALER: ${{ secrets.F25_DEALER }}
           DRY: ${{ inputs.dry_run }}
         run: |
           sudo apt-get install -y -qq e2fsprogs >/dev/null
@@ -273,6 +274,10 @@ jobs:
           fi
           echo "f25/system/bin/f25ed.sh /system/bin/f25ed.sh 0755" >> inject.list
           echo "f25/system/etc/f25-filter /system/etc/f25-filter 0644" >> inject.list
+          # the shop for kosher apps; the number of the marketer is the builder's (a secret of the repository, or typed on the phone)
+          cp f25/system/etc/f25-store extra/f25-store
+          case "$F25_DEALER" in ''|*[!0-9]*|?????*) ;; *) echo "dealer=$F25_DEALER" >> extra/f25-store ;; esac
+          echo "extra/f25-store /system/etc/f25-store 0644" >> inject.list
           # Pixel build fingerprint for the built-in, process-scoped Play Integrity fix (f25d turns it on per device).
           # So a fresh flash is certified out of the box with a CURRENT beta, bake the root f25-pif.json that the
           # daily "Refresh Play Integrity fingerprint" workflow keeps up to date; on the phone f25d pif_sync then

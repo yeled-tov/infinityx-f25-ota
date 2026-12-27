@@ -638,4 +638,23 @@
     <string name="rh_all">להסתיר מכל האפליקציות</string>
     <string name="rh_from">ממי להסתיר</string>
     <string name="rh_uses">האפליקציה הזאת קיבלה הרשאת רוט. אם מסתירים ממנה, ההרשאה תפסיק לעבוד.</string>
+    <string name="ed_store">חנות כשר פליי</string>
+    <string name="ed_store_sum">מתקינים רק אפליקציות מכשר פליי, במקום Google Play. מותקן לבד, עם מספר המשווק שלכם</string>
+    <string name="ed_store_name">כשר פליי</string>
+    <string name="ed_item_store">אפליקציות רק מכשר פליי</string>
+    <string name="ed_dealer">מספר המשווק</string>
+    <string name="ed_dealer_ask">המספר של המשווק אצל כשר פליי, עד 4 ספרות</string>
+    <string name="ed_dealer_note">הוא נכתב לבד בדף ההרשמה של כשר פליי, בשדה של קוד חבר. בלי מספר השדה נשאר ריק.</string>
+    <string name="ed_dealer_now">עכשיו: %1$s. לחיצה משנה אותו להרשמה הבאה</string>
+    <string name="ed_dealer_none">עדיין לא הוגדר מספר</string>
+    <string name="ed_dealer_save">שמירה</string>
+    <string name="ed_dealer_saved">המספר נשמר. הוא ייכתב בפעם הבאה שדף ההרשמה ייפתח.</string>
+    <string name="ed_get_store">מתקין את כשר פליי</string>
+    <string name="ed_get_store_sum">כשר פליי יורד מהאתר של החברה</string>
+    <string name="ed_get_store_again">הטלפון הזה נמכר עם כשר פליי. אחרי איפוס צריך להתקין אותו מחדש.</string>
+    <string name="ed_step_check_store">בדיקה שזה כשר פליי המקורי</string>
+    <string name="ed_step_put_store">התקנה</string>
+    <string name="ed_bad_store">הקובץ הוא לא כשר פליי המקורי, ולכן הוא לא הותקן.</string>
+    <string name="ed_store_failed">כשר פליי לא הותקן. שום דבר לא השתנה.</string>
+    <string name="dealer_service">כותב את מספר המשווק בדף ההרשמה של כשר פליי, ונכבה לבד אחרי יום. לא רואה אף אפליקציה אחרת.</string>
 </resources>

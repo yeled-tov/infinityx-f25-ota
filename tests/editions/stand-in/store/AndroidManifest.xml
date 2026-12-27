@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- stands in for the shop for kosher apps on the emulator: the same names and the same page for new customers. It sends nothing -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.shapsplus.kmarket" android:versionCode="1" android:versionName="test">
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <application android:label="Store stand-in">
+        <activity android:name=".bootact.LoadingActivityDefault" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity android:name=".UniRegActivity" android:exported="false" android:windowSoftInputMode="stateHidden" />
+    </application>
+</manifest>

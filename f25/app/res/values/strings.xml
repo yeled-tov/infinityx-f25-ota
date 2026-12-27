@@ -636,4 +636,23 @@
     <string name="rh_all">Hide from all apps</string>
     <string name="rh_from">Hide from</string>
     <string name="rh_uses">This app was allowed to use root. If root is hidden from it, that stops working.</string>
+    <string name="ed_store">KosherPlay store</string>
+    <string name="ed_store_sum">Apps come only from KosherPlay, instead of Google Play. It installs itself, with your marketer number</string>
+    <string name="ed_store_name">KosherPlay</string>
+    <string name="ed_item_store">Apps only from KosherPlay</string>
+    <string name="ed_dealer">Marketer number</string>
+    <string name="ed_dealer_ask">The number of the marketer at KosherPlay, up to 4 digits</string>
+    <string name="ed_dealer_note">It is written by itself into the page where customers sign up, in the field for a friend\'s code. Without a number the field stays empty.</string>
+    <string name="ed_dealer_now">Now: %1$s. Tap to change it for the next sign-up</string>
+    <string name="ed_dealer_none">No number yet</string>
+    <string name="ed_dealer_save">Save</string>
+    <string name="ed_dealer_saved">Saved. It is written the next time the sign-up page opens.</string>
+    <string name="ed_get_store">Installing KosherPlay</string>
+    <string name="ed_get_store_sum">KosherPlay is downloaded from the site of its company</string>
+    <string name="ed_get_store_again">This phone was sold with KosherPlay. After a reset it has to be installed again.</string>
+    <string name="ed_step_check_store">Checking that it is the real KosherPlay</string>
+    <string name="ed_step_put_store">Installing</string>
+    <string name="ed_bad_store">The file is not the real KosherPlay, so it was not installed.</string>
+    <string name="ed_store_failed">KosherPlay could not be installed. Nothing was changed.</string>
+    <string name="dealer_service">Writes the marketer number into the sign-up page of KosherPlay, and switches itself off after a day. It sees no other app.</string>
 </resources>

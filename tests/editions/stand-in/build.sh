@@ -1,15 +1,20 @@
 #!/bin/bash
-# the stand-in filter and the list of its files, as the download page of the real one has them. usage: build.sh OUT_DIR KEY.pk8 CERT.pem
+# the stand-in filter and the list of its files, as the download page of the real one has them; and the stand-in shop. usage: build.sh OUT_DIR KEY.pk8 CERT.pem
 set -euo pipefail
 mkdir -p "$1"; OUT=$(cd "$1" && pwd); KEY=$(realpath "$2"); CERT=$(realpath "$3"); cd "$(dirname "$0")"
 BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1); JAR=$(ls "$ANDROID_HOME"/platforms/android-*/android.jar | sort -V | tail -1)
-W=$(mktemp -d); mkdir "$W/c"
-"$BT/aapt2" compile --dir res -o "$W/res.zip"
-"$BT/aapt2" link -o "$W/a.apk" -I "$JAR" --manifest AndroidManifest.xml --min-sdk-version 30 --target-sdk-version 35 "$W/res.zip"
-javac -nowarn -source 8 -target 8 -bootclasspath "$JAR" -d "$W/c" src/*.java 2> /dev/null
-"$BT/d8" --release --min-api 30 --lib "$JAR" --output "$W" $(find "$W/c" -name '*.class')
-(cd "$W" && zip -q a.apk classes.dex); "$BT/zipalign" -p -f 4 "$W/a.apk" "$W/b.apk"
-"$BT/apksigner" sign --v4-signing-enabled false --key "$KEY" --cert "$CERT" --out "$OUT/FilterPhone.apk" "$W/b.apk"
+make() {      # FOLDER FILE
+    W=$(mktemp -d); mkdir "$W/c"
+    "$BT/aapt2" compile --dir "$1/res" -o "$W/res.zip"
+    "$BT/aapt2" link -o "$W/a.apk" -I "$JAR" --manifest "$1/AndroidManifest.xml" --min-sdk-version 30 --target-sdk-version 33 "$W/res.zip"
+    # (a lambda needs a class that is not in android.jar)
+    javac -nowarn -source 8 -target 8 -cp "$JAR" -d "$W/c" "$1"/src/*.java 2> "$W/err" || { cat "$W/err"; exit 1; }
+    "$BT/d8" --release --min-api 30 --lib "$JAR" --output "$W" $(find "$W/c" -name '*.class')
+    (cd "$W" && zip -q a.apk classes.dex); "$BT/zipalign" -p -f 4 "$W/a.apk" "$W/b.apk"
+    "$BT/apksigner" sign --v4-signing-enabled false --key "$KEY" --cert "$CERT" --out "$OUT/$2" "$W/b.apk"
+}
+make . FilterPhone.apk
+make store kosherplay1.apk
 sum=$(sha256sum "$OUT/FilterPhone.apk" | cut -c1-64); size=$(stat -c %s "$OUT/FilterPhone.apk")
 cat > "$OUT/FilterPhone.json" <<J
 {
@@ -33,4 +38,6 @@ J
 cert=$(openssl x509 -in "$CERT" -outform DER | sha256sum | cut -c1-64)
 sed -e 's#^url=.*#url=http://10.0.2.2:8098#' -e "s#^cert=.*#cert=$cert#" ../../../f25/system/etc/f25-filter > "$OUT/f25-filter.good"
 sed -e 's#^url=.*#url=http://10.0.2.2:8098#' ../../../f25/system/etc/f25-filter > "$OUT/f25-filter"      # expects the real one's signature
-cat "$OUT/f25-filter.good"; ls -l "$OUT"
+sed -e 's#^url=.*#url=http://10.0.2.2:8098#' -e "s#^cert=.*#cert=$cert#" ../../../f25/system/etc/f25-store > "$OUT/f25-store.good"
+sed -e 's#^url=.*#url=http://10.0.2.2:8098#' ../../../f25/system/etc/f25-store > "$OUT/f25-store"
+cat "$OUT/f25-filter.good" "$OUT/f25-store.good"; ls -l "$OUT"

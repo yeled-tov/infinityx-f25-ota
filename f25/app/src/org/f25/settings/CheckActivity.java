@@ -154,6 +154,7 @@ public class CheckActivity extends CardsActivity {
     private boolean holds(String item) {
         switch (item) {
             case EditionActivity.FILTER: return says("filter");
+            case EditionActivity.STORE: return says("store");
             case "no_net": return !reached && says("wall");
             case "no_wifi": return restricted("no_config_wifi", "no_change_wifi_state") && off(Settings.Global.WIFI_ON) && says("wall") && !"0".equals(facts.get("chip"));
             case "no_data": return MobileData.isLocked(this) && !MobileData.isOn(this) && says("wall");
@@ -205,7 +206,7 @@ public class CheckActivity extends CardsActivity {
         LinearLayout top = root;                           // filled at the end, when everything was looked at
 
         List<String> items = new ArrayList<>();
-        for (String k : chosen.keySet()) if ((k.startsWith("no_") || k.equals(EditionActivity.FILTER)) && "1".equals(chosen.get(k))) items.add(k);
+        for (String k : chosen.keySet()) if ((k.startsWith("no_") || k.equals(EditionActivity.FILTER) || k.equals(EditionActivity.STORE)) && "1".equals(chosen.get(k))) items.add(k);
         if (!items.isEmpty()) card(R.string.ed_blocked);
         for (String item : items) {
             boolean ok = holds(item);
