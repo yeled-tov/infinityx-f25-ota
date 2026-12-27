@@ -355,9 +355,9 @@ namespace F25Flasher
         }
         void Again(Flasher f, TimeSpan took, int count)
         {
-            f.Later = false; Store.Step p = Filling("מחזיר לטלפון את מה שנשמר", "הטלפון נשאר מחובר בכבל.", delegate { f.Later = true; });
+            Store.Step p = Filling("מחזיר לטלפון את מה שנשמר", "הטלפון נשאר מחובר בכבל.", delegate { f.Later = true; }); int mine = turn;
             f.Say = delegate(int i, double part, string text) { p(i == Flasher.Wake ? "מחכה לטלפון…" : text, i == Flasher.Wake ? 0 : part, i == Flasher.Wake ? text : ""); };
-            Work(f.GiveBack, delegate { Calm(); Finished(true, took, count, f); }, delegate(Trouble t) { Calm(); Wrong(t, Begin); });
+            Work(delegate { f.GiveBack(delegate { return mine != turn; }); }, delegate { Calm(); Finished(true, took, count, f); }, delegate(Trouble t) { Calm(); Wrong(t, Begin); });
         }
     }
 }

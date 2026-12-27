@@ -79,7 +79,7 @@ namespace F25Flasher
             Back.Fixed = 1000; Untick("keep-google"); Says("אין מספיק מקום במחשב"); Yes("then it does not go on", !Find("next").IsEnabled, ""); Shot("keep-no-room"); Back.Fixed = -1; Press("keep-google"); Untick("keep-calls");
             Press("next"); Says("הצריבה מוחקת את מה שלא נשמר"); Says("אנשי קשר, אנשי קשר מחשבון גוגל, הודעות SMS, תמונות וסרטונים"); Shot("keep-agree"); go();
             Says("שומר במחשב את מה שסומן"); Shot("keeping"); Says("ההפעלה הראשונה לוקחת כמה דקות", 60); Shot("keep-waiting"); Yes("it can wait for another time", Find("later") != null, "");
-            Set("back", "ready"); Set("mode", "device"); Says("הטלפון מוכן", 60); Says("חזרו לטלפון:"); Says("הטלפון כבר עלה"); Shot("keep-done"); Is("all the files are back", Holds("x"), was); Is("the calls were not ticked", Rows("calls"), ""); Is("nothing stays here", Kept, 0);
+            Set("back", "ready"); Set("mode", "device"); Says("חזרו לטלפון:", 60); Says("הטלפון מוכן"); Says("הטלפון כבר עלה"); Shot("keep-done"); Is("all the files are back", Holds("x"), was); Is("the calls were not ticked", Rows("calls"), ""); Is("nothing stays here", Kept, 0);
 
             // the cable: the things are on this computer, and the first page says so
             Phone("mode=none"); Press("another"); Says("מחברים את הטלפון"); Fill("cut=5", "press=300"); Says("הטלפון נמצא"); Press("next"); Says("מה לשמור מהטלפון?"); Says("אנשי קשר  ·  3", 30); Press("next"); go();

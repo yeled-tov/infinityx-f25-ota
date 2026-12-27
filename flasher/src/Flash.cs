@@ -26,7 +26,7 @@ namespace F25Flasher
         public Trouble NotBack;                                      // the phone is flashed, and this went wrong afterwards
 
         readonly SystemVersion version; readonly bool erase; readonly Kind kind = Kind.Now; Phone phone;
-        readonly Func<bool> stop;
+        Func<bool> stop;
         public Action<int, double, string> Say = delegate { };       // step, how much of it (0 to 1), a word about it
         public Action<Need> Wants = delegate { };                    // the person has to press something on the phone
         public bool Touched;                                         // something on the phone was already changed
@@ -227,6 +227,8 @@ namespace F25Flasher
 
         // The phone is ready without this too: nothing that goes wrong here is a trouble of the flashing. What did not go back is still
         // on this computer, and this can be called again
+        public void GiveBack(Func<bool> stopped) { stop = stopped; Later = false; GiveBack(); }      // from another page than that of the flashing
+        void Wait() { if (Later) throw new Trouble("מה שנשמר עוד לא חזר לטלפון", "הוא נשאר במחשב הזה. כל עוד לא נבחרה גרסה בטלפון, אפשר לחבר אותו וללחוץ „להחזיר עכשיו”."); }
         public void GiveBack()
         {
             NotBack = null; DateTime from = DateTime.UtcNow; string serial = "";
@@ -235,7 +237,7 @@ namespace F25Flasher
                 while (true)
                 {
                     Rest(); double t = (DateTime.UtcNow - from).TotalSeconds;
-                    if (Later) throw new Trouble("מה שנשמר עוד לא חזר לטלפון", "הוא נשאר במחשב הזה. כל עוד לא נבחרה גרסה בטלפון, אפשר לחבר אותו וללחוץ „להחזיר עכשיו”.");
+                    Wait();
                     Say(Wake, Math.Min(0.95, t / Math.Max(60, Weight[Wake] * 1.3)), "ההפעלה הראשונה לוקחת כמה דקות. הכבל נשאר מחובר.");
                     Phone n = Look.Now(); int up = n.Mode == Mode.Android ? Back.Awake(n.Serial) : 0;
                     if (up == 2) { serial = n.Serial; break; }
@@ -244,7 +246,7 @@ namespace F25Flasher
                     Thread.Sleep(Tools.Fixed != null ? 50 : 2000);
                 }
                 Say(Return, 0, "");
-                Trouble bad = Back.Put(serial, Kept, delegate(double part, string text) { Rest(); Say(Return, part, text); return true; });
+                Trouble bad = Back.Put(serial, Kept, delegate(double part, string text) { Rest(); Wait(); Say(Return, part, text); return true; });
                 if (bad != null) throw bad;
                 Back.Done(serial); Back.Forget(Kept); Say(Return, 1, "");
             }
