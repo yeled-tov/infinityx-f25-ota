@@ -179,7 +179,7 @@ namespace F25Flasher
                 string image = Path.Combine(Mine, "own", "system.img");
                 bool same = known != null && known.Size == size;
                 v.ImageSha = Unpack(file, image, 0, "", "מכין את הקובץ לצריבה", 0, p);
-                if (same && v.ImageSha == known.ImageSha) { v.Update = known.Update; v.Android = known.Android; v.Date = known.Date; }
+                if (same && v.ImageSha == known.ImageSha) { v.Update = known.Update; v.Android = known.Android; v.Date = known.Date; v.Back = known.Back; }
                 v.Image = image;
             }
             else { v.Image = file; v.ImageSha = App.Hash(file, delegate(long at) { return p("בודק את הקובץ", (double)at / size, ""); }); }

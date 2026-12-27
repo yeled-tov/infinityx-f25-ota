@@ -1,4 +1,4 @@
-// The program without a phone and without the internet: Tests.exe files|flash|packs|cuts|window|google WORK_DIR FAKE_DIR HTTP_BASE [SHOTS_DIR]
+// The program without a phone and without the internet: Tests.exe files|flash|packs|cuts|back|back2|back3|back4|window|keep|google WORK_DIR FAKE_DIR HTTP_BASE [SHOTS_DIR]
 // HTTP_BASE is served by tests/server.py. The stand-in phone is described in FAKE_DIR/phone.txt.
 using System;
 using System.Collections.Generic;
@@ -43,7 +43,7 @@ namespace F25Flasher
             App.Folder = Path.Combine(work, "program"); Tools.Fixed = fake; Net.Pause = 100; Store.Testing = true;
             App.Sources = new string[] { web + "none/", web + "22/" };
             Store.Open(); App.StartLog();
-            if (a[0] == "files") { Files(); Apps(); } else if (a[0] == "flash") Engine(); else if (a[0] == "packs") Packs(); else if (a[0] == "cuts") Cuts(); else if (a[0] == "google") Google(); else Window();
+            if (a[0] == "files") { Files(); Apps(); } else if (a[0] == "flash") Engine(); else if (a[0] == "packs") Packs(); else if (a[0] == "cuts") Cuts(); else if (a[0] == "back") Things(); else if (a[0] == "back2") Things2(); else if (a[0] == "back3") Things3(); else if (a[0] == "back4") Things4(); else if (a[0] == "google") Google(); else if (a[0] == "keep") KeepWindow(); else Window();
             Console.WriteLine(bad + " failed");
             return bad == 0 ? 0 : 1;
         }

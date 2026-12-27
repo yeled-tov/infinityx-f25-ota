@@ -452,6 +452,11 @@
     <string name="ed_yes">כן, להגדיר</string>
     <string name="ed_working">מכין את הטלפון…</string>
     <string name="ed_working_sum">עוד רגע הוא יופעל מחדש לבד</string>
+    <string name="ed_back_title">מחזיר את מה שהיה בטלפון</string>
+    <string name="ed_back_sum">לא מנתקים את הכבל, ומסתכלים במחשב. כשזה מסתיים מופיעה כאן בחירת הגרסה.</string>
+    <string name="ed_back_skip">להמשיך בלי לחכות</string>
+    <string name="ed_back_sure">מה שעוד לא חזר נשאר במחשב. אחר כך אפשר להחזיר אותו רק כשניפוי באגים דולק בטלפון הזה.</string>
+    <string name="ed_back_yes">להמשיך</string>
     <string name="ed_refused">הזמן עבר. צריך להתחיל שוב.</string>
     <string name="ed_failed">זה לא הצליח. אפשר לנסות שוב.</string>
     <string name="ed_filter">מסונן עם פילטרפון</string>

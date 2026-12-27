@@ -56,17 +56,55 @@ namespace F25Flasher
         }
         static void Set(string k, string v) { string f = Path.Combine(fake, "phone.txt"); List<string> l = File.ReadAllLines(f).Where(x => !x.StartsWith(k + "=")).ToList(); l.Add(k + "=" + v); File.WriteAllLines(f, l); }
 
-        static void Window()
+        static void Untick(string id) { Control c = null; Until(delegate { c = Find(id); return c != null && c.IsEnabled; }, 15); if (c == null) Yes("there is a tick " + id, false, Words()); else ((ToggleButton)c).IsChecked = false; Pump(40); }
+        static void Open()
         {
             Directory.CreateDirectory(shots); Ui.Still = true;
             foreach (string d in new string[] { "versions", "download" }) App.Remove(Path.Combine(App.Folder, d));
             Application app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             app.DispatcherUnhandledException += delegate(object s, DispatcherUnhandledExceptionEventArgs e) { Yes("no crash", false, e.Exception); e.Handled = true; };
             Phone("mode=none");
-            App.Sources = new string[] { web + "none/", web + "slow/" };
             w = new MainWindow { WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = -20000, ShowInTaskbar = false, ShowActivated = false };
             w.Show(); w.Begin();
+        }
 
+        // what was on the phone is kept and goes back: every page of it
+        static void KeepWindow()
+        {
+            shot = 60; App.Sources = new string[] { web + "23/" }; Open(); string agree = "agree-";
+            Action go = delegate { for (int i = 1; i <= 3; i++) Press(agree + i); Press("go"); };
+            Press("download"); Says("מחברים את הטלפון", 40);
+            Fill("press=300", "piece=30", "comes=no"); string was = Holds("x"); Press("look-again"); Says("הטלפון נמצא"); Press("next");
+            Says("מה לשמור מהטלפון?"); Says("אנשי קשר  ·  3", 30); Says("הודעות SMS  ·  50"); Says("תמונות וסרטונים  ·  4 קבצים"); Shot("keep");
+            Back.Fixed = 1000; Untick("keep-google"); Says("אין מספיק מקום במחשב"); Yes("then it does not go on", !Find("next").IsEnabled, ""); Shot("keep-no-room"); Back.Fixed = -1; Press("keep-google"); Untick("keep-calls");
+            Press("next"); Says("הצריבה מוחקת את מה שלא נשמר"); Says("אנשי קשר, אנשי קשר מחשבון גוגל, הודעות SMS, תמונות וסרטונים"); Shot("keep-agree"); go();
+            Says("שומר במחשב את מה שסומן"); Shot("keeping"); Says("ההפעלה הראשונה לוקחת כמה דקות", 60); Shot("keep-waiting"); Yes("it can wait for another time", Find("later") != null, "");
+            Set("back", "ready"); Set("mode", "device"); Says("הטלפון מוכן", 60); Says("חזרו לטלפון:"); Says("הטלפון כבר עלה"); Shot("keep-done"); Is("all the files are back", Holds("x"), was); Is("the calls were not ticked", Rows("calls"), ""); Is("nothing stays here", Kept, 0);
+
+            // the cable: the things are on this computer, and the first page says so
+            Phone("mode=none"); Press("another"); Says("מחברים את הטלפון"); Fill("cut=5", "press=300"); Says("הטלפון נמצא"); Press("next"); Says("מה לשמור מהטלפון?"); Says("אנשי קשר  ·  3", 30); Press("next"); go();
+            Says("החיבור לטלפון נקטע", 60); Says("מה שנשמר ממנו נמצא במחשב"); Shot("keep-cut"); Press("home"); Says("ועוד לא חזרו אליו"); Shot("keep-left");
+            Press("give-drop"); Says("אי אפשר להחזיר אותם"); Shot("keep-drop"); Press("stay"); Is("they are not deleted by one press", Kept, 1);
+            // another phone does not get them by itself
+            List<string> phone = File.ReadAllLines(Path.Combine(fake, "phone.txt")).ToList(); Phone("mode=device", "serial=OTHER0000001", "props=" + OurPhone); Press("give-back"); Says("זה טלפון אחר"); Shot("keep-other"); Press("other-no"); Is("and nothing went to it", string.Join("\n", Calls), "");
+            Phone("mode=fastboot", "serial=OTHER0000001", "locked=no"); Press("use-here"); Says("הטלפון נמצא", 30); Press("next"); Says("הצריבה מוחקת את כל מה שיש בטלפון"); Yes("nor is it asked about them", Find("give-too") == null, ""); Press("back");
+            // this one does
+            Phone(phone.Select(x => x.StartsWith("mode=") ? "mode=fastbootd" : x).Concat(new string[] { "comes=no" }).ToArray()); Press("look-again"); Says("באמצע צריבה קודמת", 30); Press("next"); Says("להחזיר לטלפון הזה את מה שנשמר ממנו"); Shot("keep-again"); go();
+            Says("ההפעלה הראשונה לוקחת כמה דקות", 60); Press("later"); Says("הטלפון נצרב, ומה שנשמר עוד לא חזר", 30); Shot("keep-later"); Is("they are still here", Kept, 1);
+            Set("back", "ready"); Set("mode", "device"); Press("give-now"); Says("חזרו לטלפון:", 60); Is("all of it is back", Holds("x"), was); Is("and not here", Kept, 0);
+
+            // from the first page, to a phone that is in use already; and deleted
+            Phone("mode=none"); Press("another"); Says("מחברים את הטלפון"); Fill("comes=no", "press=300"); Says("הטלפון נמצא"); Press("next"); Says("אנשי קשר  ·  3", 30); Press("next"); go(); Says("ההפעלה הראשונה לוקחת כמה דקות", 60); Press("later"); Says("עוד לא חזר", 30);
+            Set("mode", "device"); Press("give-up"); Says("ועוד לא חזרו אליו", 30); Is("the phone goes on", Phones("back"), "over");
+            Set("mode", "unauthorized"); Press("give-back"); Says("מאשרים את המחשב על מסך הטלפון"); Set("mode", "device"); Says("הכול חזר לטלפון", 60); Shot("keep-returned"); Is("back once more", Holds("x"), was); Press("home"); Yes("the first page is empty of it", !Words().Contains("ועוד לא חזרו"), "");
+            // a phone whose things cannot be seen
+            Phone("mode=none"); Press("use-here"); Fill(); File.WriteAllText(Path.Combine(fake, "blind.txt"), ""); Says("הטלפון נמצא"); Press("next"); Says("אי אפשר לראות מה יש בטלפון", 30); Shot("keep-blind"); Press("keep-nothing"); Says("הצריבה מוחקת את כל מה שיש בטלפון"); File.Delete(Path.Combine(fake, "blind.txt"));
+            w.Close(); Yes("it closes", !w.IsVisible, "");
+        }
+
+        static void Window()
+        {
+            App.Sources = new string[] { web + "none/", web + "slow/" }; Open();
             Says("צריך להוריד פעם אחת"); Shot("version");
             // the apps for a blocked phone: from the phone of the seller, from a file, for one edition, and away again
             Press("apps"); Says("עוד אין כאן אפליקציות"); Shot("apps-none"); Press("from-phone"); Says("מאיזה טלפון להעתיק"); Shot("apps-connect");

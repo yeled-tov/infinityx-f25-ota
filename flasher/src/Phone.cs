@@ -125,6 +125,8 @@ namespace F25Flasher
             catch (System.IO.IOException) { } catch (ObjectDisposedException) { } catch (InvalidOperationException) { }
         }
 
+        public static void Mine(Process p, bool now) { lock (gate) if (now) running.Add(p); else running.Remove(p); }      // Back.cs runs some by itself
+
         public static void Quiet()                             // the program closes
         {
             lock (gate) foreach (Process p in running) try { p.Kill(); } catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { }

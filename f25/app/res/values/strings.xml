@@ -452,6 +452,11 @@
     <string name="ed_yes">Yes, set it</string>
     <string name="ed_working">Preparing the phone…</string>
     <string name="ed_working_sum">It restarts by itself in a moment</string>
+    <string name="ed_back_title">Putting back what was on the phone</string>
+    <string name="ed_back_sum">Leave the cable in and look at the computer. When it is done, the choice of the phone appears here.</string>
+    <string name="ed_back_skip">Go on without it</string>
+    <string name="ed_back_sure">What is not back yet stays on the computer. The program can put it back later only when debugging is on in this phone.</string>
+    <string name="ed_back_yes">Go on</string>
     <string name="ed_refused">The time is up. Start again.</string>
     <string name="ed_failed">It did not work. Try again.</string>
     <string name="ed_filter">Filtered by FilterPhone</string>

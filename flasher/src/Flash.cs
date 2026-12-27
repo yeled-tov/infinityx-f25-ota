@@ -1,6 +1,7 @@
 // The work itself, in the order that keeps a phone safe: first who it is, then the unlocking its maker offers, then erasing,
 // and the system last. Until the erasing nothing on the phone changes; after it, a phone that was cut off can always start again.
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.IO.Compression;
@@ -14,10 +15,15 @@ namespace F25Flasher
 
     public sealed class Flasher
     {
-        public static readonly string[] Steps = { "מעביר את הטלפון למצב צריבה", "מוודא שזה הטלפון הנכון", "פותח את נעילת היצרן", "מוחק את מה שהיה בטלפון", "מכין את הטלפון למערכת החדשה", "צורב את המערכת", "מפעיל את הטלפון" };
-        public const int Reboot = 0, Identify = 1, Unlock = 2, Erase = 3, Prepare = 4, System = 5, Start = 6;
+        public static readonly string[] Steps = { "שומר במחשב את מה שסומן", "מעביר את הטלפון למצב צריבה", "מוודא שזה הטלפון הנכון", "פותח את נעילת היצרן", "מוחק את מה שהיה בטלפון", "מכין את הטלפון למערכת החדשה", "צורב את המערכת", "מפעיל את הטלפון", "מחכה שהטלפון יעלה", "מחזיר לטלפון את מה שנשמר" };
+        public const int Keep = 0, Reboot = 1, Identify = 2, Unlock = 3, Erase = 4, Prepare = 5, System = 6, Start = 7, Wake = 8, Return = 9;
         // how long each takes, more or less, in seconds
-        public static readonly double[] Weight = { 15, 5, 20, 20, 30, 330, 5 };
+        public readonly double[] Weight = { 0, 15, 5, 20, 20, 30, 330, 5, 0, 0 };
+
+        readonly List<Part> keep;                                    // what has to be kept from this phone; null: nothing
+        public Backup Kept;                                          // what goes back to it: from this time, or from one that was cut off
+        public bool Later;                                           // somebody does not wait for the phone to take it back
+        public Trouble NotBack;                                      // the phone is flashed, and this went wrong afterwards
 
         readonly SystemVersion version; readonly bool erase; readonly Kind kind = Kind.Now; Phone phone;
         readonly Func<bool> stop;
@@ -26,9 +32,19 @@ namespace F25Flasher
         public bool Touched;                                         // something on the phone was already changed
         public bool? Packed;                                         // the apps for a blocked phone are in it; null: there are none
 
-        public Flasher(Phone p, SystemVersion v, bool erase, Func<bool> stop) { phone = p; version = v; this.erase = erase; this.stop = stop; }
+        public Flasher(Phone p, SystemVersion v, bool erase, Func<bool> stop, List<Part> keep = null, Backup kept = null)
+        {
+            phone = p; version = v; this.erase = erase; this.stop = stop; this.keep = erase && keep != null && keep.Count > 0 ? keep : null; Kept = erase ? kept : null;
+            if (this.keep != null) { Kept = null; Weight[Keep] = Back.Seconds(this.keep, false); }
+            if (this.keep != null || Kept != null) { Weight[Wake] = kind == Kind.F21 ? 420 : 240; Weight[Return] = Back.Seconds(this.keep ?? Kept.Parts, true); }
+        }
 
-        public static bool Skipped(int step, bool erase) { return !erase && (step == Unlock || step == Erase); }
+        public bool Skipped(int step)
+        {
+            if (step == Keep) return keep == null;
+            if (step == Wake || step == Return) return keep == null && Kept == null;
+            return !erase && (step == Unlock || step == Erase);
+        }
 
         void Rest() { if (stop != null && stop()) throw new OperationCanceledException(); }
 
@@ -101,6 +117,8 @@ namespace F25Flasher
             if (Pack.All().Count > 0)
                 try { packed = Pack.Write(pack); App.Log("apps: " + packed); }
                 catch (IOException e) { if (Net.Full(e)) throw new Trouble("אין מקום פנוי בכונן", "מפנים מקום במחשב ומנסים שוב.", e); throw; }
+            string key = keep != null || Kept != null ? Back.Key() : "";
+            if (keep != null) Kept = Back.Save(phone.Serial, kind.Id, keep, delegate(double x, string text) { Rest(); Say(Keep, x, text); return true; });
             // 1. the bootloader
             Say(Reboot, 0, "");
             if (phone.Mode == Mode.Android || phone.Mode == Mode.Recovery) { Answer a = Cli.Adb(20, "-s", phone.Serial, "reboot", "bootloader"); App.Log("adb reboot bootloader -> " + a.Code + " " + a.Text.Trim()); }
@@ -144,6 +162,7 @@ namespace F25Flasher
                 Say(Erase, 0, "");
                 string work = Path.Combine(App.Folder, "work"); Directory.CreateDirectory(work);
                 string vbmeta = Piece("vbmeta.gz", Path.Combine(work, "vbmeta.img")), fresh = Piece("fresh.gz", Path.Combine(work, "fresh.img"));
+                if (Kept != null) Back.Word(fresh, key);
                 Must(Do(60, "--disable-verity", "--disable-verification", "flash", "vbmeta", vbmeta), "ההכנה של הטלפון נכשלה");
                 Say(Erase, 0.2, "");
                 Must(Do(180, "erase", "userdata"), "המחיקה נכשלה");
@@ -203,7 +222,37 @@ namespace F25Flasher
             Must(Do(30, "reboot"), "ההפעלה מחדש נכשלה");
             App.Log("done");
             Say(Start, 1, "");
+            if (Kept != null) GiveBack();
         }
+
+        // The phone is ready without this too: nothing that goes wrong here is a trouble of the flashing. What did not go back is still
+        // on this computer, and this can be called again
+        public void GiveBack()
+        {
+            NotBack = null; DateTime from = DateTime.UtcNow; string serial = "";
+            try
+            {
+                while (true)
+                {
+                    Rest(); double t = (DateTime.UtcNow - from).TotalSeconds;
+                    if (Later) throw new Trouble("מה שנשמר עוד לא חזר לטלפון", "הוא נשאר במחשב הזה. כל עוד לא נבחרה גרסה בטלפון, אפשר לחבר אותו וללחוץ „להחזיר עכשיו”.");
+                    Say(Wake, Math.Min(0.95, t / Math.Max(60, Weight[Wake] * 1.3)), "ההפעלה הראשונה לוקחת כמה דקות. הכבל נשאר מחובר.");
+                    Phone n = Look.Now(); int up = n.Mode == Mode.Android ? Back.Awake(n.Serial) : 0;
+                    if (up == 2) { serial = n.Serial; break; }
+                    if (up == 3) throw new Trouble("בטלפון בחרו להמשיך בלי לחכות", "מה שנשמר נשאר במחשב הזה. אפשר להחזיר אותו מהמסך הראשון של התוכנה, כשניפוי באגים דולק בטלפון.");
+                    if (t > 1500) throw new Trouble("הטלפון לא התחבר בחזרה", "מה שנשמר נשאר במחשב הזה. מנתקים ומחברים את הכבל, מחכים שהטלפון יעלה, ולוחצים „להחזיר עכשיו”.");
+                    Thread.Sleep(Tools.Fixed != null ? 50 : 2000);
+                }
+                Say(Return, 0, "");
+                Trouble bad = Back.Put(serial, Kept, delegate(double part, string text) { Rest(); Say(Return, part, text); return true; });
+                if (bad != null) throw bad;
+                Back.Done(serial); Back.Forget(Kept); Say(Return, 1, "");
+            }
+            catch (Trouble t) { App.Log("not back: " + t.Message); NotBack = t; }
+            catch (IOException e) { App.Log("not back: " + e); NotBack = new Trouble("מה שנשמר עוד לא חזר לטלפון", "הוא נשאר במחשב הזה. לוחצים „להחזיר עכשיו” ומנסים שוב.", e); }
+        }
+        // the phone goes on without what was kept
+        public void GiveUp() { Phone n = Look.Now(); if (n.Mode == Mode.Android) Back.Done(n.Serial); }
 
         // a partition of its own, where f25ed.sh looks for them. A phone without room for them works as before
         bool Apps(string file, long size)

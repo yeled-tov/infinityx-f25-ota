@@ -3,7 +3,7 @@ import os, shutil, subprocess, sys, tarfile, tempfile, time
 
 out, shots = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2]) if len(sys.argv) > 2 else None
 here = os.path.dirname(os.path.abspath(__file__))
-names = sys.argv[3:] or ['files', 'flash', 'packs', 'cuts', 'window', 'google']
+names = sys.argv[3:] or ['files', 'flash', 'packs', 'cuts', 'back', 'back2', 'back3', 'back4', 'window', 'keep', 'google']
 runs = []
 for i, name in enumerate(names):
     w = tempfile.mkdtemp(prefix='f25-' + name + '-'); port = 8460 + i
@@ -13,7 +13,7 @@ for i, name in enumerate(names):
     server = subprocess.Popen([sys.executable, here + '/server.py', w, str(port)], stdout=subprocess.PIPE)
     server.stdout.readline()                                   # it serves
     log = open(w + '/log.txt', 'wb')
-    args = [w + '/Tests.exe', name, w, w + '/fake', 'http://127.0.0.1:%d/' % port] + ([shots] if name == 'window' and shots else [])
+    args = [w + '/Tests.exe', name, w, w + '/fake', 'http://127.0.0.1:%d/' % port] + ([shots] if name in ('window', 'keep') and shots else [])
     runs.append((name, w, server, subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT), time.time()))
 bad = 0
 for name, w, server, p, began in runs:

@@ -6,7 +6,7 @@ New-Item -ItemType Directory -Force $Out | Out-Null
 $fw = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
 $refs = 'System.dll', 'System.Core.dll', 'System.Management.dll', 'System.Xaml.dll', 'System.IO.Compression.dll', 'System.IO.Compression.FileSystem.dll', 'WPF\PresentationCore.dll', 'WPF\PresentationFramework.dll', 'WPF\WindowsBase.dll' | ForEach-Object { '/r:' + (Join-Path $fw $_) }
 $src = Get-ChildItem (Join-Path $here 'src\*.cs') | ForEach-Object { $_.FullName }
-$data = "/resource:$here\src\Look.xaml,Look.xaml", "/resource:$here\data\vbmeta.gz,vbmeta.gz", "/resource:$here\data\fresh.gz,fresh.gz"
+$data = "/resource:$here\src\Look.xaml,Look.xaml", "/resource:$here\data\vbmeta.gz,vbmeta.gz", "/resource:$here\data\fresh.gz,fresh.gz", "/resource:$here\data\back.apk,back.apk", "/resource:$here\phone\back.sh,back.sh"
 $common = '/nologo', '/optimize+', '/platform:anycpu', '/warn:4', '/codepage:65001'
 & "$fw\csc.exe" $common /target:winexe "/out:$Out\F25Flasher.exe" "/win32icon:$here\data\icon.ico" "/win32manifest:$here\data\app.manifest" /main:F25Flasher.Start $refs $data $src
 if ($LASTEXITCODE) { exit 1 }

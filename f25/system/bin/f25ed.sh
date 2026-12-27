@@ -779,6 +779,7 @@ tell() {
     {
         echo "edition=$(edition)"
         [ -f "$OWN/fresh" ] && echo "fresh=1"
+        [ -s "$BACK" ] && echo "back=1"
         for i in $ITEMS; do blocked "$i" && echo "$i=1"; done
         blocked store && echo "dealer=$(val dealer)"
         dev_on && echo "dev=1"
@@ -979,12 +980,45 @@ guard() {
     done
 }
 
+# The computer of the shop kept what was on the phone before it erased it, and wants to put it back. Together with the word that
+# the phone is new it left the key it is known by (KEYFILE): that computer alone is let in, by the cable, from the first start until
+# it says that it is done, or until an edition is chosen. (Whoever can write that word has the whole phone in their hands anyway)
+KEYFILE=${NEW%/*}/key
+BACK=$OWN/back
+COMPUTERS=${F25ED_COMPUTERS:-/data/misc/adb/adb_keys}
+back_key() {    # the line of 4096 bytes is empty unless the program wrote its key into it
+    k=$(head -c 1024 "$KEYFILE" 2> /dev/null | head -n 1 | cut -d' ' -f1); rm -f "$KEYFILE"
+    case "$k" in *[!A-Za-z0-9+/=]*) return ;; esac
+    [ ${#k} -ge 600 ] && [ ${#k} -le 900 ] && echo "$k" > "$BACK"
+}
+back_open() {
+    [ -s "$BACK" ] || return
+    echo "$(cat "$BACK") shop" > "$COMPUTERS"; chown system:shell "$COMPUTERS"; chmod 640 "$COMPUTERS"; restorecon "$COMPUTERS" 2> /dev/null
+    setprop persist.sys.usb.config adb; say "the computer that flashed this phone may put back what was on it"
+}
+back_ready() {      # Android is up: now there is somewhere to put it
+    [ -s "$BACK" ] || return
+    settings put global adb_enabled 1
+    n=0; until [ -d "${F25ED_FILES:-/storage/emulated/0}/Android" ] || [ $n -ge 60 ]; do sleep 1; n=$((n + 1)); done
+    setprop debug.f25.back ready
+    n=0; while [ -s "$BACK" ] && [ -f "$OWN/fresh" ] && [ "$(getprop debug.f25.back)" != done ] && [ $n -lt 7200 ]; do sleep 1; n=$((n + 1)); done
+    [ -s "$BACK" ] && back_close && tell
+}
+back_close() {
+    [ -e "$BACK" ] || return 1
+    rm -f "$BACK" "$COMPUTERS"
+    settings put global adb_enabled 0; settings put global adb_wifi_enabled 0
+    setprop persist.sys.usb.config none; setprop debug.f25.back over
+    say "no computer is let in any more"
+}
+
 early() {
     # counts once, for this start only: otherwise the next factory reset would open a kosher phone
     flashed=; [ -e "$NEW" ] && { rm -f "$NEW"; sync; [ -e "$NEW" ] || flashed=1; }
+    { [ -n "$flashed" ] && [ ! -s "$ST" ] && ! used_before; } || rm -f "$KEYFILE"
     if [ -s "$ST" ]; then shut; guard; return; fi
     mkdir -p "$OWN"
-    [ -n "$flashed" ] && ! used_before && { rm -f "$KEEP/edition"; say "flashed by a computer: like out of the box"; }
+    [ -n "$flashed" ] && ! used_before && { rm -f "$KEEP/edition"; say "flashed by a computer: like out of the box"; back_key; }
     if [ ! -f "$OWN/fresh" ] && used_before; then
         printf 'edition=0\nend=1\n' > "$OWN/w"; save "$OWN/w"; rm -f "$OWN/w"
         say "a phone in use: nothing is changed"; return
@@ -1004,6 +1038,7 @@ early() {
     else
         touch "$OWN/fresh"; say "first start: an edition has to be chosen"
     fi
+    back_open
     packages_up || return
     page_first
     pcs_off
@@ -1024,6 +1059,7 @@ boot() {
         tell
         page_show                                        # the choice is the home screen of this phone until it is made
         volte                                            # takes effect with the restart after the choice
+        back_ready &
         return
     fi
     # the copy that survives a factory reset is there too
@@ -1178,6 +1214,7 @@ request() {
                 save "$w"; rm -f "$w"; track; dealer_on; tell open
             else tell refused; fi ;;
         close) rm -f "$OWN/open_menu"; take_back; tell ;;
+        back_stop) back_close && tell ;;                   # somebody at the phone does not wait for the computer
         # only while a choice is open, or while a phone waits for its filter
         filter_get)
             from=$(val from "$q")                            # now: the request is gone before the background gets to it
@@ -1220,6 +1257,7 @@ allowed() { [ -f "$OWN/fresh" ] || opened menu 600; }
 
 choose() {
     allowed || { say "refused: the menu is not open"; tell refused; return; }
+    back_close
     e=$(val want "$1"); case "$e" in [1-6]) ;; *) tell refused; return ;; esac
     who=$(number "$(val dealer "$1")")
     w=$OWN/w

@@ -18,7 +18,7 @@ namespace F25Flasher
 
     public static class App
     {
-        public const string Version = "1.2.1";
+        public const string Version = "1.3.0";
         public const string Name = "F25 צורב";
         public static string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "F25Flasher");
         public static string Beside = AppDomain.CurrentDomain.BaseDirectory;
@@ -156,13 +156,14 @@ namespace F25Flasher
         public int Update; public string Android = "", Date = "", Url = "", Sha = "", ImageSha = ""; public long Size, ImageSize; public string Text = "";
         public string Image;                                  // the file that is flashed, when it is here
         public bool Own;                                      // a file the person chose, not one that was downloaded
+        public bool Back;                                     // at its first start it lets the computer put back what was kept (Back.cs)
 
         // says why it cannot be used, or null
         public static SystemVersion Parse(string text, out string wrong)
         {
             Values v = Values.Parse(text);
             SystemVersion r = new SystemVersion { Text = text, Update = (int)v.Number("update"), Android = v["version"], Date = v["date"], Url = v["url"], Sha = v["sha256"].ToLowerInvariant(),
-                                                  Size = v.Number("size"), ImageSize = v.Number("img_size"), ImageSha = v["img_sha256"].ToLowerInvariant() };
+                                                  Size = v.Number("size"), ImageSize = v.Number("img_size"), ImageSha = v["img_sha256"].ToLowerInvariant(), Back = v.Number("back") > 0 };
             wrong = r.Update <= 0 ? "update" : r.Sha.Length != 64 ? "sha256" : r.ImageSha.Length != 64 ? "img_sha256" : r.Size < 1 ? "size" : r.ImageSize < 1 ? "img_size"
                 : !Uri.IsWellFormedUriString(r.Url, UriKind.Absolute) || !(r.Url.StartsWith("https://") || Net.Local(r.Url)) ? "url" : null;
             return wrong == null ? r : null;

@@ -76,7 +76,7 @@ public class EditionActivity extends CardsActivity {
     private static final String PRESET_6 = "no_play no_youtube no_search no_reset";
 
     private static final int PAGE_CHOOSE = 0, PAGE_CUSTOM = 1, PAGE_WORKING = 3, PAGE_SURE = 4, PAGE_GET = 5, PAGE_WIFI = 6,
-            PAGE_RESULT = 7, PAGE_SMS = 8, PAGE_NUMBER = 9;
+            PAGE_RESULT = 7, PAGE_SMS = 8, PAGE_NUMBER = 9, PAGE_BACK = 10;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Map<String, Boolean> picked = new LinkedHashMap<>();
@@ -168,6 +168,10 @@ public class EditionActivity extends CardsActivity {
             at = PAGE_WORKING;
             handler.postDelayed(watch, 500);
         } else if (!fresh(this) && !"open".equals(m.get("phase")) && at != PAGE_WORKING) finish();   // only the code opens it
+        else if ("1".equals(m.get("back")) && (at == PAGE_CHOOSE || at == PAGE_BACK)) {
+            at = PAGE_BACK;
+            handler.postDelayed(returned, 1000);
+        } else if (at == PAGE_BACK) at = PAGE_CHOOSE;
     }
 
     @Override
@@ -207,6 +211,9 @@ public class EditionActivity extends CardsActivity {
                 break;
             case PAGE_RESULT:
                 result();
+                break;
+            case PAGE_BACK:
+                back();
                 break;
             default:
                 choose();
@@ -528,13 +535,33 @@ public class EditionActivity extends CardsActivity {
         ask(m);
     }
 
+    /** the computer that flashed this phone puts back what was on it (f25ed.sh, back_open); the choice comes after that */
+    private void back() {
+        waiting(R.string.ed_back_title, R.string.ed_back_sum);
+        big(buttons(), R.string.ed_back_skip, false, v -> new AlertDialog.Builder(this).setMessage(R.string.ed_back_sure)
+                .setPositiveButton(R.string.ed_back_yes, (d, w) -> ask("act", "back_stop")).setNegativeButton(R.string.ed_back, null).show());
+    }
+
+    private final Runnable returned = new Runnable() {
+        @Override
+        public void run() {
+            if (at != PAGE_BACK) return;
+            if ("1".equals(state(EditionActivity.this).get("back"))) handler.postDelayed(this, 1000);
+            else go(PAGE_CHOOSE);
+        }
+    };
+
     private void working() {
+        waiting(R.string.ed_working, R.string.ed_working_sum);
+    }
+
+    private void waiting(int title, int sum) {
         page.setGravity(Gravity.CENTER_HORIZONTAL);
         ProgressBar p = new ProgressBar(this);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(56), dp(56));
         lp.setMargins(0, dp(120), 0, dp(24));
         page.addView(p, lp);
-        TextView t = text(getString(R.string.ed_working), 20, true, primary), s = text(getString(R.string.ed_working_sum), 15, false, secondary);
+        TextView t = text(getString(title), 20, true, primary), s = text(getString(sum), 15, false, secondary);
         t.setGravity(Gravity.CENTER);
         s.setGravity(Gravity.CENTER);
         page.addView(t);

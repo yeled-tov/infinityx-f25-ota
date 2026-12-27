@@ -1219,12 +1219,53 @@ def wipe():
     look = sh('mkdir -p /mnt/fresh; mount -t ext4 -o loop,ro /data/local/tmp/fresh.img /mnt/fresh; ls -laZR /mnt/fresh; umount /mnt/fresh')
     print(look)
     check('the word is in the image that the computer writes', re.search(r'metadata_file:s0 +\d+ .*new', look) and look.count('metadata_file') >= 5, look)
-    sh('mkdir -p /metadata/f25; touch /metadata/f25/new')
+    check('and the place for a key', re.search(r'metadata_file:s0 +4096 .*key', look), look)
+    # ... which is written into it when the computer kept what was on the phone (flasher/src/Back.cs)
+    key = open(os.path.expanduser('~/.android/adbkey.pub')).read().split()[0]
+    with open(OUT + '/key', 'w', newline='\n') as f:
+        f.write(key + ' shop\n' + '-' * 3000 + '\n')
+    run('push', OUT + '/key', '/data/local/tmp/key')
+    sh('mkdir -p /metadata/f25; cp /data/local/tmp/key /metadata/f25/key; touch /metadata/f25/new')
     erase(*wait_restart())
+    shot('w-back')
+    check('the phone waits for what was on it', until(lambda: any('מחזיר את מה שהיה בטלפון' in t for t in texts()), 60), (front(), texts()))
+    keys = sh('ls -lZ /data/misc/adb/adb_keys; cut -c1-20 /data/misc/adb/adb_keys; wc -l < /data/misc/adb/adb_keys')
+    check('that computer alone is let in', key[:20] in keys and 'adb_keys_file' in keys and 'system shell' in keys and keys.strip().split()[-1] == '1', keys)
+    check('it says that it is ready', until(lambda: 'ready' in sh('getprop debug.f25.back'), 90), sh('getprop debug.f25.back; ls /data/system/f25; logcat -d -s f25ed | tail -5'))
+    check('debugging is on for it', '1' == sh('settings get global adb_enabled').strip() and 'adb' in sh('getprop persist.sys.usb.config'), sh('getprop persist.sys.usb.config'))
+    T = '/data/local/tmp/f25back'
+    sh('mkdir -p ' + T); run('push', 'back.apk', T + '/back.apk'); run('push', 'flasher/phone/back.sh', T + '/back.sh')
+    rows = {'contacts': '{"rows":[{"mimetype":"vnd.android.cursor.item/name","data1":"ישראל כהן"},{"mimetype":"vnd.android.cursor.item/phone_v2","data1":"0501234567","data2":"2"}]}\n',
+            'sms': '{"address":"0501234567","date":"1700000000000","type":"1","read":"1","body":"שלום"}\n{"address":"0501234567","date":"1700000001000","type":"2","read":"1","body":"תודה"}\n',
+            'calls': '{"number":"0501234567","date":"1700000000000","type":"1","duration":"5"}\n'}
+    for k, l in rows.items():
+        with open(OUT + '/' + k, 'w', encoding='utf8', newline='\n') as f:
+            f.write(l)
+        run('push', OUT + '/' + k, T + '/' + k)
+        said = sh('chown -R shell:shell %s; su 2000 sh %s/back.sh put-rows %s' % (T, T, k))
+        check('%s go into a new phone of ours' % k, 'ok %d' % l.count('\n') in said, said)
+    said = sh('su 2000 sh %s/back.sh look' % T)
+    check('and are there', all(x in said for x in ('contacts=1', 'sms=2', 'calls=1')), said)
+    n = subprocess.run(['adb', 'exec-in', 'su 2000 sh -c "echo DCIM > %s/p.list; sh %s/back.sh put p"' % (T, T)], input=TAR(), capture_output=True, timeout=60)
+    check('a picture too', until(lambda: sh('cat /storage/emulated/0/DCIM/f25/1.txt %s/rc' % T).split() == ['picture', '0'], 20), (n.stderr, sh('ls -la /storage/emulated/0/DCIM; cat %s/rc' % T)))
+    sh('rm -rf ' + T)
+    check('nobody chooses in the middle of it', not any('טלפון רגיל' in t for t in texts()), texts())
+    sh('su 2000 setprop debug.f25.back done')
+    check('when it is done the choice comes', until(lambda: any('טלפון רגיל' in t for t in texts()), 30), texts())
     shot('w-new')
+    left = sh('ls /data/misc/adb/adb_keys /data/system/f25/back /metadata/f25/key 2> /dev/null; getprop debug.f25.back; settings get global adb_enabled; getprop persist.sys.usb.config')
+    check('and no computer is let in any more', left.split() == ['over', '0', 'none'], left)
     check('a phone that was flashed asks which phone it will be', until(lambda: 'Edition' in front(), 60), front())
     check('and nothing is blocked yet', 'no_config_wifi' not in restrictions(), restrictions())
     check('the word is used once', not sh('ls /metadata/f25/new 2> /dev/null').strip())
+
+
+def TAR():
+    import io, tarfile
+    b = io.BytesIO()
+    with tarfile.open(fileobj=b, mode='w') as t:
+        i = tarfile.TarInfo('DCIM/f25/1.txt'); i.size = 8; t.addfile(i, io.BytesIO(b'picture\n'))
+    return b.getvalue()
 
 
 def crashes():

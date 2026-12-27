@@ -26,8 +26,8 @@ base = 'http://127.0.0.1:%d/' % port
 for n, folder in ((22, '22'), (23, '23'), (24, 'bad'), (23, 'slow')):
     raw = image(n)
     packed = lzma.compress(raw, preset=1)
-    info = ('update=%d\nversion=4.3\ndate=23.12.2026\nurl=%s%s/f25-%d.img.xz\nsize=%d\nsha256=%s\nimg_size=%d\nimg_sha256=%s\n'
-            % (n, base, folder, n, len(packed), hashlib.sha256(packed).hexdigest(), len(raw), hashlib.sha256(raw).hexdigest()))
+    info = ('back=%d\nupdate=%d\nversion=4.3\ndate=23.12.2026\nurl=%s%s/f25-%d.img.xz\nsize=%d\nsha256=%s\nimg_size=%d\nimg_sha256=%s\n'
+            % (n > 22, n, base, folder, n, len(packed), hashlib.sha256(packed).hexdigest(), len(raw), hashlib.sha256(raw).hexdigest()))
     if folder == 'bad':
         packed = packed[:5000] + bytes([packed[5000] ^ 1]) + packed[5001:]
     put('%s/f25-%d.img.xz' % (folder, n), packed)
@@ -35,7 +35,7 @@ for n, folder in ((22, '22'), (23, '23'), (24, 'bad'), (23, 'slow')):
     if n == 23:                                                # the other phone has files of its own, and none in 22
         raw = image(121); packed = lzma.compress(raw, preset=1)
         put(folder + '/f21-23.img.xz', packed)
-        put(folder + '/f21-update.txt', ('update=23\nversion=4.3\ndate=24.12.2026\nurl=%s%s/f21-23.img.xz\nsize=%d\nsha256=%s\nimg_size=%d\nimg_sha256=%s\n'
+        put(folder + '/f21-update.txt', ('back=1\nupdate=23\nversion=4.3\ndate=24.12.2026\nurl=%s%s/f21-23.img.xz\nsize=%d\nsha256=%s\nimg_size=%d\nimg_sha256=%s\n'
             % (base, folder, len(packed), hashlib.sha256(packed).hexdigest(), len(raw), hashlib.sha256(raw).hexdigest())).encode())
 put('23/f25-flasher.txt', b'version=9.1.0\nurl=%s23/F25-Setup.exe\nsha256=%s\nsize=10\n' % (base.encode(), b'0' * 64))
 seen, log = set(), []

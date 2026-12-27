@@ -25,7 +25,7 @@ esac
 exit 0
 E
 # Android is up at once
-printf '#!/bin/sh\n[ "$1" = sys.boot_completed ] && echo 1\nexit 0\n' > "$W/bin/getprop"
+printf '#!/bin/sh\n[ "$1" = sys.boot_completed ] && echo 1\n[ "$1" = debug.f25.back ] && cat "$UNIT/back" 2> /dev/null\nexit 0\n' > "$W/bin/getprop"
 # what is switched off is listed as Android lists it
 cat > "$W/bin/pm" <<'E'
 #!/bin/sh
@@ -202,6 +202,19 @@ touch "$W/keep/new"; mv "$W/sys" "$W/sys.1"; mkdir "$W/sys"; ed early; ed boot
 is "a phone that was flashed asks which edition" "$(state fresh)$(ls "$W/keep/f25")" 1
 ask act=choose want=4; mv "$W/sys" "$W/sys.2"; mkdir "$W/sys"; ed early; ed boot
 is "but a factory reset after it does not" "$(edition)" 4
+
+# the computer that flashed it puts back what was on the phone: it alone is let in, until it is done or somebody goes on without it
+export F25ED_COMPUTERS=$W/computers; mkdir -p "$W/files/Android"; K=$(head -c 700 /dev/zero | tr '\0' Q)=
+in_() { echo "$(cat "$W/computers" 2> /dev/null | cut -c1-3)$(grep -c 'adb_enabled 1' "$W/calls")$(state back)"; }
+flashed() { new; rm -f "$W/back" "$W/computers"; touch "$W/keep/new"; { echo "$1"; head -c 3000 /dev/zero | tr '\0' -; echo; } > "$W/keep/key"; ed early; ed boot; sleep 0.5; }
+flashed "$K shop@pc"; is "a phone that gets its things back lets that computer in" "$(in_) $(ls "$W/keep")" "QQQ11 "
+is "by the cable, at once" "$(grep 'usb.config' "$W/calls" | sed 's/.* //' | tr '\n' ' ')" "none adb "
+echo done > "$W/back"; sleep 2.5; is "and nobody when it is done" "$(state fresh)$(in_) $(grep -c 'adb_enabled 0' "$W/calls")$(grep usb.config "$W/calls" | tail -1 | sed 's/.* //')" "11 1none"
+flashed "$K shop@pc"; ask act=back_stop; is "somebody does not wait for it" "$(state fresh)$(in_) $(ls "$W/sys/f25" | grep -c back)" "11 0"
+flashed "$K shop@pc"; ask act=choose want=4; is "nor after the choice" "$(edition)$(in_) $(last no_debugging_features)" "41 1"
+flashed "F25-KEY:-----------"; is "a phone that was only flashed lets nobody in" "$(state fresh)$(in_)" 10
+flashed 'QQQ$(reboot)'; is "nor for something that is no key" "$(state fresh)$(in_)" 10
+new; rm -f "$W/computers"; echo "$K" > "$W/keep/key"; ed early; ed boot; is "a key without the word that the phone is new opens nothing" "$(in_)$(ls "$W/keep")" 0
 
 # without Wi-Fi the tile of the internet makes room for the one of mobile data
 new; mkdir -p "$W/set"; printf internet,bt,flashlight > "$W/set/sysui_qs_tiles"; ed early; ed boot
