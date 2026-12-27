@@ -395,7 +395,10 @@ def blocks(kind):
     if kind == 'open':
         check('nothing else is blocked', not (r & {'no_config_wifi', 'no_install_unknown_sources', 'no_install_apps', 'no_factory_reset', 'no_safe_boot'}), r)
         check('nothing is hidden', not h, h)
-        check('apps have a network', until(net, 60))             # Wi-Fi may still be connecting
+        # on the screen: Android itself gives no network to an app in the background
+        sh('am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p com.android.chrome'); time.sleep(5)
+        check('apps have a network', until(net, 60), sh('dumpsys netpolicy | grep -c APP_BACKGROUND; cmd wifi status | head -2; iptables -w -S f25net'))      # Wi-Fi may still be connecting
+        sh('input keyevent HOME; am force-stop com.android.chrome'); time.sleep(1)
         return
     if kind == 'store':
         shop_blocks(r, h, icons)
