@@ -207,7 +207,7 @@ rows() {
             no_search) set -- search_gesture_press_hold ;;
             no_location) set -- top_level_location ;;
             no_time) set -- date_time_settings ;;
-            no_reset) set -- factory_reset factory_reset_demo_user ;;
+            no_reset) set -- factory_reset factory_reset_demo_user reset_dashboard ;;      # (that page is closed: pages)
             *) continue ;;
         esac
         out="$out $*"
@@ -1102,7 +1102,7 @@ request() {
                 who=$(number "$(val dealer "$q")"); w=$OWN/w
                 { grep -vE '^(dealer|end)=' "$ST"; [ -n "$who" ] && echo "dealer=$who"; echo "end=1"; } > "$w"
                 save "$w"; rm -f "$w"; dealer_on; tell open
-            fi ;;
+            else tell refused; fi ;;
         close) rm -f "$OWN/open_menu"; take_back; tell ;;
         # only while a choice is open, or while a phone waits for its filter
         filter_get)

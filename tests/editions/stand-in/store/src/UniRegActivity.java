@@ -11,6 +11,9 @@ public class UniRegActivity extends android.app.Activity {
     protected void onCreate(android.os.Bundle b) {
         super.onCreate(b);
         setContentView(getResources().getIdentifier("reg", "layout", getPackageName()));
+        // the real one asks for it the same way: Android opens that page only from the app itself
+        named("guard").setOnClickListener(v -> startActivity(new android.content.Intent("android.app.action.ADD_DEVICE_ADMIN")
+                .putExtra("android.app.extra.DEVICE_ADMIN", new android.content.ComponentName(this, Admin.class))));
         named("ok").setOnClickListener(v -> android.util.Log.i("standin", "signed up, name=" + named("name").getText() + " dealer=" + named("et_friend").getText() + "."));
     }
 }

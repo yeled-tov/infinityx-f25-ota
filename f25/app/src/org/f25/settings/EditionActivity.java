@@ -346,11 +346,29 @@ public class EditionActivity extends CardsActivity {
                 return;
             }
             DealerService.again(this);
+            long before = Conf.file(this, "edition").lastModified();
             ask("act", "dealer", "dealer", dealer);
-            Toast.makeText(this, R.string.ed_dealer_saved, Toast.LENGTH_LONG).show();
-            handler.postDelayed(() -> { if (at == PAGE_NUMBER) go(PAGE_CHOOSE); }, 1500);
+            v.setEnabled(false);
+            handler.postDelayed(() -> saved(before, 20), 300);
         });
         e.requestFocus();
+    }
+
+    /** says that the number was saved only when it was: the time of the menu may be over */
+    private void saved(long before, int left) {
+        if (isFinishing() || isDestroyed()) return;
+        boolean answered = Conf.file(this, "edition").lastModified() != before;
+        if (!answered && left > 0) {
+            handler.postDelayed(() -> saved(before, left - 1), 400);
+            return;
+        }
+        if (answered && !"refused".equals(state(this).get("phase"))) {
+            Toast.makeText(this, R.string.ed_dealer_saved, Toast.LENGTH_LONG).show();
+            if (at == PAGE_NUMBER) go(PAGE_CHOOSE);
+            return;
+        }
+        new AlertDialog.Builder(this).setMessage(answered ? R.string.ed_refused : R.string.ed_failed)
+                .setPositiveButton(android.R.string.ok, null).setOnDismissListener(d -> finish()).show();
     }
 
     /** the page before the decision */

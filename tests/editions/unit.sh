@@ -298,7 +298,7 @@ is "nothing writes the number before the page is shown" "$(cat "$W/set/enabled_a
 mkdir -p "$W/set"; echo 1 > "$W/set/user_setup_complete"; echo a.reader/.Service > "$W/set/enabled_accessibility_services"; ls "$W/sys/f25" | grep -c filter_open > "$W/x"; ed boot; sleep 7
 is "the page of the shop opens, once" "$(cat "$W/x") $(grep -c 'am start --user 0 -n a.shop/.Main' "$W/calls") $(ls "$W/sys/f25" | grep -c filter_open)" "1 1 0"
 is "with the service that writes it, beside those that were there" "$(cat "$W/set/enabled_accessibility_services")" "a.reader/.Service:$FILLER"
-ask act=dealer dealer=1357; is "no other number without the code" "$(state dealer)" 2468
+ask act=dealer dealer=1357; is "no other number without the code, and it says so" "$(state dealer) $(state phase)" "2468 refused"
 code $MENU; ask act=dealer dealer=1357; is "another number by the code" "$(edition) $(state dealer) $(state phase) $(cat "$W/set/enabled_accessibility_services")" "6 1357 open a.reader/.Service:$FILLER"
 ask act=dealer 'dealer=12;3'; is "a number is only digits" "$(state dealer)" ""
 ask act=dealer dealer=12345; is "and four of them at most" "$(state dealer)" ""

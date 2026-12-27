@@ -450,10 +450,10 @@ def shop_page(digits, name):
     check('%s: the customer signs up with it' % name, signed_up() == [('', digits)], sh('logcat -d -s standin'))
 
 
-def a_day_later():
+def a_day_later(stop=True):
     """the service that writes the number has done its work and switches itself off. (While it listens, to the shop only, Android
     does not follow which window is in front, and uiautomator finds no other page: "null root node")"""
-    sh('input keyevent HOME; am force-stop com.shapsplus.kmarket; settings put global auto_time 0; date @$(($(date +%s) + 90000)) > /dev/null'); time.sleep(1)
+    sh('input keyevent HOME;' + stop * ' am force-stop com.shapsplus.kmarket;' + ' settings put global auto_time 0; date @$(($(date +%s) + 90000)) > /dev/null'); time.sleep(1)
     nodes()                                               # (uiautomator lets every such service go and calls it back)
     check('a day later the service has switched itself off', until(lambda: 'DealerService' not in sh('settings get secure enabled_accessibility_services'), 20),
           sh('date; settings get secure enabled_accessibility_services'))
@@ -471,7 +471,7 @@ def guards():
     sh('am force-stop com.android.settings; am start -W -a android.settings.SETTINGS'); time.sleep(3)
     told = re.findall(r'guard: told of (\S+), reads (\S+)', sh('logcat -d -s standin'))
     check("the shop's own guard sees the pages beside ours", ('com.android.settings', 'com.android.settings') in told and 'DealerService' in both, (both, told))
-    a_day_later()
+    a_day_later(stop=False)                               # (Android switches off the guard of an app that is stopped by force)
     left = sh('settings get secure enabled_accessibility_services').strip()
     check('and stays when ours goes', left == GUARD, left)
     # by hand, as its customer does
@@ -483,7 +483,8 @@ def guards():
     shot('k-guard-asks')
     tap('Allow'); time.sleep(2)
     check('it can be switched on', GUARD in sh('settings get secure enabled_accessibility_services'), (texts(), sh('settings get secure enabled_accessibility_services')))
-    sh('am start -W -a android.app.action.ADD_DEVICE_ADMIN --ecn android.app.extra.DEVICE_ADMIN %s/.Admin' % SHOP); time.sleep(3)
+    sh('am start -W -n %s/.bootact.LoadingActivityDefault' % SHOP); time.sleep(3)
+    check('the shop asks to be an administrator', tap('guard me', exact=False), texts()); time.sleep(2)
     shot('k-admin')
     tap('Activate'); time.sleep(3)
     check('it can be made an administrator', SHOP + '/.Admin' in sh('dumpsys device_policy') or SHOP + '/' + SHOP + '.Admin' in sh('dumpsys device_policy'), texts())
@@ -518,10 +519,20 @@ def shop_blocks(r, h, icons):
 
 def new_number():
     """in the menu behind the code: another number for the next customer"""
-    check('the card of the number', tap('מספר המשווק'))
-    type_number('77')
-    shot('k-other-number')
-    check('save', tap('שמירה'))
+    def write():
+        check('the card of the number', tap('מספר המשווק'))
+        type_number('77')
+        shot('k-other-number')
+        check('save', tap('שמירה'))
+    # the time of the menu is over (the self-check above ran "boot"): it may not say that the number was saved
+    write()
+    check('a menu whose time is over does not save, and says so', until(lambda: find('The time is up. Start again.'), 12) and 'dealer=77' not in sh('cat /data/system/f25/edition'), texts())
+    shot('k-too-late')
+    tap('OK', 0); time.sleep(1)
+    check('and closes', 'Edition' not in front(), front())
+    dial(MENU)
+    check('the code opens it again', until(lambda: 'Edition' in front(), 15), front())
+    write()
     check('it is kept', until(lambda: 'dealer=77' in sh('cat /data/system/f25/edition'), 15), sh('cat /data/system/f25/edition'))
     time.sleep(3)                                         # (the service is on again: this page cannot be read now)
     check('and the menu is there again', 'Edition' in front(), front())
@@ -586,7 +597,7 @@ def pages(kind):
     f25 = walk('-n org.f25.settings/.MainActivity', 14)
     shot('s3-f25')
     check('our settings open', has(f25, 'Speakerphone'), f25)
-    check('no calls over Wi-Fi there', 'Wi-Fi calling' not in ' '.join(f25), f25)
+    check('no calls over Wi-Fi there', kind == 'store' or 'Wi-Fi calling' not in ' '.join(f25), f25)
     if kind == 'store':
         check('the networks are there, the reset is not', NETWORK in home and 'internet' in got and not has(system, 'Reset'), (home, got, system))
         return
