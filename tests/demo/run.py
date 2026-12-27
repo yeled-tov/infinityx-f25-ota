@@ -74,7 +74,7 @@ def down(n=6):
     time.sleep(0.8)
 
 
-KINDS = [('open', 'טלפון רגיל'), ('filter', 'מסונן עם פילטרפון'), ('custom', 'מותאם אישית'), ('media', 'כשר עם נגן ומצלמה'), ('kosher', 'כשר לגמרי')]
+KINDS = [('open', 'טלפון רגיל'), ('filter', 'מסונן עם פילטרפון'), ('store', 'חנות כשר פליי'), ('custom', 'מותאם אישית'), ('media', 'כשר עם נגן ומצלמה'), ('kosher', 'כשר לגמרי')]
 STATE = 'dumpsys user | sed -n "/Restrictions:/,/Can have/p"; pm list packages -d | sort; settings list global | grep -E "^(development|adb|wifi_on|mobile_data)"'
 def settled():
     """a phone that has just started still switches off apps for parts it does not have"""
@@ -98,6 +98,18 @@ for kind, title in KINDS:
             check('switch "%s"' % t, tap(t))
         shot('2-custom-end')
         check('next', tap('המשך'))
+    if kind == 'store':
+        check('the number of the marketer', until(lambda: shows('מספר המשווק'), 8))
+        field = [b for t, c, b, k in nodes() if c.endswith('EditText')]
+        check('one field for it', len(field) == 1)
+        if field:
+            sh('input tap %d %d' % ((field[0][0] + field[0][2]) // 2, (field[0][1] + field[0][3]) // 2)); time.sleep(1)
+        sh('input text 24689'); time.sleep(1)
+        if 'mInputShown=true' in sh('dumpsys input_method'):
+            sh('input keyevent BACK'); time.sleep(1)
+        check('four digits and not five', shows('2468') and not shows('24689'))
+        shot('store-number')
+        check('next', tap('המשך'))
     if kind == 'media':
         check('with messages or without', until(lambda: shows('עם הודעות') and shows('בלי הודעות'), 8))
         shot('3-messages')
@@ -107,7 +119,7 @@ for kind, title in KINDS:
     shot(kind + '-sure')
     check(kind + ': no word about a code', not any('קוד' in t for t, c, b, k in nodes()))
     check(kind + ': yes', tap('כן, להגדיר'))
-    if kind in ('filter', 'custom'):
+    if kind in ('filter', 'store', 'custom'):
         time.sleep(1.2)
         shot(kind + '-installing')
     ok = until(lambda: shows('כך הטלפון ייראה'), 40)
