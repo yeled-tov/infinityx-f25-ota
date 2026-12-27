@@ -90,7 +90,7 @@ namespace F25Flasher
         {
             Fill(); App.Remove(Back.Home); string was = Holds("x"), letters = Rows("sms"); List<Part> all;
             // the phone does not come back by itself
-            Fill("comes=no"); all = See(); Is("somebody does not wait for the phone", Keeping(true, all, null, delegate(Flasher f, int i, double part) { if (i == 8) f.Later = true; return true; }), "done, but: מה שנשמר עוד לא חזר לטלפון 012345678"); Is("it is still here", Kept, 1);
+            bool pressed = false; Fill("comes=no"); all = See(); Is("somebody does not wait for the phone", Keeping(true, all, null, delegate(Flasher f, int i, double part) { if (i == 8 && !pressed) f.Later = pressed = true; return true; }), "done, but: מה שנשמר עוד לא חזר לטלפון 012345678"); Is("it is still here", Kept, 1);
             Set("mode", "device"); Set("back", "ready"); last.Later = false; last.GiveBack(); Is("and goes back later", (last.NotBack == null) + " " + Kept + " " + (Holds("x") == was), "True 0 True");
             Fill("comes=no"); all = See(); Keeping(true, all, null, delegate(Flasher f, int i, double part) { if (i == 8) { Set("mode", "device"); Set("back", "over"); } return true; }); Is("somebody at the phone went on without it", last.NotBack == null ? "" : last.NotBack.Title, "בטלפון בחרו להמשיך בלי לחכות"); Is("it is here", Kept, 1); Back.Forget(Back.Left()[0]);
             Discreet();
