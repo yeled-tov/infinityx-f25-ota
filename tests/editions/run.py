@@ -1254,7 +1254,7 @@ def wipe():
     check('when it is done the choice comes', until(lambda: any('טלפון רגיל' in t for t in texts()), 30), texts())
     shot('w-new')
     left = sh('ls /data/misc/adb/adb_keys /data/system/f25/back /metadata/f25/key 2> /dev/null; getprop debug.f25.back; settings get global adb_enabled; getprop persist.sys.usb.config')
-    check('and no computer is let in any more', left.split() == ['over', '0', 'none'], left)
+    check('and no computer is let in any more', left.split() in (['over', '0'], ['over', '0', 'none']), left)      # Android itself may make the last one empty
     check('a phone that was flashed asks which phone it will be', until(lambda: 'Edition' in front(), 60), front())
     check('and nothing is blocked yet', 'no_config_wifi' not in restrictions(), restrictions())
     check('the word is used once', not sh('ls /metadata/f25/new 2> /dev/null').strip())
