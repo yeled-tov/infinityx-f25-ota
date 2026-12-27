@@ -368,7 +368,7 @@ namespace F25Flasher
                     }
                     catch (IOException e) { App.Log("the way to the phone broke: " + e.GetType().Name); broken = true; }
                 }
-                if (!stopped && !broken) x.WaitForExit(300000);
+                if (!stopped && !broken) { dog.Dispose(); x.WaitForExit(300000); }      // the last small files
             }
             finally { dog.Dispose(); End(x); }
             if (stopped) throw new OperationCanceledException();
