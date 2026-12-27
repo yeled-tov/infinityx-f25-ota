@@ -197,7 +197,7 @@ namespace F25Flasher
         }
         // seconds, more or less
         public static double Seconds(List<Part> parts, bool put) { double s = 5; foreach (Part p in parts) if (p.On && !(put && p.Returned)) s += Cost(p, put); return s; }
-        static double Cost(Part p, bool put) { return p.Folders != null ? p.Bytes / 25e6 + p.Count * (put ? 0.004 : 0.002) + 1 : 3 + Math.Max(0, p.Count) * (put ? 0.03 : 0.002); }
+        static double Cost(Part p, bool put) { return p.Folders != null ? p.Bytes / 25e6 + p.Count * (put ? 0.015 : 0.002) + 1 : 3 + Math.Max(0, p.Count) * (put ? 0.03 : 0.002); }
 
         static void SaveRows(string serial, Backup b, Part p)
         {
@@ -368,11 +368,11 @@ namespace F25Flasher
                     }
                     catch (IOException e) { App.Log("the way to the phone broke: " + e.GetType().Name); broken = true; }
                 }
-                if (!stopped && !broken) x.WaitForExit(60000);
+                if (!stopped && !broken) x.WaitForExit(300000);
             }
             finally { dog.Dispose(); End(x); }
             if (stopped) throw new OperationCanceledException();
-            string rc = broken ? "" : Result(serial, 120); long count, bytes; Measure(serial, p, out count, out bytes);
+            string rc = broken ? "" : Result(serial, 300); long count, bytes; Measure(serial, p, out count, out bytes);
             App.Log("put " + p.Id + ": " + rc + ", " + count + " files of " + p.Count + ", " + bytes + " bytes of " + p.Bytes);
             if (rc == "" || count < p.Count || bytes < p.Bytes) throw new Trouble("לא הכול חזר: " + p.Title, "חזרו " + Math.Min(count, p.Count) + " קבצים מתוך " + p.Count + ". הם עדיין שמורים במחשב, ואפשר לנסות שוב.");
         }

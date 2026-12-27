@@ -93,7 +93,7 @@ adb('push', os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'phon
 def give(line, data):
     """adb is ready when it has sent everything, and the phone a moment later: it says so in a file"""
     sh('rm -f %s/rc' % T); subprocess.run(['adb', 'exec-in', line], input=data, timeout=120)
-    for i in range(24):
+    for i in range(180):                                     # an emulator that has just started makes 20 files in a second
         rc = sh('cat %s/rc 2> /dev/null' % T).strip()
         if rc: return rc
         time.sleep(.5)
