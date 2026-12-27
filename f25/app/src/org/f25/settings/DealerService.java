@@ -20,7 +20,7 @@ public class DealerService extends AccessibilityService {
     private static final String DONE = "dealer_done";
     private static final long DAY = 24 * 60 * 60 * 1000L;
 
-    private String field, number = "";
+    private String field;
     private int page = -1;                                   // the window it wrote into: once, so that another number can be typed
 
     /** the number that was chosen for this phone, or the one the system was built with; empty where there is none */
@@ -47,13 +47,13 @@ public class DealerService extends AccessibilityService {
     @Override
     protected void onServiceConnected() {
         field = MainActivity.readKv(EditionActivity.STORE_FILE).get("field");
-        number = "1".equals(MainActivity.readKv(Conf.file(this, "edition")).get(EditionActivity.STORE)) ? number(this) : "";
-        if (field == null || number.isEmpty() || over()) disableSelf();
+        boolean shop = "1".equals(MainActivity.readKv(Conf.file(this, "edition")).get(EditionActivity.STORE));
+        if (field == null || !shop || number(this).isEmpty() || over()) disableSelf();
     }
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
-        AccessibilityNodeInfo top = number.isEmpty() || field == null ? null : getRootInActiveWindow();
+        AccessibilityNodeInfo top = field == null ? null : getRootInActiveWindow();
         if (top == null || top.getWindowId() == page) return;
         List<AccessibilityNodeInfo> found = top.findAccessibilityNodeInfosByViewId(field);
         if (found == null || found.isEmpty()) {
@@ -61,7 +61,8 @@ public class DealerService extends AccessibilityService {
             return;
         }
         AccessibilityNodeInfo f = found.get(0);
-        if (f.getText() != null && f.getText().length() > 0 && !f.isShowingHintText()) {      // somebody was faster
+        String number = number(this);                        // now: the shop may have changed it since this service began
+        if (number.isEmpty() || f.getText() != null && f.getText().length() > 0 && !f.isShowingHintText()) {      // nothing to write, or somebody was faster
             page = top.getWindowId();
             return;
         }
