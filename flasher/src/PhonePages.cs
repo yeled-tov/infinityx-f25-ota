@@ -176,7 +176,7 @@ namespace F25Flasher
             {
                 long room = Back.Room, need = Back.Needs(found), bytes = 0; int n = 0; foreach (Part x in found) if (x.On) { n++; bytes += x.Bytes; }
                 bool fits = need <= room; next.IsEnabled = fits;
-                Ui.Fill(sum, n == 0 ? "**שום דבר לא נשמר.** הכול יימחק מהטלפון." : !fits ? "**אין מספיק מקום במחשב:** מסומנים " + App.Size(bytes) + ", ופנויים " + App.Size(room) + ". מורידים סימון, או מפנים מקום."
+                Ui.Fill(sum, n == 0 ? "**שום דבר לא נשמר.** הכול יימחק מהטלפון." : !fits ? "**אין מספיק מקום במחשב:** צריך " + App.Size(need) + ", ופנויים " + App.Size(room) + ". מורידים סימון, או מפנים מקום."
                     : "מסומנים " + App.Size(bytes) + ". השמירה וההחזרה מוסיפות " + App.Time(Back.Seconds(found, false) + Back.Seconds(found, true) + 300) + ".");
                 sum.Foreground = Ui.B(fits && n > 0 ? "Soft" : "Bad");
             };

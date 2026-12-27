@@ -538,7 +538,9 @@ public class EditionActivity extends CardsActivity {
     /** the computer that flashed this phone puts back what was on it (f25ed.sh, back_open); the choice comes after that */
     private void back() {
         waiting(R.string.ed_back_title, R.string.ed_back_sum);
-        big(buttons(), R.string.ed_back_skip, false, v -> new AlertDialog.Builder(this).setMessage(R.string.ed_back_sure)
+        LinearLayout b = buttons();
+        b.setGravity(Gravity.CENTER);
+        big(b, R.string.ed_back_skip, false, v -> new AlertDialog.Builder(this).setMessage(R.string.ed_back_sure)
                 .setPositiveButton(R.string.ed_back_yes, (d, w) -> ask("act", "back_stop")).setNegativeButton(R.string.ed_back, null).show());
     }
 
