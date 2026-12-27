@@ -253,6 +253,8 @@ def choose(kind):
     time.sleep(1)
     shot('7-working')
     ok = until(other, 90, 2)
+    if not ok and kind in FETCHED:
+        print(sh('logcat -d -s f25ed | tail -12; cat /system/etc/%s; ls -lZ /system/etc/f25-* /data/user_de/0/org.f25.settings/files; cat /data/user_de/0/org.f25.settings/files/filter' % FETCHED[kind][1]))
     check('it restarted by itself', ok, sh('tail -30 /data/local/tmp/ed_request.log'))
     if not ok:
         shot('7-stuck')

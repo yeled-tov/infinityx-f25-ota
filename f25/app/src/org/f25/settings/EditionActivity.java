@@ -17,6 +17,7 @@ import android.text.InputFilter;
 import android.text.InputType;
 import android.text.TextUtils;
 import android.text.TextWatcher;
+import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -685,13 +686,21 @@ public class EditionActivity extends CardsActivity {
     private boolean genuine(File apk) {
         Map<String, String> want = MainActivity.readKv(shop() ? STORE_FILE : FILTER_FILE);
         PackageInfo p = getPackageManager().getPackageArchiveInfo(apk.getPath(), PackageManager.GET_SIGNING_CERTIFICATES);
-        if (p == null || p.signingInfo == null || !p.packageName.equals(want.get("package"))) return false;
+        if (p == null || p.signingInfo == null || !p.packageName.equals(want.get("package"))) {
+            Log.w("f25ed", "refused: " + (p == null ? "not an app" : p.packageName + (p.signingInfo == null ? ", not signed" : ", another app")) + ", " + apk.length() + " bytes");
+            return false;
+        }
         Signature[] by = p.signingInfo.getApkContentsSigners();
-        if (by == null || by.length != 1) return false;
+        if (by == null || by.length != 1) {
+            Log.w("f25ed", "refused: signed by " + (by == null ? 0 : by.length));
+            return false;
+        }
         try {
             StringBuilder hex = new StringBuilder();
             for (byte b : MessageDigest.getInstance("SHA-256").digest(by[0].toByteArray())) hex.append(String.format(Locale.ROOT, "%02x", b));
-            return hex.toString().equals(want.get("cert"));
+            if (hex.toString().equals(want.get("cert"))) return true;
+            Log.w("f25ed", "refused: signed by " + hex);
+            return false;
         } catch (java.security.NoSuchAlgorithmException e) {
             return false;
         }
