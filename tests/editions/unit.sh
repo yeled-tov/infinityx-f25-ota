@@ -314,6 +314,10 @@ printf 'package:a.b\n' > "$W/set/seen"; printf 'package:a.lost\n' > "$W/set/unse
 code $MENU; ask act=choose want=2 store=1 no_wifi=1; is "it is no block that can be chosen by itself" "$(edition) $(state store) $(state no_wifi)" "2  1"
 is "an app that is hidden and in no list comes back, the others are left alone" "$(grep -c 'pm unhide --user 0 a.lost$' "$W/calls") $(grep -c 'hide --user 0 a.b$' "$W/calls")" "1 0"
 is "and another edition has no page without a payment" "$(ls "$W" | grep -cx free)" 0
+: > "$W/calls"; ed boot; ed boot
+is "it is looked for again after the restart, as long as it is hidden" "$(grep -c 'pm unhide --user 0 a.lost$' "$W/calls") $(grep -c 'hide --user 0 a.b$' "$W/calls") $(cat "$W/sys/f25/look")" "2 0 3"
+echo com.android.vending no_play >> "$W/sys/f25/hidden"; echo package:com.android.vending > "$W/set/unseen"; code $MENU; ask act=choose want=6 dealer=77; : > "$W/calls"; ed boot
+is "what belongs to the edition stays hidden" "$(grep -c 'pm unhide' "$W/calls") $(ls "$W/sys/f25" | grep -cx look)" "0 0"
 rm -f "$W/set/seen" "$W/set/unseen"
 code $MENU; ask act=choose want=6; is "without a number there is none" "$(edition) $(state dealer)" "6 "
 cp "$W/cmd.was" "$W/bin/cmd"

@@ -452,6 +452,19 @@ apps() {
         echo "$p $w" >> "$H.now"
     done < "$H.new"
     mv -f "$H.now" "$H"; rm -f "$H.new"
+    [ "$1" = new ] || look_again
+}
+# After the restart that follows a choice: is every app there that should be? Once in some thirty tries the browser was hidden after it
+# although it had been shown before (why was not found). What is hidden and not in our list is shown, for three starts at most.
+look_again() {
+    [ -f "$OWN/look" ] || return 0
+    tries=$(cat "$OWN/look"); left=
+    blocked filter || for p in $(unseen); do
+        grep -q "^$p " "$OWN/hidden" && continue
+        pm unhide --user 0 "$p" < /dev/null > /dev/null 2>&1; left="$left $p"
+    done
+    if [ -n "$left" ]; then say "still hidden after the restart, shown now:$left"; fi
+    if [ -n "$left" ] && [ "${tries:-3}" -lt 3 ]; then echo $((tries + 1)) > "$OWN/look"; else rm -f "$OWN/look"; fi
 }
 
 # apps (uid 10000 and up) get no network at all, or none over Wi-Fi / the mobile network. Calls over the network (VoLTE)
@@ -1183,7 +1196,7 @@ choose() {
     save "$w"; rm -f "$w" "$OWN"/open_* "$OWN/lent"
     if ! valid "$ST"; then say "the state could not be saved"; tell failed; return; fi
     tell working
-    say "edition $e was chosen"
+    say "edition $e was chosen"; echo 1 > "$OWN/look"
     enforce new
     [ -f "$OWN/filter_first" ] && { first=1; rm -f "$OWN/filter_first" "$OWN/reset"; }
     if [ $first = 1 ]; then

@@ -1329,6 +1329,10 @@ def main():
         r = restrictions()
         lost = set(sh('pm list packages -u --user 0').split()) - set(sh('pm list packages --user 0').split())
         check('no app stayed hidden', not lost, lost)
+        # if Android had forgotten at the restart that an app was shown again (it did once)
+        looked = sh('ls /data/system/f25/look 2>/dev/null').strip()
+        sh('pm hide --user 0 com.android.chrome; echo 1 > /data/system/f25/look; sh /system/bin/f25ed.sh boot', 90)
+        check('a browser that is hidden after the restart comes back', not looked and sh('pm path --user 0 com.android.chrome').strip(), (looked, sh('logcat -d -s f25ed | tail -4')))
         if KIND == 'store':                               # the shop itself is still there, and signs up as on any other phone
             sh('logcat -c; am start -W -n com.shapsplus.kmarket/.bootact.LoadingActivityDefault'); time.sleep(2)
             check('an open phone has no page without a payment', signed_up() and 'way=pay' in sh('logcat -d -s standin'), sh('logcat -d -s standin; ls -l /dev/f25ed.fk'))
