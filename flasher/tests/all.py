@@ -31,7 +31,9 @@ for name, w, server, p, began in runs:
                     code = 'the tar holds something else: ' + m.name
     text = open(w + '/log.txt', encoding='utf8', errors='replace').read()
     sys.stdout.buffer.write(('=== %s: %s, %d s\n%s\n' % (name, code, time.time() - began, text)).encode('utf8')); sys.stdout.flush()
-    if code != 0:
+    if code == 0:
+        shutil.rmtree(w, ignore_errors=True)
+    else:
         bad += 1
         log = [os.path.join(d, f) for d, _, fs in os.walk(w + '/program/logs') for f in fs]
         for f in log[-1:]:
