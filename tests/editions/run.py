@@ -196,7 +196,8 @@ def net(package='com.android.chrome'):
 def dial(code, called=False):
     """as a person does it: with the keys on the dialer's screen (typed text does not reach its field). called: written from
     the other side, as it looks in a Hebrew text, and then called"""
-    sh('am force-stop com.google.android.dialer; input keyevent HOME')
+    # (a phone whose first questions are over starts with its lock screen, which a person moves away)
+    sh('am force-stop com.google.android.dialer; input keyevent WAKEUP; wm dismiss-keyguard; input keyevent HOME')
     time.sleep(2)                                        # or the home screen comes after the dialer, and covers it
     sh('am start -a android.intent.action.DIAL')
     keys = {}
