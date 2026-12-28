@@ -7,7 +7,7 @@ NAME-factory.txt, which says where it is: ADDRESS and the name of the file. The 
 Neither belongs to us: the files go to a place of the seller, never into this repository or its releases."""
 import glob, hashlib, os, re, sys, zipfile
 
-PERSONAL = {'nvram', 'nvdata', 'nvcfg', 'proinfo', 'protect1', 'protect2', 'persist', 'seccfg', 'sec1', 'frp', 'efuse', 'otp'}
+PERSONAL = {'nvram', 'nvdata', 'nvcfg', 'proinfo', 'protect1', 'protect2', 'persist', 'seccfg', 'frp', 'metadata', 'otp', 'flashinfo'}
 
 
 def of_version(rom):
