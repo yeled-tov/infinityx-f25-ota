@@ -201,11 +201,13 @@ def dial(code, called=False):
     time.sleep(2)                                        # or the home screen comes after the dialer, and covers it
     sh('am start -a android.intent.action.DIAL')
     keys = {}
-    for _ in range(40):
+    for k in range(40):
         time.sleep(1)
         keys = {t: b for t, c, b in nodes() if t in tuple('0123456789*#')}
         if len(keys) == 12:
             break
+        if k % 5 == 4 and 'dialer' not in front():       # a page that opens by itself after a start came over it: once more
+            sh('am start -a android.intent.action.DIAL')
     check('the keys of the dialer', len(keys) == 12, sorted(keys))
     taps = []
     for c in ('#*#*%s*#*#' if called else '*#*#%s#*#*') % code:

@@ -10,6 +10,8 @@ export UNIT=$W
 cat > "$W/bin/settings" <<'E'
 #!/bin/sh
 echo "settings $*" >> "$UNIT/calls"; mkdir -p "$UNIT/set"
+# (another one writes to the same place at the same moment, and wins)
+[ "$1 $3" = "put enabled_accessibility_services" ] && [ -f "$UNIT/lose" ] && { mv "$UNIT/lose" "$UNIT/set/$3"; exit; }
 case "$1" in put) printf '%s' "$4" > "$UNIT/set/$3" ;; delete) rm -f "$UNIT/set/$3" ;; get) cat "$UNIT/set/$3" 2> /dev/null || echo null ;; esac
 E
 cat > "$W/bin/cmd" <<'E'
@@ -367,11 +369,13 @@ is "its page signs up without a payment" "$(stat -c %a "$W/free")" 644
 is "Google's store is hidden, the reset is closed, installing is open" "$(grep -c 'pm hide --user 0 com.android.vending' "$W/calls") $(last no_factory_reset)$(last no_install_apps)$(last no_install_unknown_sources)" "1 100"
 is "only the shop may install" "$(grep 'appops set.*REQUEST_INSTALL' "$W/calls" | sed 's/.*--user 0 //' | sort -u | tr '\n' ',')" "a.browser REQUEST_INSTALL_PACKAGES default,a.shop REQUEST_INSTALL_PACKAGES allow,"
 is "nothing writes the number before the page is shown" "$(cat "$W/set/enabled_accessibility_services" 2> /dev/null)" ""
-mkdir -p "$W/set"; echo 1 > "$W/set/user_setup_complete"; echo a.reader/.Service > "$W/set/enabled_accessibility_services"; ls "$W/sys/f25" | grep -c filter_open > "$W/x"; ed boot; sleep 7
+mkdir -p "$W/set"; echo 1 > "$W/set/user_setup_complete"; echo a.reader/.Service > "$W/set/enabled_accessibility_services"; ls "$W/sys/f25" | grep -c filter_open > "$W/x"; ed boot; sleep 10
 is "the page of the shop opens, once" "$(cat "$W/x") $(grep -c 'am start --user 0 -n a.shop/.Main' "$W/calls") $(ls "$W/sys/f25" | grep -c filter_open)" "1 1 0"
 is "with the service that writes it, beside those that were there" "$(cat "$W/set/enabled_accessibility_services")" "a.reader/.Service:$FILLER"
 ask act=dealer dealer=1357; is "no other number without the code, and it says so" "$(state dealer) $(state phase)" "2468 refused"
 code $MENU; ask act=dealer dealer=1357; is "another number by the code" "$(edition) $(state dealer) $(state phase) $(cat "$W/set/enabled_accessibility_services")" "6 1357 open a.reader/.Service:$FILLER"
+printf a.reader/.Service > "$W/set/enabled_accessibility_services"; printf a.reader/.Service:a.shop/.Guard > "$W/lose"; code $MENU; ask act=dealer dealer=1357
+is "it is on also when the guard of the shop comes at the same moment" "$(cat "$W/set/enabled_accessibility_services")" "a.reader/.Service:a.shop/.Guard:$FILLER"
 ask act=dealer 'dealer=12;3'; is "a number is only digits" "$(state dealer)" ""
 is "without a marketer the page asks for a payment" "$(ls "$W" | grep -cx free)" 0
 ask act=dealer dealer=12345; is "and four of them at most" "$(state dealer)" ""

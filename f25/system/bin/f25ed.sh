@@ -992,8 +992,18 @@ dealer_on() {
     service_on "$FILLER"
 }
 service_on() {      # an accessibility service, beside those that are on
-    on=$(settings get secure enabled_accessibility_services 2> /dev/null); [ "$on" = null ] && on=
-    case ":$on:" in *":$1:"*) ;; *) settings put secure enabled_accessibility_services "${on:+$on:}$1" > /dev/null 2>&1 ;; esac
+    # (it is one list, and Android and the other half of this script write to it too: at the first start of a phone with the shop
+    # as its manager, its guard and the service that writes the marketer's number came at once, and one was lost. So it is
+    # looked at again, and counts only when it is there twice in a row)
+    tries=0; seen=0
+    while [ $tries -lt 10 ] && [ $seen -lt 2 ]; do
+        tries=$((tries + 1)); on=$(settings get secure enabled_accessibility_services 2> /dev/null); [ "$on" = null ] && on=
+        case ":$on:" in
+            *":$1:"*) seen=$((seen + 1)) ;;
+            *) seen=0; settings put secure enabled_accessibility_services "${on:+$on:}$1" > /dev/null 2>&1 ;;
+        esac
+        [ $seen -lt 2 ] && sleep 1
+    done
     settings put secure accessibility_enabled 1 > /dev/null 2>&1
 }
 # The shop has a basic version that costs nothing, for the phones of marketers it agreed that with. Its app knows such a phone by a
