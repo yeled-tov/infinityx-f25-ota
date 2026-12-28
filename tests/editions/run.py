@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Tries one edition from start to end on an emulator: the first start, the choice on the screen, the restart, what is
-really blocked, the codes in the dialer, and the way back to an open phone. usage: run.py open|filter|store|custom|media|quiet|kosher|rescue|break|codes|wipe OUT_DIR
+really blocked, the codes in the dialer, and the way back to an open phone. usage: run.py open|filter|store|switch|custom|media|quiet|kosher|rescue|break|codes|wipe OUT_DIR
 "media" is the kosher phone with a player and with text messages, "quiet" the same without them.
-"filter" gets a stand-in filter from this computer (stand-in/build.sh, folder "filter"), "store" a stand-in shop for kosher apps, "rescue" hides something Android cannot start without, and the phone has to help itself.
+"filter" gets a stand-in filter from this computer (stand-in/build.sh, folder "filter"), "store" a stand-in shop for kosher apps, "switch" goes from the shop to the filter and back, "rescue" hides something Android cannot start without, and the phone has to help itself.
 "break" looks for every way around the blocks of the kosher phone, "codes" tries the codes on it, "wipe" is its factory reset by the code."""
 import html
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -21,11 +22,15 @@ MENU, DEV, RESET, APPS = '31415', '271', '1618', '5772'      # only of this test
 MORE = KIND if KIND in ('break', 'codes', 'wipe') else ''
 if MORE:
     KIND = 'kosher'
+SWITCH = KIND == 'switch'                                # from one manager of the phone to the other; the shop is its newer version then
+if SWITCH:
+    KIND = 'store'
+AGAIN = False
 PKG = 'org.f25.settings'
 TITLES = {'open': 'טלפון רגיל', 'filter': 'מסונן עם פילטרפון', 'custom': 'מותאם אישית', 'media': 'כשר עם נגן ומצלמה', 'kosher': 'כשר לגמרי',
           'store': 'חנות כשר פליי'}
 # only the first start speaks Hebrew on this emulator; the menu that the code opens is in its own language
-ENGLISH = {'טלפון רגיל': 'Regular phone', 'כן, להגדיר': 'Yes, set it', 'המשך': 'Next', 'מספר המשווק': 'Marketer number', 'שמירה': 'Save', 'תיקיות': 'Folders'}
+ENGLISH = {'מסונן עם פילטרפון': 'Filtered by FilterPhone', 'חנות כשר פליי': 'KosherPlay store', 'טלפון רגיל': 'Regular phone', 'כן, להגדיר': 'Yes, set it', 'המשך': 'Next', 'מספר המשווק': 'Marketer number', 'שמירה': 'Save', 'תיקיות': 'Folders'}
 bad = []
 
 
@@ -59,7 +64,7 @@ def until(f, seconds=60, step=1.0):
 
 def shot(name):
     b = subprocess.run(['adb', 'exec-out', 'screencap', '-p'], capture_output=True, timeout=60).stdout
-    open('%s/%s-%s.png' % (OUT, 'quiet' if QUIET else MORE or KIND, name), 'wb').write(b)
+    open('%s/%s-%s.png' % (OUT, 'quiet' if QUIET else 'switch' if SWITCH else MORE or KIND, name), 'wb').write(b)
 
 
 unread = 0
@@ -248,7 +253,10 @@ def choose(kind):
         OFF_AT_FIRST = settings_off()
         print('pages that are off before any choice:', sorted(OFF_AT_FIRST))
     check('card "%s" is there' % TITLES[kind], tap(TITLES[kind]))
-    if kind == 'store':
+    if kind == 'store' and AGAIN:
+        type_number('1357')
+        check('next', tap('המשך'))
+    elif kind == 'store':
         check('it asks for the number of the marketer', find('מספר המשווק'), texts())
         type_number('24689')
         check('four digits and not five', find('2468'), texts())
@@ -273,16 +281,20 @@ def choose(kind):
         check('the choice of messages', tap('בלי הודעות' if QUIET else 'עם הודעות'))
     check('it asks once more', until(lambda: find('בטוח?', False) or find('are you sure', False), 8), texts())
     check('and says nothing about a code', not any('קוד' in t or 'code' in t.lower() for t in texts()), texts())
-    if kind == 'store':
+    if kind == 'store' and not AGAIN:
         check('it says that there is no browser', find('בלי דפדפן'), texts())
+    if AGAIN:
+        check('it says who is let go and who comes', AGAIN(texts()), texts())
     shot('6-sure')
     before, other = wait_restart()
     check('yes', tap('כן, להגדיר'))
-    if kind in FETCHED:
+    if kind in FETCHED and not AGAIN:
         get_filter()
     time.sleep(1)
     shot('7-working')
     ok = until(other, 90, 2)
+    if not ok and SWITCH:
+        print(sh('logcat -d -s f25ed standin DevicePolicyManager | tail -40; cat /data/user_de/0/org.f25.settings/files/edition; cat /data/local/tmp/ed_request.log | tail -60'), texts())
     if not ok and kind in FETCHED:
         print(sh('logcat -d -s f25ed | tail -12; cat /system/etc/%s; ls -lZ /system/etc/f25-* /data/user_de/0/org.f25.settings/files; cat /data/user_de/0/org.f25.settings/files/filter' % FETCHED[kind][1]))
     check('it restarted by itself', ok, sh('tail -30 /data/local/tmp/ed_request.log'))
@@ -345,12 +357,13 @@ def get_filter():
 
 
 server = None
+FOLDER = 'filter'
 
 
 def serve():
     """the download page of the filter"""
     global server
-    server = subprocess.Popen([sys.executable, '-m', 'http.server', '8098', '--directory', 'filter'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    server = subprocess.Popen([sys.executable, '-m', 'http.server', '8098', '--directory', FOLDER], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def after_reset():
@@ -486,7 +499,7 @@ def a_day_later(stop=True):
 
 
 SHOP = 'com.shapsplus.kmarket'
-GUARD = SHOP + '/' + SHOP + '.AccessService'
+GUARD = SHOP + '/' + SHOP + '.services.AccessService'
 
 
 def guards():
@@ -499,7 +512,7 @@ def guards():
     check("the shop's own guard sees the pages beside ours", ('com.android.settings', 'com.android.settings') in told and 'DealerService' in both, (both, told))
     a_day_later(stop=False)                               # (Android switches off the guard of an app that is stopped by force)
     left = sh('settings get secure enabled_accessibility_services').strip()
-    check('and stays when ours goes', left in (GUARD, SHOP + '/.AccessService'), left)
+    check('and stays when ours goes', left in (GUARD, SHOP + '/.services.AccessService'), left)
     # by hand, as its customer does
     sh('settings put secure enabled_accessibility_services ""; settings put secure accessibility_enabled 0; am force-stop com.android.settings;'
        'am start -W -a android.settings.ACCESSIBILITY_SETTINGS'); time.sleep(3)
@@ -541,6 +554,82 @@ def shop_blocks(r, h, icons):
     only = re.findall('packageNames="(.*?)"', open('f25/app/res/xml/dealer_service.xml', encoding='utf-8').read())
     check('the service sees only the shop', only == [p] and 'DealerService' in sh('dumpsys accessibility'), only)
     guards()
+
+
+FILTER = 'com.filterphone.app'
+HIDES, STOPS = 'com.google.android.calendar', 'com.google.android.deskclock'      # what the stand-in filter does with them
+
+
+def owners():
+    return re.findall(r'admin=(\S+?)/', sh('dpm list-owners'))
+
+
+def is_here(p):
+    return bool(sh('pm path --user 0 ' + p).strip())
+
+
+def certificates():
+    return len(sh('ls /data/misc/user/0/cacerts-added 2>/dev/null').split())
+
+
+def stops():
+    return 'suspended=true' in sh('dumpsys package %s | grep -E "User 0:"' % STOPS)
+
+
+def switch():
+    """the choice behind the code goes from the shop to the filter, back, and to a regular phone. The phone is in use, with an
+    account on it, and nobody has to remove anything by hand"""
+    global AGAIN, FOLDER
+    check('there is an app to hide and one to stop', is_here(HIDES) and is_here(STOPS), sh('pm list packages com.google.android'))
+    check('the shop manages the phone', owners() == [SHOP], sh('dpm list-owners; logcat -d -s f25ed | tail'))
+    sh('logcat -c; settings put secure user_setup_complete 1; settings put global device_provisioned 1')
+    check('its page opens by itself, once', until(lambda: SHOP in front(), 40), front())
+    shop_page('2468', 'the shop as the manager')
+    check('its guard is on, as its own installing program does it', GUARD in sh('settings get secure enabled_accessibility_services'), sh('settings get secure enabled_accessibility_services'))
+    a_day_later(stop=False)
+    check('it could set its own rules, and there is an account', 'no_config_date_time' in restrictions() and 'a customer' in sh('dumpsys account'), (restrictions(), sh('dumpsys account | grep -i Account | head; logcat -d -s standin | tail -5')))
+    check('it cannot be removed', 'Success' not in sh('pm uninstall %s 2>&1' % SHOP) and is_here(SHOP))
+    run('remount'); sh('cat /data/local/tmp/f25-filter.good > /system/etc/f25-filter')
+
+    def change(kind, words):
+        global AGAIN
+        AGAIN = lambda page: all(any(w in t for t in page) for w in words)
+        dial(MENU)
+        check('the code opens the menu', until(lambda: 'Edition' in front(), 20), front() + sh('logcat -d -s f25ed | tail -5'))
+        time.sleep(3)                                     # it looks who manages the phone
+        ok = choose(kind)
+        time.sleep(8)
+        shot('s-now-' + kind)
+        print(sh('logcat -d -s f25ed standin | tail -30'))
+        return ok
+
+    if not change('filter', ['KosherPlay manages this phone now', 'From now on FilterPhone manages', 'accounts']):
+        return
+    check('the filter manages the phone', owners() == [FILTER], sh('dpm list-owners'))
+    check('the shop is gone, with what it had set', not is_here(SHOP) and 'no_config_date_time' not in restrictions(), restrictions())
+    check('no free sign-up is left', not sh('ls /dev/f25ed.fk 2>/dev/null').strip())
+    check('the questions of a new phone do not come back', sh('settings get secure user_setup_complete; settings get global device_provisioned').split() == ['1', '1'] and 'Edition' not in front() and 'setup' not in front().lower(), front())
+    set_by = lambda: ('no_config_vpn' in restrictions(), not is_here(HIDES), stops(), certificates(), sh('settings get secure always_on_vpn_app').strip())
+    check('and the filter could set all of its own', set_by() == (True, True, True, 1, FILTER), (set_by(), sh('logcat -d -s standin | tail -12')))
+    check('it cannot be removed', 'Success' not in sh('pm uninstall %s 2>&1' % FILTER) and is_here(FILTER))
+    crashes()
+    if not change('store', ['FilterPhone manages this phone now', 'From now on KosherPlay manages']):
+        return
+    check('the shop manages the phone again', owners() == [SHOP], sh('dpm list-owners'))
+    check('nothing of the filter is left', not is_here(FILTER) and set_by() == (False, False, False, 0, 'null'), (is_here(FILTER), set_by()))
+    check('its own store is hidden again', not is_here('com.android.vending'))
+    check('its page opens with the new number', until(lambda: SHOP in front(), 40) and field_says('1357'), (front(), texts()))
+    a_day_later(stop=False)
+    crashes()
+    if not change('open', ['KosherPlay manages this phone now']):
+        return
+    check('nobody manages the phone', not owners() and not is_here(SHOP) and not is_here(FILTER), sh('dpm list-owners'))
+    r = restrictions()
+    check('and nothing is blocked', not r & {'no_config_date_time', 'no_config_vpn', 'no_factory_reset', 'no_install_apps', 'no_uninstall_apps', 'no_debugging_features'} and not hidden(), (r, hidden()))
+    lost = set(sh('pm list packages -u --user 0').split()) - set(sh('pm list packages --user 0').split())
+    check('no app stayed hidden', not lost, lost)
+    sh('am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p com.android.chrome'); time.sleep(6)
+    check('the browser opens and has a network', 'com.android.chrome' in front() and until(net, 60), front())
 
 
 def new_number():
@@ -1290,6 +1379,9 @@ def main():
     ok = until(lambda: 'Edition' in front(), 60)
     check('the choice is on the screen', ok, front())
     if KIND in FETCHED:
+        if SWITCH:
+            shutil.copy('filter/manager/kosherplay1.apk', 'filter/kosherplay1.apk')
+            run('push', 'filter/f25-filter.good', '/data/local/tmp/f25-filter.good')
         serve()
         run('push', 'filter/%s.good' % FETCHED[KIND][1], '/data/local/tmp/%s.good' % FETCHED[KIND][1])
         if not REAL:
@@ -1311,6 +1403,10 @@ def main():
     check('the choice is gone', 'Edition' not in front(), front())
     if helped:
         rescue()
+        return
+    if SWITCH:
+        switch()
+        crashes()
         return
     blocks(KIND)
     if MORE:
@@ -1373,13 +1469,16 @@ def main():
     if KIND == 'open':
         return
     if KIND == 'filter':
-        check('the card of the open phone', tap(TITLES['open']))
-        check('yes', tap('כן, להגדיר'))
-        check('another choice does not remove the filter', until(lambda: find('הסינון עדיין מנהל', False) or find('The filter is still the manager', False), 20),
-              [t for t, c, b in nodes() if t])
-        shot('9-filter-stays')
-        check('it is still the manager', owner())
+        sh('input keyevent HOME')
         after_reset()
+        crashes()
+        check('it is still the manager', owner())
+        dial(MENU)
+        check('the menu once more', until(lambda: 'Edition' in front(), 15), front()); time.sleep(3)
+        if choose('open'):
+            time.sleep(5)
+            check('the choice of a regular phone lets the filter go', not owner() and not there(), sh('dpm list-owners; pm path com.filterphone.app; logcat -d -s f25ed | tail'))
+            check('with everything that it had set', 'no_config_vpn' not in restrictions() and is_here(HIDES) and not stops() and not certificates(), (restrictions(), certificates()))
         crashes()
         return
     if KIND == 'store':
@@ -1403,7 +1502,9 @@ def main():
         check('no page of the settings stayed closed', settings_off() <= OFF_AT_FIRST, settings_off() - OFF_AT_FIRST)
         sh('pm hide --user 0 com.android.chrome; echo 1 > /data/system/f25/look; sh /system/bin/f25ed.sh boot', 90)
         check('a browser that is hidden after the restart comes back', sh('pm path --user 0 com.android.chrome').strip(), sh('logcat -d -s f25ed | tail -4'))
-        if KIND == 'store':                               # the shop itself is still there, and signs up as on any other phone
+        if KIND == 'store':                               # the shop went with its edition. Installed by hand it signs up as on any other phone
+            check('the shop is gone', not there())
+            print(run('install', 'filter/kosherplay1.apk'))
             sh('logcat -c; am start -W -n com.shapsplus.kmarket/.bootact.LoadingActivityDefault'); time.sleep(2)
             check('an open phone has no page without a payment', signed_up() and 'way=pay' in sh('logcat -d -s standin'), sh('logcat -d -s standin; ls -l /dev/f25ed.fk'))
         check('back to an open phone', not hidden() and not (r & {'no_config_wifi', 'no_install_apps', 'no_safe_boot'}), (hidden(), r))

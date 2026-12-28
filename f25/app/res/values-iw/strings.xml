@@ -490,7 +490,11 @@
     <string name="ed_bad_file">הקובץ הוא לא פילטרפון המקורי, ולכן הוא לא הותקן.</string>
     <string name="ed_accounts">יש חשבונות בטלפון, ואנדרואיד מאפשר ניהול מכשיר רק בלעדיהם. צריך להסיר אותם בהגדרות, או לאפס את הטלפון ולבחור שוב.</string>
     <string name="ed_filter_failed">הסינון לא הותקן. שום דבר לא השתנה.</string>
-    <string name="ed_filter_on">הסינון עדיין מנהל את הטלפון. קודם מסירים אותו מממשק הניהול של פילטרפון.</string>
+    <string name="ed_filter_name">פילטרפון</string>
+    <string name="ed_change">מה משתנה</string>
+    <string name="ed_release">%1$s מנהל עכשיו את הטלפון. הוא ישוחרר ויוסר לבד. שאר האפליקציות, הקבצים והחשבונות נשארים.</string>
+    <string name="ed_accounts_stay">מעכשיו %1$s ינהל את הטלפון, גם אם יש בו כבר חשבונות.</string>
+    <string name="ed_release_failed">מי שמנהל את הטלפון לא שוחרר, ושום דבר לא השתנה. מפעילים את הטלפון מחדש ומנסים שוב.</string>
     <string name="ed_demo">הדגמה: שום דבר בטלפון הזה לא משתנה</string>
     <string name="ed_demo_name">בחירת גרסה (הדגמה)</string>
     <string name="ed_demo_result">כך הטלפון ייראה</string>
@@ -655,7 +659,7 @@
     <string name="ed_dealer_save">שמירה</string>
     <string name="ed_dealer_saved">המספר נשמר. הוא ייכתב בפעם הבאה שדף ההרשמה ייפתח.</string>
     <string name="ed_get_store">מתקין את כשר פליי</string>
-    <string name="ed_get_store_sum">כשר פליי יורד מהאתר של החברה</string>
+    <string name="ed_get_store_sum">כשר פליי המקורי מותקן, עם מספר המשווק שלכם</string>
     <string name="ed_get_store_again">הטלפון הזה נמכר עם כשר פליי. אחרי איפוס צריך להתקין אותו מחדש.</string>
     <string name="ed_step_check_store">בדיקה שזה כשר פליי המקורי</string>
     <string name="ed_step_put_store">התקנה</string>

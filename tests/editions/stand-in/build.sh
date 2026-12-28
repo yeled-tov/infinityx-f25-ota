@@ -3,18 +3,22 @@
 set -euo pipefail
 mkdir -p "$1"; OUT=$(cd "$1" && pwd); KEY=$(realpath "$2"); CERT=$(realpath "$3"); cd "$(dirname "$0")"
 BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1); JAR=$(ls "$ANDROID_HOME"/platforms/android-*/android.jar | sort -V | tail -1)
-make() {      # FOLDER FILE
-    W=$(mktemp -d); mkdir "$W/c"
+make() {      # FOLDER FILE [MANIFEST]
+    W=$(mktemp -d); mkdir "$W/c" "$W/assets"
+    [ "$1" = . ] && openssl req -x509 -newkey rsa:2048 -nodes -keyout /dev/null -outform DER -out "$W/assets/ca.der" -days 3650 -subj "/CN=Filter stand-in" 2> /dev/null
     "$BT/aapt2" compile --dir "$1/res" -o "$W/res.zip"
-    "$BT/aapt2" link -o "$W/a.apk" -I "$JAR" --manifest "$1/AndroidManifest.xml" --min-sdk-version 30 --target-sdk-version 33 "$W/res.zip"
+    "$BT/aapt2" link -o "$W/a.apk" -I "$JAR" -A "$W/assets" --manifest "${3:-$1/AndroidManifest.xml}" --min-sdk-version 30 --target-sdk-version 33 "$W/res.zip"
     # (a lambda needs a class that is not in android.jar)
-    javac -nowarn -source 8 -target 8 -cp "$JAR" -d "$W/c" "$1"/src/*.java 2> "$W/err" || { cat "$W/err"; exit 1; }
+    javac -nowarn -source 8 -target 8 -cp "$JAR" -d "$W/c" $(find "$1/src" -name '*.java') 2> "$W/err" || { cat "$W/err"; exit 1; }
     "$BT/d8" --release --min-api 30 --lib "$JAR" --output "$W" $(find "$W/c" -name '*.class')
-    (cd "$W" && zip -q a.apk classes.dex); "$BT/zipalign" -p -f 4 "$W/a.apk" "$W/b.apk"
+    (cd "$W" && zip -q a.apk classes.dex); mkdir -p "$(dirname "$OUT/$2")"; "$BT/zipalign" -p -f 4 "$W/a.apk" "$W/b.apk"
     "$BT/apksigner" sign --v4-signing-enabled false --key "$KEY" --cert "$CERT" --out "$OUT/$2" "$W/b.apk"
 }
 make . FilterPhone.apk
-make store kosherplay1.apk
+# the shop as its site has it, and the newer one that can manage the phone
+sed '/only in the newer version/,/<!-- to here -->/d' store/AndroidManifest.xml > "$OUT/older.xml"
+make store kosherplay1.apk "$OUT/older.xml"; rm "$OUT/older.xml"
+make store manager/kosherplay1.apk
 sum=$(sha256sum "$OUT/FilterPhone.apk" | cut -c1-64); size=$(stat -c %s "$OUT/FilterPhone.apk")
 cat > "$OUT/FilterPhone.json" <<J
 {

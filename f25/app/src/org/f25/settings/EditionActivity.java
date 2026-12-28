@@ -472,6 +472,7 @@ public class EditionActivity extends CardsActivity {
         w.setGravity(Gravity.CENTER);
         w.setPadding(dp(8), dp(4), dp(8), dp(8));
         page.addView(w);
+        changes();
         list();
         LinearLayout bar = buttons();
         big(bar, R.string.ed_back, false, v -> go(before()));
@@ -481,6 +482,22 @@ public class EditionActivity extends CardsActivity {
                 go(PAGE_GET);
             } else send();
         });
+    }
+
+    /** on a phone that is in use: who manages it now and will be let go, and who will manage it */
+    private void changes() {
+        Map<String, String> m = state(this);
+        if ("1".equals(m.get("fresh")) || demo(this)) return;
+        String now = m.containsKey("owner") ? m.get("owner") : "1".equals(m.get(FILTER)) ? FILTER : "1".equals(m.get(STORE)) ? STORE : "";
+        String then = filtered() ? FILTER : edition == SHOP ? STORE : "";
+        if (now.equals(then)) return;
+        card(R.string.ed_change);
+        if (!now.isEmpty()) note(getString(R.string.ed_release, manager(now)));
+        if (!then.isEmpty()) note(getString(R.string.ed_accounts_stay, manager(then)));
+    }
+
+    private String manager(String who) {
+        return getString(STORE.equals(who) ? R.string.ed_store_name : R.string.ed_filter_name);
     }
 
     /** the card that says what is blocked */
@@ -578,10 +595,10 @@ public class EditionActivity extends CardsActivity {
             Map<String, String> m = state(EditionActivity.this);
             String phase = m.get("phase");
             boolean no = "refused".equals(phase) || "failed".equals(phase) || "filter_failed".equals(phase)
-                    || "filter_on".equals(phase);
+                    || "release_failed".equals(phase);
             if (no || ++waited > 120 && !"working".equals(phase) && !"restarting".equals(phase)) {
                 waited = 0;
-                int why = "refused".equals(phase) ? R.string.ed_refused : "filter_on".equals(phase) ? R.string.ed_filter_on
+                int why = "refused".equals(phase) ? R.string.ed_refused : "release_failed".equals(phase) ? R.string.ed_release_failed
                         : !"filter_failed".equals(phase) ? R.string.ed_failed : "accounts".equals(m.get("why")) ? R.string.ed_accounts : shop() ? R.string.ed_store_failed : R.string.ed_filter_failed;
                 go(again() ? PAGE_GET : PAGE_CHOOSE);
                 new AlertDialog.Builder(EditionActivity.this).setMessage(why).setPositiveButton(android.R.string.ok, null).show();

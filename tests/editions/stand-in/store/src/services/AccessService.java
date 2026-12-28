@@ -1,4 +1,4 @@
-package com.shapsplus.kmarket;
+package com.shapsplus.kmarket.services;
 
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;

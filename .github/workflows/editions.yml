@@ -64,7 +64,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        edition: ${{ fromJSON(inputs.only || '["open","filter","store","custom","media","quiet","kosher","rescue","break","break-2","codes","wipe"]') }}
+        edition: ${{ fromJSON(inputs.only || '["open","filter","store","switch","custom","media","quiet","kosher","rescue","break","break-2","codes","wipe"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

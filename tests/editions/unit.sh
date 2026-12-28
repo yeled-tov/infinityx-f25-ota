@@ -281,22 +281,47 @@ mkdir "$W/web"; printf 'the real thing' > "$W/web/F.apk"
 list() { printf '{ "files": [ { "name": "X.apk", "size": 5, "sha256": "%064d" },\n { "name": "F.apk", "abis": [ "a" ], "size": 14, "sha256": "%s" } ] }' 0 "$1" > "$W/web/F.json"; }
 printf 'url=file://%s\nlist=F.json\nfile=F.apk\npackage=a.filter\nadmin=a.filter/.Admin\nready=a.filter/.Ready\nopen=a.filter/.Main\n' "$W/web" > "$W/filter"
 owner() { printf '#!/bin/sh\necho "dpm $*" >> "%s/calls"\ncase "$1" in list-owners) cat "%s/owner" 2> /dev/null ;; set-device-owner) %s ;; esac\n' "$W" "$W" "$1" > "$W/bin/dpm"; }
+# what app_process does here is Owner.java: it lets the manager go, unless the file "stuck" is there
+cat > "$W/bin/app_process" <<'E'
+#!/bin/sh
+echo "app_process $*" >> "$UNIT/calls"
+[ "$3" = release ] || exit 0
+[ -f "$UNIT/stuck" ] && { echo "it is still the manager"; exit 1; }
+rm -f "$UNIT/owner"; echo released
+E
+cp "$W/bin/dumpsys" "$W/dumpsys.was"; sed -i '1a [ "$1 $2" = "package a.shop" ] \&\& cat "$UNIT/version" 2> /dev/null' "$W/bin/dumpsys"
+chmod 755 "$W/bin/app_process" "$W/bin/dumpsys"
+# an app that was taken away is in the file "removed" until one is installed again
 cat > "$W/bin/pm" <<'E'
 #!/bin/sh
 echo "pm $*" >> "$UNIT/calls"
-[ "$1" = install ] && { cat > "$UNIT/installed"; echo Success; }
+[ "$1" = install ] && { cat > "$UNIT/installed"; rm -f "$UNIT/removed"; echo Success; }
+[ "$1" = uninstall ] && echo "$4" >> "$UNIT/removed"
+[ "$1" = path ] && { for last; do :; done; grep -qx "$last" "$UNIT/removed" 2> /dev/null && exit 1; }
 case "$*" in "list packages --user 0") cat "$UNIT/set/seen" 2> /dev/null ;; "list packages -u --user 0") cat "$UNIT/set/seen" "$UNIT/set/unseen" 2> /dev/null ;; esac
 exit 0
 E
 step() { grep -m1 "^$1=" "$W/app/filter" | cut -d= -f2; }
-new; ed early; ed boot; list "$(sha256sum < "$W/web/F.apk" | cut -c1-64)"; owner "echo 'a.filter/.Admin' > '$W/owner'"
+new; ed early; ed boot; list "$(sha256sum < "$W/web/F.apk" | cut -c1-64)"; takes="if [ -f '$W/owner' ]; then echo 'already set'; else echo \"\$4\" > '$W/owner'; fi"; owner "$takes"
 ed filter-get
 is "the filter is downloaded" "$(step step) $(cat "$W/app/filter.apk")" "ready the real thing"
 ask act=choose want=5
 is "a filtered phone" "$(edition) $(state filter) $(cat "$W/installed")" "5 1 the real thing"
 is "its manager was set and told" "$(grep -c 'dpm set-device-owner --user 0 a.filter/.Admin\|ADMIN_POLICY_COMPLIANCE' "$W/calls")" 2
-code $MENU; ask act=choose want=1
-is "the filter does not go by another choice" "$(edition) $(state phase)" "5 filter_on"
+left() { ls "$W/sys/f25" | grep -c 'switching\|leaving'; }
+ask act=choose want=1
+is "without the code of the seller nobody lets the filter go" "$(edition) $(state phase) $(cat "$W/owner")" "5 refused a.filter/.Admin"
+code $MENU; is "the page knows who manages the phone" "$(state owner)" filter
+touch "$W/stuck"; ask act=choose want=1
+is "a filter that does not go stays, and so does the edition" "$(edition) $(state phase) $(cat "$W/owner") $(left)$(grep -c 'pm uninstall' "$W/calls")" "5 release_failed a.filter/.Admin 00"
+rm "$W/stuck"; code $MENU; ask act=choose want=1
+is "another choice lets the filter go and takes it away" "$(edition) $(state phase) $(cat "$W/owner" 2> /dev/null)$(cat "$W/removed") $(left)" "1 restarting a.filter 0"
+ed boot; code $MENU; is "nobody manages it now" "$(state owner)" ""
+ask act=choose want=5; is "without its file the filter does not come" "$(edition) $(state phase) $(state why)" "1 filter_failed no_file"
+ed filter-get; ask act=choose want=5
+is "and with it the filter is back" "$(edition) $(cat "$W/owner")" "5 a.filter/.Admin"
+rm -f "$W/owner"; touch "$W/sys/f25/switching"; ed boot
+is "a change that was cut off: the old edition has its manager again" "$(edition) $(cat "$W/owner") $(left)" "5 a.filter/.Admin 0"
 rm -rf "${W:?}/sys" "${W:?}/app" "${W:?}/owner"; mkdir "$W/sys" "$W/app"; ed early; ed boot
 is "after a factory reset the filter comes first" "$(edition) $(state filter_first)" "5 1"
 # (once before Android is up, and once after)
@@ -306,12 +331,18 @@ is "then the phone goes on" "$(state filter_first)$(state phase) $(cat "$W/owner
 new; rm -f "${W:?}/owner"; ed early; ed boot; owner "echo 'there are already some accounts on the device'"; ed filter-get
 ask act=choose want=5
 is "with accounts there is no manager and nothing changes" "$(state fresh) $(state phase) $(state why)" "1 filter_failed accounts"
+# a phone in use has accounts: Android takes a manager while the first questions are open, and afterwards they are over again
+owner "if [ \"\$(cat '$W/set/user_setup_complete')\" = 0 ]; then echo \"\$4\" > '$W/owner'; else echo 'there are already some accounts on the device'; fi"
+new; ed early; ed boot; ask act=choose want=1; mkdir -p "$W/set"; for i in user_setup_complete device_provisioned; do echo 1 > "$W/set/$i"; done
+code $MENU; ed filter-get; : > "$W/calls"; ask act=choose want=5
+is "a phone in use gets its filter, with its accounts" "$(edition) $(cat "$W/owner") $(cat "$W/set/user_setup_complete")$(cat "$W/set/device_provisioned") $(grep -c 'app_process .*Owner setup' "$W/calls")" "5 a.filter/.Admin 11 2"
+owner "$takes"; rm -f "${W:?}/owner"
 list "$(printf '%064d' 1)"; ed filter-get
 is "a damaged file is thrown away" "$(step step) $(step why) $(ls "$W/sys/f25" | grep -c apk)" "error sum 0"
 
 # the shop for kosher apps: no list of files on its site, the number of the marketer, and nobody else installs apps
 printf 'the shop itself' > "$W/web/S.apk"; rm -f "${W:?}/owner"
-printf 'url=file://%s\nfile=S.apk\npackage=a.shop\ncert=00\nopen=a.shop/.Main\nfield=a.shop:id/friend\n' "$W/web" > "$W/store"
+printf 'url=file://%s\nfile=S.apk\npackage=a.shop\ncert=00\nadmin=a.shop/.Dpm\nguard=a.shop/.Guard\nopen=a.shop/.Main\nfield=a.shop:id/friend\n' "$W/web" > "$W/store"
 cp "$W/bin/cmd" "$W/cmd.was"; sed -i 's|^case "$1 $2" in|&\n    "appops query-op") printf "a.shop\\na.browser\\n" ;;|' "$W/bin/cmd"
 FILLER=org.f25.settings/org.f25.settings.DealerService
 list "$(sha256sum "$W/web/F.apk" | cut -c1-64)"
@@ -342,6 +373,21 @@ rm -f "${W:?}/free"; rm -rf "${W:?}/sys" "${W:?}/app"; mkdir "$W/sys" "$W/app"; 
 is "after a factory reset the shop comes first, and the number stayed" "$(edition) $(state filter_first) $(state dealer) $(ls "$W" | grep -cx free)" "6 1 77 1"
 ed filter-get store; rm -f "$W/installed"; ask act=filter_again
 is "then the phone goes on, with the shop" "$(state filter_first)$(state phase) $(cat "$W/installed")" "restarting the shop itself"
+is "an older shop manages nothing" "$(cat "$W/owner" 2> /dev/null)$(grep -c 'set-device-owner' "$W/calls")" 0
+echo '  a.shop/.Dpm filter 1' > "$W/version"; ed boot
+is "one that brought itself up to date does" "$(cat "$W/owner") $(grep -o 'a.shop/.Guard' "$W/set/enabled_accessibility_services")" "a.shop/.Dpm a.shop/.Guard"
+rm -f "$W/owner"; ed boot; is "but only once: what its maker let go stays free" "$(ls "$W" | grep -cx owner)" 0
+echo a.shop/.Dpm > "$W/owner"; code $MENU; ed filter-get; ask act=choose want=5
+is "from the shop to the filter" "$(edition) $(cat "$W/owner") $(cat "$W/removed" 2> /dev/null) $(ls "$W" | grep -cx free)$(left)" "5 a.filter/.Admin a.shop 00"
+ed boot; code $MENU; ask act=choose want=6 dealer=77
+is "without the shop's file the filter stays" "$(edition) $(state phase) $(state why) $(cat "$W/owner")" "5 filter_failed no_file a.filter/.Admin"
+ed filter-get store; ask act=choose want=6 dealer=77
+is "and from the filter to the shop" "$(edition) $(cat "$W/owner") $(cat "$W/removed" 2> /dev/null) $(state dealer)" "6 a.shop/.Dpm a.filter 77"
+# the seller put the shop in with the program: no internet, and it is not installed before the app looked who signed it
+printf 'the newer shop' > "$W/N.apk"; python3 "$HERE/scripts/pack_apps.py" "$W/pack" "6:a.shop:$W/N.apk"
+: > "$W/calls"; F25ED_PACK=$W/pack ed boot; is "the pack does not install the shop by itself" "$(grep -c 'pm install' "$W/calls")" 0
+mv "$W/web/S.apk" "$W/web/away"; F25ED_PACK=$W/pack ed filter-get store; mv "$W/web/away" "$W/web/S.apk"
+is "the shop comes from the pack, without internet" "$(step step) $(cat "$W/app/filter.apk")" "ready the newer shop"
 printf 'package:a.b\n' > "$W/set/seen"; printf 'package:a.lost\n' > "$W/set/unseen"; : > "$W/calls"
 code $MENU; ask act=choose want=2 store=1 no_wifi=1; is "it is no block that can be chosen by itself" "$(edition) $(state store) $(state no_wifi)" "2  1"
 is "an app that is hidden and in no list comes back, the others are left alone" "$(grep -c 'pm unhide --user 0 a.lost$' "$W/calls") $(grep -c 'hide --user 0 a.b$' "$W/calls")" "1 0"

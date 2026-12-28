@@ -2,5 +2,7 @@ url=https://kosherplay.com/app
 file=kosherplay1.apk
 package=com.shapsplus.kmarket
 cert=4b09a8d7ae14bd6db750ff6655dd7cb0f4cd905a8df741dcd0de98575e725c06
+admin=com.shapsplus.kmarket/io.github.ushi_ah.libmdm.DpmReceiver
+guard=com.shapsplus.kmarket/com.shapsplus.kmarket.services.AccessService
 open=com.shapsplus.kmarket/.bootact.LoadingActivityDefault
 field=com.shapsplus.kmarket:id/et_friend

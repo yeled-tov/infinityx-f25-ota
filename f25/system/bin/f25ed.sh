@@ -26,6 +26,7 @@ PARTS=${F25ED_PARTS:-/system/etc/f25-parts}       # the pages of the settings be
 IMS=${F25ED_IMS:-/system/etc/f25-ims.apk.gz}      # MediaTek's part for calls over the network (VoLTE)
 DATA=${F25ED_DATA:-/data/user/0}                    # where the apps keep their own files
 PACK=${F25ED_PACK:-/dev/block/mapper/f25apps}     # apps that the seller put in with the program of the shop
+APP=${F25ED_APP:-/system/priv-app/F25Settings/F25Settings.apk}
 FILTER=${F25ED_FILTER:-/system/etc/f25-filter}   # which filter: where it is downloaded, its package, who signs it
 STORE=${F25ED_STORE:-/system/etc/f25-store}      # which shop for kosher apps: the same, and the field for the number of the marketer
 FREE=${F25ED_FREE:-/dev/f25ed.fk}                # where the link /system/etc/fk leads (track)
@@ -434,8 +435,8 @@ apps() {
     if [ "$1" != new ] && [ -f "$OWN/rescued" ]; then : > "$H"; say "no app is hidden, see guard"; return; fi
     if [ "$1" = new ]; then
         rm -f "$OWN/rescued"
-        # an app that is hidden and in no list would stay away for ever, so Android is asked too (what the filter hides is its own business)
-        { cut -d' ' -f1 "$H"; blocked filter || unseen; } | sort -u | while read -r p; do pm unhide --user 0 "$p" < /dev/null > /dev/null 2>&1; done
+        # an app that is hidden and in no list would stay away for ever, so Android is asked too (what a manager hides is its own business)
+        { cut -d' ' -f1 "$H"; blocked filter || { blocked store && owns store; } || unseen; } | sort -u | while read -r p; do pm unhide --user 0 "$p" < /dev/null > /dev/null 2>&1; done
         : > "$H"
     fi
     # (until update 23 the search of the settings was hidden too)
@@ -619,6 +620,13 @@ pack_index() {
         done
     }
 }
+# pack_give PACKAGE: its file for the app to look at, if the seller put it in for this shop
+pack_give() {
+    pack_index | grep -q "^[0-9]*6[0-9]* $1 " || return 1
+    d=$OWN/pack; rm -rf "${d:?}"; mkdir -p "$d"; tar -xf "$PACK" -C "$d" "$1" 2> /dev/null
+    set -- "$d/$1"/*.apk; [ $# = 1 ] && [ -s "$1" ] && give filter.apk < "$1"; n=$?
+    rm -rf "${d:?}"; return $n
+}
 pack_put() {
     d=$OWN/pack; rm -rf "${d:?}"; mkdir -p "$d"; n=0; why=; id=
     tar -xf "$PACK" -C "$d" "$1" 2> /dev/null
@@ -638,6 +646,7 @@ pack() {
     I=$OWN/packed; [ -f "$I" ] || : > "$I"; e=$(edition)
     pack_index > "$I.all"
     while read -r for p s; do
+        [ "$p" = "$(val package "$STORE")" ] && continue     # store_install puts it in, after the app looked who signed it
         case "$for" in
             *"$e"*)
                 if ! grep -qxF "$p $s" "$I" || ! pm path --user 0 "$p" < /dev/null > /dev/null 2>&1; then
@@ -786,6 +795,7 @@ tell() {
         apps_on && echo "apps=1"
         [ -n "$1" ] && echo "phase=$1"
         [ -n "$2" ] && echo "why=$2"
+        [ -n "$3" ] && echo "owner=$3"
         [ -f "$OWN/filter_first" ] && echo "filter_first=1"
         [ -f "$OWN/lent" ] && echo "lent=1"
         echo "t=$(date +%s)"
@@ -816,11 +826,53 @@ enforce() {
     say "edition $(edition) is in force, $(cut -d" " -f1 "$OWN/hidden" | sort -u | grep -c .) apps hidden"
 }
 
-# ---------- the filter ----------
+# ---------- the filter, and the shop for kosher apps ----------
 # An internet filter that manages the phone (Android's "device owner"): it cannot be removed or switched off. It is
-# downloaded when it is chosen, so it is the newest one; the app looks who signed it before it says "choose". Android
-# allows a manager only on a phone without accounts, which is what a phone at its first start is.
-filter_on() { dpm list-owners 2> /dev/null | grep -q "$(val package "$FILTER")/"; }
+# downloaded when it is chosen, so it is the newest one; the app looks who signed it before it says "choose". The shop for
+# kosher apps is another one that manages the phone. There can be only one manager, and only the choice of another edition
+# (the code of the seller) lets one go.
+conf() { if [ "$1" = store ]; then echo "$STORE"; else echo "$FILTER"; fi; }
+named() { val package "$(conf "$1")"; }
+here() { [ -n "$(named "$1")" ] && pm path --user 0 "$(named "$1")" > /dev/null 2>&1; }
+owns() { [ -n "$(named "$1")" ] && dpm list-owners 2> /dev/null | grep -q "$(named "$1")/"; }
+owner() { CLASSPATH=$APP app_process / $PKG.Owner "$@" 2>&1; }      # f25/app: Owner.java
+
+# manage filter|store: makes it the manager; WHY says what went wrong
+manage() {
+    admin=$(val admin "$(conf "$1")"); WHY=other
+    [ -n "$admin" ] || return 1
+    owns "$1" && return 0
+    out=$(dpm set-device-owner --user 0 "$admin" 2>&1)
+    case "$out" in
+        *account*)
+            # Android takes a manager on a phone with accounts only while the first questions of the phone are open. Whoever chose
+            # this edition has read that the accounts stay and that it will manage the phone, so for this moment they are.
+            was="$(settings get secure user_setup_complete) $(settings get global device_provisioned)"
+            settings put secure user_setup_complete 0; settings put global device_provisioned 0; owner setup > /dev/null
+            out=$(dpm set-device-owner --user 0 "$admin" 2>&1)
+            [ "${was% *}" = 1 ] && settings put secure user_setup_complete 1; [ "${was#* }" = 1 ] && settings put global device_provisioned 1
+            owner setup > /dev/null ;;
+    esac
+    owns "$1" && { say "the $1 manages the phone"; return 0; }
+    say "$1: $out"
+    case "$out" in *account*) WHY=accounts ;; esac
+    return 1
+}
+# release filter|store: it manages the phone no longer, and nothing that it had set stays
+release() {
+    out=$(owner release "$(named "$1")"); say "$1: $(echo $out | tail -c 900)"
+    case "$out" in *released) ! owns "$1" ;; *) false ;; esac
+}
+# takes the app of a manager away that was released. If that fails, once more after the next start
+leave() {
+    [ -s "$OWN/leaving" ] || return 0
+    restrict no_uninstall_apps 0; : > "$OWN/leaving.new"
+    while read -r gone; do
+        pm uninstall --user 0 "$gone" < /dev/null > /dev/null 2>&1
+        pm path --user 0 "$gone" < /dev/null > /dev/null 2>&1 && { say "$gone is still here"; echo "$gone" >> "$OWN/leaving.new"; }
+    done < "$OWN/leaving"
+    mv -f "$OWN/leaving.new" "$OWN/leaving"; [ -s "$OWN/leaving" ] || rm -f "$OWN/leaving"
+}
 
 # give NAME STDIN: a file of ours for the app
 give() {
@@ -837,6 +889,8 @@ filter_get() {
     me=$OWN/filter_get; echo "$$" > "$me"; mine() { [ "$(cat "$me" 2> /dev/null)" = "$$" ]; }
     from=$FILTER; [ "$1" = store ] && from=$STORE
     url=$(val url "$from"); name=$(val file "$from"); list=$(val list "$from"); f=$OWN/filter.apk
+    # the seller may have put the shop in with the program: then no internet is needed
+    if [ "$1" = store ] && pack_give "$(named store)"; then get_step ready 100; return; fi
     get_step offline
     n=0
     until about=$(if [ -n "$list" ]; then curl -fsSL --connect-timeout 8 --max-time 20 "$url/$list"; else curl -fsSLI --connect-timeout 8 --max-time 20 "$url/$name"; fi 2> /dev/null) && [ -n "$about" ]; do
@@ -858,45 +912,62 @@ filter_get() {
     get_step ready 100
 }
 
-# installs the file the app looked at, and makes it the manager; WHY says what went wrong
-filter_install() {
-    p=$(val package "$FILTER"); admin=$(val admin "$FILTER"); f=$DIR/filter.apk; WHY=other
-    filter_on && return 0
+# put filter|store: installs the file the app looked at; WHY says what went wrong
+put() {
+    f=$DIR/filter.apk; WHY=other
     for item in no_install_apps no_install_unknown_sources no_install_unknown_sources_globally; do restrict $item 0; done
     if [ -s "$f" ]; then
-        out=$(pm install --user 0 -r -S "$(stat -c %s "$f")" < "$f" 2>&1); rm -f "$f"
-        case "$out" in *Success*) ;; *) say "filter: $out"; return 1 ;; esac
+        out=$(pm install --user 0 -r --bypass-low-target-sdk-block -S "$(stat -c %s "$f")" < "$f" 2>&1); rm -f "$f"
+        # (an app that brought itself up to date is newer than the file, and stays)
+        case "$out" in *Success*|*VERSION_DOWNGRADE*) ;; *) say "$1: $out"; return 1 ;; esac
     fi
-    pm path "$p" > /dev/null 2>&1 || { WHY=no_file; return 1; }
-    out=$(dpm set-device-owner --user 0 "$admin" 2>&1)
-    if ! filter_on; then
-        say "filter: $out"
-        case "$out" in *account*) WHY=accounts ;; esac
-        return 1
-    fi
+    here "$1" || { WHY=no_file; return 1; }
+}
+filter_install() {
+    owns filter && return 0
+    put filter && manage filter || return 1
+    p=$(named filter)
     # what the filter itself does after it was made the manager from a computer or with root
     pm grant --user 0 "$p" android.permission.WRITE_SECURE_SETTINGS > /dev/null 2>&1
     pm grant --user 0 "$p" android.permission.POST_NOTIFICATIONS > /dev/null 2>&1
     page=$(val ready "$FILTER"); [ -n "$page" ] && am start --user 0 -a android.app.action.ADMIN_POLICY_COMPLIANCE -n "$page" > /dev/null 2>&1
     touch "$OWN/filter_open"
-    say "the filter manages the phone"
 }
 
-# The shop for kosher apps is an app like others and guards itself; its own questions ask for what it needs. Here it only gets
-# what Android would not let it ask for in an app that did not come from a shop.
+# The shop for kosher apps. Only its newer versions can manage a phone; an older one guards itself, and its own questions ask for
+# what it needs. Here that one gets only what Android would not let it ask for in an app that did not come from a shop.
 store_install() {
-    p=$(val package "$STORE"); f=$DIR/filter.apk; WHY=other
-    for item in no_install_apps no_install_unknown_sources no_install_unknown_sources_globally; do restrict $item 0; done
-    if [ -s "$f" ]; then
-        out=$(pm install --user 0 -r --bypass-low-target-sdk-block -S "$(stat -c %s "$f")" < "$f" 2>&1); rm -f "$f"
-        case "$out" in *Success*) ;; *) say "store: $out"; return 1 ;; esac
-    fi
-    store_on || { WHY=no_file; return 1; }
+    put store || return 1
+    p=$(named store)
     for op in REQUEST_INSTALL_PACKAGES ACCESS_RESTRICTED_SETTINGS; do cmd appops set --user 0 "$p" $op allow > /dev/null 2>&1; done
+    if store_can; then store_manage || return 1; fi
     touch "$OWN/filter_open"
     say "the shop for kosher apps is installed"
 }
-store_on() { pm path --user 0 "$(val package "$STORE")" > /dev/null 2>&1; }
+store_can() { a=$(val admin "$STORE"); [ -n "$a" ] && dumpsys package "$(named store)" 2> /dev/null | grep -qF "${a#*/}"; }
+# and what the installing program of its maker gives it from a computer
+store_manage() {
+    p=$(named store); touch "$OWN/managed"
+    manage store || return 1
+    for g in WRITE_SECURE_SETTINGS PACKAGE_USAGE_STATS POST_NOTIFICATIONS READ_EXTERNAL_STORAGE WRITE_EXTERNAL_STORAGE; do
+        pm grant --user 0 "$p" android.permission.$g > /dev/null 2>&1
+    done
+    for op in GET_USAGE_STATS SYSTEM_ALERT_WINDOW MANAGE_EXTERNAL_STORAGE WRITE_SETTINGS RUN_ANY_IN_BACKGROUND; do cmd appops set --user 0 "$p" $op allow > /dev/null 2>&1; done
+    cmd deviceidle whitelist "+$p" > /dev/null 2>&1
+    g=$(val guard "$STORE"); [ -n "$g" ] && service_on "$g"
+    return 0
+}
+# after a start. A change of the edition that was cut off in the middle (an empty battery): the old edition holds, so its manager
+# does too. And a shop that brought itself up to date, to a version that can manage the phone, does so from now on.
+managers() {
+    if [ -f "$OWN/switching" ]; then
+        blocked filter && here filter && manage filter
+        blocked store && here store && store_can && store_manage
+        [ -f "$OWN/filter_first" ] || provisioned
+        rm -f "$OWN/switching"
+    elif blocked store && [ ! -f "$OWN/managed" ] && [ ! -f "$OWN/filter_first" ] && store_can; then store_manage; fi
+    leave
+}
 fetched_install() { if [ "$1" = store ]; then store_install; else filter_install; fi; }
 
 # The number of the marketer, who gets the customer that signs up on this phone. It is a field of the shop's own page; a
@@ -906,8 +977,11 @@ number() { case "$1" in *[!0-9]*|?????*) ;; *) echo "$1" ;; esac; }      # the s
 dealer_on() {
     [ -n "$(val dealer)" ] || return 0
     pm enable --user 0 $PKG/.DealerService > /dev/null 2>&1
+    service_on "$FILLER"
+}
+service_on() {      # an accessibility service, beside those that are on
     on=$(settings get secure enabled_accessibility_services 2> /dev/null); [ "$on" = null ] && on=
-    case ":$on:" in *":$FILLER:"*) ;; *) settings put secure enabled_accessibility_services "${on:+$on:}$FILLER" > /dev/null 2>&1 ;; esac
+    case ":$on:" in *":$1:"*) ;; *) settings put secure enabled_accessibility_services "${on:+$on:}$1" > /dev/null 2>&1 ;; esac
     settings put secure accessibility_enabled 1 > /dev/null 2>&1
 }
 # The shop has a basic version that costs nothing, for the phones of marketers it agreed that with. Its app knows such a phone by a
@@ -1067,6 +1141,7 @@ boot() {
     # a kosher phone after a factory reset has all its apps again: nobody sees them until they are closed, and then it restarts
     new=; if [ -f "$OWN/reset" ] && strict; then tell working; page_show closing; new=1; fi
     volte && [ ! -f "$OWN/volte" ] && { touch "$OWN/volte"; new=1; }      # a restart for it, once
+    managers
     enforce
     if [ -f "$OWN/filter_first" ]; then tell; page_show closing; return; fi
     if [ -f "$OWN/reset" ]; then strict && { provisioned; page_gone; }; rm -f "$OWN/reset"; fi
@@ -1108,8 +1183,8 @@ facts() {
     t=0; here=",$(settings get secure sysui_qs_tiles),$(offered),"; for i in $(tiles_gone); do case "$here" in *",$i,"*) t=$((t + 1)) ;; esac; done; echo "tiles=$t"
     echo "keep=$(yes cmp "$ST" "$KEEP/edition")"
     echo "adb=$(settings get global adb_enabled)"
-    blocked filter && echo "filter=$(yes filter_on)"
-    blocked store && echo "store=$(yes store_on)"
+    blocked filter && echo "filter=$(yes owns filter)"
+    blocked store && { echo "store=$(yes here store)"; echo "store_owns=$(yes owns store)"; }
     blocked no_gms && echo "gms=$(yes gms_cut)"
     # VoLTE: is its part here, and is the phone connected to the network of the calls
     mediatek && echo "ims=$(yes pm path com.mediatek.ims)"
@@ -1140,6 +1215,8 @@ dial() {
         menu)                                            # the choice again, as on the first day. The old edition holds until then
             open_up menu; tell open
             am start --user 0 -f 0x10008000 -n "$PKG/.EditionActivity" > /dev/null 2>&1
+            # before the last question it says who will be let go. Android takes its time to answer this
+            for m in filter store; do owns $m && tell open "" $m; done
             later 610 ;;
         dev)
             if [ "$(edition)" -lt 2 ]; then toast dev_free; return; fi
@@ -1268,21 +1345,25 @@ choose() {
         [ "$e" = 6 ] && [ -n "$who" ] && echo "dealer=$who"
         echo "end=1"
     } > "$w"
-    # the filter first: if it cannot be installed, or is there and would have to go, nothing changes
-    if [ "$e" = 5 ] || grep -q '^filter=1$' "$w"; then
-        tell working
-        if ! filter_install; then rm -f "$w"; tell filter_failed "$WHY"; return; fi
-    elif [ -s "$FILTER" ] && filter_on; then rm -f "$w"; tell filter_on; return
-    elif [ "$e" = 6 ]; then
-        tell working
-        if ! store_install; then rm -f "$w"; tell filter_failed "$WHY"; return; fi
+    # who manages the phone from now on, and who did until now. If one of them cannot come or go, nothing changes
+    to=; if [ "$e" = 6 ]; then to=store; elif [ "$e" = 5 ] || grep -q '^filter=1$' "$w"; then to=filter; fi
+    old=; for m in filter store; do [ $m != "$to" ] && here $m && { owns $m || blocked $m; } && old="$old $m"; done
+    [ -n "$to$old" ] && tell working
+    if [ -n "$old" ]; then
+        if [ -n "$to" ] && ! here $to && [ ! -s "$DIR/filter.apk" ]; then rm -f "$w"; tell filter_failed no_file; return; fi
+        touch "$OWN/switching"; sync
+        for m in $old; do release $m || { rm -f "$w"; stay; tell release_failed; return; }; done
     fi
+    if [ -n "$to" ] && ! fetched_install $to; then rm -f "$w"; no=$WHY; stay; tell filter_failed "$no"; return; fi
     first=0; [ -f "$OWN/fresh" ] && first=1
-    save "$w"; rm -f "$w" "$OWN"/open_* "$OWN/lent"
+    rm -f "$OWN/leaving"; [ -n "$old" ] && for m in $old; do named $m; done > "$OWN/leaving"
+    save "$w"; rm -f "$w" "$OWN"/open_* "$OWN/lent" "$OWN/switching"
     if ! valid "$ST"; then say "the state could not be saved"; tell failed; return; fi
     tell working
     say "edition $e was chosen"; echo 1 > "$OWN/look"; cp "$OWN/parts" "$OWN/parts.was" 2> /dev/null
+    leave
     enforce new
+    [ "$e" = 6 ] || rm -f "$OWN/managed"
     [ -f "$OWN/filter_first" ] && { first=1; rm -f "$OWN/filter_first" "$OWN/reset"; }
     if [ $first = 1 ]; then
         # the usual questions of a new phone follow, unless their app is blocked
@@ -1291,6 +1372,15 @@ choose() {
         rm -f "$OWN/fresh"
     fi
     restart
+}
+# the edition does not change after all: the manager it has manages again, and what was opened for the other one is closed
+stay() {
+    rm -f "$DIR/filter.apk" "$OWN/lent"
+    if [ -n "$old" ]; then
+        for m in $old; do blocked $m && ! owns $m && if [ $m = filter ]; then filter_install; elif store_can; then store_manage; fi; done
+        enforce new
+        rm -f "$OWN/switching"
+    else enforce; fi
 }
 restart() {
     tell restarting
