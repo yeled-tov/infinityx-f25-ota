@@ -837,21 +837,32 @@ here() { [ -n "$(named "$1")" ] && pm path --user 0 "$(named "$1")" > /dev/null 
 owns() { [ -n "$(named "$1")" ] && dpm list-owners 2> /dev/null | grep -q "$(named "$1")/"; }
 owner() { CLASSPATH=$APP app_process / $PKG.Owner "$@" 2>&1; }      # f25/app: Owner.java
 
+# One that was refused is still being taken from the list of administrators, and until that is over Android does not take it again
+set_owner() {
+    asks=0
+    while :; do
+        out=$(dpm set-device-owner --user 0 "$1" 2>&1)
+        case "$out" in *"Can't set package"*) ;; *) return ;; esac
+        asks=$((asks + 1)); [ $asks -ge 30 ] && return; sleep 0.5
+    done
+}
+
 # manage filter|store: makes it the manager; WHY says what went wrong
 manage() {
     admin=$(val admin "$(conf "$1")"); WHY=other
     [ -n "$admin" ] || return 1
     owns "$1" && return 0
-    out=$(dpm set-device-owner --user 0 "$admin" 2>&1)
+    set_owner "$admin"
     case "$out" in
         *account*)
             # Android takes a manager on a phone with accounts only while the first questions of the phone are open. Whoever chose
             # this edition has read that the accounts stay and that it will manage the phone, so for this moment they are.
             was="$(settings get secure user_setup_complete) $(settings get global device_provisioned)"
+            [ "$was" = "1 1" ] && : > "$OWN/asked"; sync        # switched off in this very moment, the next start closes them again
             settings put secure user_setup_complete 0; settings put global device_provisioned 0; owner setup > /dev/null
-            out=$(dpm set-device-owner --user 0 "$admin" 2>&1)
+            set_owner "$admin"
             [ "${was% *}" = 1 ] && settings put secure user_setup_complete 1; [ "${was#* }" = 1 ] && settings put global device_provisioned 1
-            owner setup > /dev/null ;;
+            owner setup > /dev/null; rm -f "$OWN/asked" ;;
     esac
     owns "$1" && { say "the $1 manages the phone"; return 0; }
     say "$1: $out"
@@ -960,6 +971,7 @@ store_manage() {
 # after a start. A change of the edition that was cut off in the middle (an empty battery): the old edition holds, so its manager
 # does too. And a shop that brought itself up to date, to a version that can manage the phone, does so from now on.
 managers() {
+    [ -f "$OWN/asked" ] && { provisioned; owner setup > /dev/null; rm -f "$OWN/asked"; }
     if [ -f "$OWN/switching" ]; then
         blocked filter && here filter && manage filter
         blocked store && here store && store_can && store_manage

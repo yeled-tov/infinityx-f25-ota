@@ -163,6 +163,11 @@ def restrictions():
     return set(re.findall(r'no_\w+', sh('dumpsys user | sed -n "/Restrictions:/,/Effective/p" | head -60')))
 
 
+def rules():
+    """all that holds for the owner of the phone, whoever set it"""
+    return set(re.findall(r'no_\w+', sh('dumpsys user | awk "/Effective restrictions:/{f=1;next} f&&/:/{exit} f"')))
+
+
 def hidden():
     return sh('cat /data/system/f25/hidden').split()
 
@@ -587,7 +592,7 @@ def switch():
     shop_page('2468', 'the shop as the manager')
     check('its guard is on, as its own installing program does it', GUARD in sh('settings get secure enabled_accessibility_services'), sh('settings get secure enabled_accessibility_services'))
     a_day_later(stop=False)
-    check('it could set its own rules, and there is an account', 'no_config_date_time' in restrictions() and 'a customer' in sh('dumpsys account'), (restrictions(), sh('dumpsys account | grep -i Account | head; logcat -d -s standin | tail -5')))
+    check('it could set its own rules, and there is an account', 'no_config_date_time' in rules() and 'a customer' in sh('dumpsys account'), (rules(), sh('dumpsys account | grep -i Account | head; logcat -d -s standin | tail -5')))
     check('it cannot be removed', 'Success' not in sh('pm uninstall %s 2>&1' % SHOP) and is_here(SHOP))
     run('remount'); sh('cat /data/local/tmp/f25-filter.good > /system/etc/f25-filter')
 
@@ -606,10 +611,10 @@ def switch():
     if not change('filter', ['KosherPlay manages this phone now', 'From now on FilterPhone manages', 'accounts']):
         return
     check('the filter manages the phone', owners() == [FILTER], sh('dpm list-owners'))
-    check('the shop is gone, with what it had set', not is_here(SHOP) and 'no_config_date_time' not in restrictions(), restrictions())
+    check('the shop is gone, with what it had set', not is_here(SHOP) and 'no_config_date_time' not in rules(), rules())
     check('no free sign-up is left', not sh('ls /dev/f25ed.fk 2>/dev/null').strip())
     check('the questions of a new phone do not come back', sh('settings get secure user_setup_complete; settings get global device_provisioned').split() == ['1', '1'] and 'Edition' not in front() and 'setup' not in front().lower(), front())
-    set_by = lambda: ('no_config_vpn' in restrictions(), not is_here(HIDES), stops(), certificates(), sh('settings get secure always_on_vpn_app').strip())
+    set_by = lambda: ('no_config_vpn' in rules(), not is_here(HIDES), stops(), certificates(), sh('settings get secure always_on_vpn_app').strip())
     check('and the filter could set all of its own', set_by() == (True, True, True, 1, FILTER), (set_by(), sh('logcat -d -s standin | tail -12')))
     check('it cannot be removed', 'Success' not in sh('pm uninstall %s 2>&1' % FILTER) and is_here(FILTER))
     crashes()
@@ -624,7 +629,7 @@ def switch():
     if not change('open', ['KosherPlay manages this phone now']):
         return
     check('nobody manages the phone', not owners() and not is_here(SHOP) and not is_here(FILTER), sh('dpm list-owners'))
-    r = restrictions()
+    r = rules()
     check('and nothing is blocked', not r & {'no_config_date_time', 'no_config_vpn', 'no_factory_reset', 'no_install_apps', 'no_uninstall_apps', 'no_debugging_features'} and not hidden(), (r, hidden()))
     lost = set(sh('pm list packages -u --user 0').split()) - set(sh('pm list packages --user 0').split())
     check('no app stayed hidden', not lost, lost)
@@ -1478,7 +1483,7 @@ def main():
         if choose('open'):
             time.sleep(5)
             check('the choice of a regular phone lets the filter go', not owner() and not there(), sh('dpm list-owners; pm path com.filterphone.app; logcat -d -s f25ed | tail'))
-            check('with everything that it had set', 'no_config_vpn' not in restrictions() and is_here(HIDES) and not stops() and not certificates(), (restrictions(), certificates()))
+            check('with everything that it had set', 'no_config_vpn' not in rules() and is_here(HIDES) and not stops() and not certificates(), (restrictions(), certificates()))
         crashes()
         return
     if KIND == 'store':

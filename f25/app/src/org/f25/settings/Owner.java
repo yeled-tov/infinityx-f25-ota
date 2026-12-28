@@ -164,10 +164,15 @@ public final class Owner {
     private static void certificates() throws Exception {
         List<?> names = (List<?>) DevicePolicyManager.class.getMethod("getOwnerInstalledCaCerts", UserHandle.class).invoke(dpm, android.os.Process.myUserHandle());
         Class<?> store = Class.forName("com.android.org.conscrypt.TrustedCertificateStore");
+        // (an app is told where they are when it starts; this is no app)
+        store.getMethod("setDefaultUserDirectory", java.io.File.class).invoke(null, new java.io.File("/data/misc/user/" + android.os.Process.myUid() / 100000));
         Object s = store.getConstructor().newInstance();
         for (Object n : names) {
             java.security.cert.Certificate c = (java.security.cert.Certificate) store.getMethod("getCertificate", String.class).invoke(s, n);
-            if (c == null) continue;
+            if (c == null) {
+                System.out.println("certificate " + n + " is not found");
+                continue;
+            }
             dpm.uninstallCaCert(admin, c.getEncoded());
             System.out.println("certificate " + (c instanceof X509Certificate ? ((X509Certificate) c).getSerialNumber().toString(16) : n) + " removed");
         }

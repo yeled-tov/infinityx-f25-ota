@@ -336,6 +336,13 @@ owner "if [ \"\$(cat '$W/set/user_setup_complete')\" = 0 ]; then echo \"\$4\" > 
 new; ed early; ed boot; ask act=choose want=1; mkdir -p "$W/set"; for i in user_setup_complete device_provisioned; do echo 1 > "$W/set/$i"; done
 code $MENU; ed filter-get; : > "$W/calls"; ask act=choose want=5
 is "a phone in use gets its filter, with its accounts" "$(edition) $(cat "$W/owner") $(cat "$W/set/user_setup_complete")$(cat "$W/set/device_provisioned") $(grep -c 'app_process .*Owner setup' "$W/calls")" "5 a.filter/.Admin 11 2"
+# the one that was refused is still being taken off Android's list when it is asked again
+owner "if [ \"\$(cat '$W/set/user_setup_complete')\" = 1 ]; then echo 'there are already some accounts on the device'; echo 3 > '$W/going'; elif [ \"\$(cat '$W/going')\" -gt 0 ]; then echo \$((\$(cat '$W/going') - 1)) > '$W/going'; echo \"Can't set package a.filter as device owner.\"; else echo \"\$4\" > '$W/owner'; fi"
+rm -f "${W:?}/owner"; new; ed early; ed boot; ask act=choose want=1; mkdir -p "$W/set"; for i in user_setup_complete device_provisioned; do echo 1 > "$W/set/$i"; done
+code $MENU; ed filter-get; ask act=choose want=5
+is "and it waits for the list of administrators" "$(edition) $(cat "$W/owner") $(cat "$W/set/user_setup_complete")$(cat "$W/set/device_provisioned") $(ls "$W/sys/f25" | grep -c asked)" "5 a.filter/.Admin 11 0"
+for i in user_setup_complete device_provisioned; do echo 0 > "$W/set/$i"; done; touch "$W/sys/f25/asked"; ed boot
+is "switched off in that moment, the first questions do not come back" "$(cat "$W/set/user_setup_complete")$(cat "$W/set/device_provisioned") $(ls "$W/sys/f25" | grep -c asked)" "11 0"
 owner "$takes"; rm -f "${W:?}/owner"
 list "$(printf '%064d' 1)"; ed filter-get
 is "a damaged file is thrown away" "$(step step) $(step why) $(ls "$W/sys/f25" | grep -c apk)" "error sum 0"
