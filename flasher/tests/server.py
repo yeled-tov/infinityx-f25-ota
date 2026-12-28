@@ -38,6 +38,20 @@ for n, folder in ((22, '22'), (23, '23'), (24, 'bad'), (23, 'slow')):
         put(folder + '/f21-update.txt', ('back=1\nupdate=23\nversion=4.3\ndate=24.12.2026\nurl=%s%s/f21-23.img.xz\nsize=%d\nsha256=%s\nimg_size=%d\nimg_sha256=%s\n'
             % (base, folder, len(packed), hashlib.sha256(packed).hexdigest(), len(raw), hashlib.sha256(raw).hexdigest())).encode())
 put('23/f25-flasher.txt', b'version=9.1.0\nurl=%s23/F25-Setup.exe\nsha256=%s\nsize=10\n' % (base.encode(), b'0' * 64))
+# a full version of the maker, packed: none of the real one, only what the program looks at
+scatter = '- general: MTK_PLATFORM_CFG\n  info: \n    - config_version: V1.1.2\n      platform: MT6768\n      project: AGN_4313R_RD_MX12832_69U\n'
+for i, (name, f) in enumerate((('preloader', 'preloader.bin'), ('super', 'super.img'), ('boot_a', 'boot.img'), ('nvram', ''))):
+    scatter += '- partition_index: SYS%d\n  partition_name: %s\n  file_name: %s\n  is_download: %s\n  partition_size: 0x200000000\n\n' % (i, name, f or 'NONE', 'true' if f else 'false')
+rom, tool = work + '/packs/F25 v2/image', work + '/packs/tool'
+os.makedirs(rom); os.makedirs(tool + '/sp_logs')
+open(rom + '/MT6768_Android_scatter.txt', 'w', encoding='utf-8').write(scatter)
+for f in ('preloader.bin', 'super.img', 'boot.img', 'boot-verified.img', 'not in the list.bin'):
+    open(rom + '/' + f, 'wb').write(random.randbytes(300_000))
+for f in ('flash_tool.exe', 'MTK_AllInOne_DA.bin', 'console_mode.xsd', 'ROM_32', 'sp_logs/of a phone.log'):
+    open(tool + '/' + f, 'wb').write(b'a stand-in')
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import factory
+factory.pack('f25', rom, tool, www + '/23', base + '23/')
 seen, log = set(), []
 
 
@@ -57,7 +71,7 @@ class H(http.server.BaseHTTPRequestHandler):
         r = self.headers.get('Range', '')
         log.append(self.path + ' ' + r)
         at = int(r[6:].split('-')[0]) if r.startswith('bytes=') else 0
-        cut = self.path.endswith('.xz') and self.path not in seen and 'bad' not in self.path
+        cut = self.path.endswith(('.xz', '.zip')) and self.path not in seen and 'bad' not in self.path
         seen.add(self.path)
         self.send_response(206 if at else 200)
         if at:

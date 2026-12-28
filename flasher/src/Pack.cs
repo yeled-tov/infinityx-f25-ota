@@ -20,6 +20,8 @@ namespace F25Flasher
     public static class Pack
     {
         public const string Both = "34", Player = "3";        // the editions: 3 kosher with a player and a camera, 4 kosher
+        // the shop KosherPlay, which manages the phone in the edition that is made for it, and only there
+        public const string Shop = "com.shapsplus.kmarket", ForShop = "6";
         public const string Partition = "f25apps";
         const int Index = 8192;
         const string About = "about.txt";
@@ -32,7 +34,7 @@ namespace F25Flasher
             foreach (string d in Directory.GetDirectories(Home))
             {
                 Values v = Values.Load(Path.Combine(d, About)); if (v["package"] == "" || !Known(v["package"])) continue;
-                PackApp a = new PackApp { Package = v["package"], Title = v["title"], Version = v["version"], Editions = v["editions"] == Player ? Player : Both, Dir = d };
+                PackApp a = new PackApp { Package = v["package"], Title = v["title"], Version = v["version"], Editions = v["package"] == Shop ? ForShop : v["editions"] == Player ? Player : Both, Dir = d };
                 foreach (string f in a.Files) a.Size += new FileInfo(f).Length;
                 if (a.Size > 0) r.Add(a);
             }
@@ -56,13 +58,45 @@ namespace F25Flasher
             string to = Path.Combine(Home, main.Package), part = to + ".new";
             App.Remove(part); Directory.CreateDirectory(part);
             for (int i = 0; i < files.Length; i++) File.Copy(files[i], Path.Combine(part, i + ".apk"));
-            Values v = new Values(); v["package"] = main.Package; v["title"] = main.Title.Replace("\n", " "); v["version"] = main.Version; v["editions"] = editions;
+            Values v = new Values(); v["package"] = main.Package; v["title"] = main.Title.Replace("\n", " "); v["version"] = main.Version; v["editions"] = main.Package == Shop ? ForShop : editions;
             v.Save(Path.Combine(part, About));
             App.Remove(to); Directory.Move(part, to);
             App.Log("app " + main.Package + " " + main.Version + ", " + files.Length + " files");
             return All().Find(delegate(PackApp a) { return a.Package == main.Package; });
         }
         public static void For(PackApp a, string editions) { a.Editions = editions; string f = Path.Combine(a.Dir, About); Values v = Values.Load(f); v["editions"] = editions; v.Save(f); }
+
+        // The shop manages a phone only as the seller's own program of KosherPlay puts it in: what their site gives is an older one without
+        // that. When that program is on this computer, its shop is taken from it, and again when it brings a newer one. The phone
+        // checks who signed it. Nothing of it leaves this computer but into phones
+        public static string Installer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Kosher Play Installer", "app");
+        public static void FromInstaller()
+        {
+            string part = Path.Combine(App.Folder, "work", "shop.apk");
+            try
+            {
+                if (!Directory.Exists(Installer) || Store.Settings["shop"] == "no") return;
+                foreach (string f in Directory.GetFiles(Installer, "composeApp-*.jar"))
+                {
+                    FileInfo i = new FileInfo(f); string from = i.Name + " " + i.Length; if (Store.Settings["shop"] == from && Directory.Exists(Path.Combine(Home, Shop))) return;
+                    using (System.IO.Compression.ZipArchive z = System.IO.Compression.ZipFile.OpenRead(f))
+                        foreach (System.IO.Compression.ZipArchiveEntry e in z.Entries)
+                            if (e.FullName.EndsWith("/files/kosherplay.apk"))
+                            {
+                                Directory.CreateDirectory(Path.GetDirectoryName(part));
+                                using (Stream s = e.Open()) using (FileStream o = File.Create(part)) s.CopyTo(o);
+                                if (Apk.Read(part).Package != Shop) { App.Log("another app in the program of KosherPlay"); return; }
+                                Add(new string[] { part }, ForShop); Store.Keep("shop", from); App.Log("the shop comes from the program of KosherPlay"); return;
+                            }
+                }
+            }
+            catch (Trouble t) { App.Log("the program of KosherPlay: " + t.Title); }
+            catch (InvalidDataException e) { App.Log("the program of KosherPlay: " + e.Message); }
+            catch (IOException e) { App.Log("the program of KosherPlay: " + e.Message); }
+            catch (UnauthorizedAccessException e) { App.Log("the program of KosherPlay: " + e.Message); }
+            finally { App.Remove(part); }
+        }
+        public static void Drop(PackApp a) { App.Remove(a.Dir); if (a.Package == Shop) Store.Keep("shop", "no"); }      // and it does not come back by itself
 
         // ---------- the partition ----------
         public static long Write(string file)

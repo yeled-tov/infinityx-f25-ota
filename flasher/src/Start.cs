@@ -19,6 +19,11 @@ namespace F25Flasher
         // a phone that took the word a moment ago is on its way to fastboot
         public static bool JustAnswered { get { return DateTime.UtcNow.Ticks - Interlocked.Read(ref answered) < TimeSpan.FromSeconds(25).Ticks; } }
 
+        // how many times a phone began to start in the last minutes. One that begins again and again never gets further
+        static readonly List<long> began = new List<long>();
+        public static int Began(TimeSpan time) { long from = DateTime.UtcNow.Ticks - time.Ticks; lock (began) return began.FindAll(delegate(long t) { return t > from; }).Count; }
+        public static void Forget() { lock (began) began.Clear(); }
+
         // listens whenever now() says so, until go() says it is over
         public static void Listen(Func<bool> go) { Listen(go, go); }
         public static void Listen(Func<bool> now, Func<bool> go)
@@ -27,10 +32,13 @@ namespace F25Flasher
             {
                 try
                 {
+                    bool there = false;
                     while (go())
                     {
-                        string port = now() ? Port() : null;
-                        if (port != null)
+                        string port = Port();
+                        if (port != null && !there) lock (began) began.Add(DateTime.UtcNow.Ticks);
+                        there = port != null;
+                        if (port != null && now())
                         {
                             bool ok = Ask(port); App.Log("a phone starts (" + port + "): " + (ok ? "it goes to fastboot" : "no answer"));
                             if (ok) { Interlocked.Exchange(ref answered, DateTime.UtcNow.Ticks); while (Port() != null && go()) Thread.Sleep(100); }

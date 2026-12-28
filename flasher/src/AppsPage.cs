@@ -26,17 +26,17 @@ namespace F25Flasher
                     AutomationProperties.SetAutomationId(b, (e == Pack.Both ? "both-" : "player-") + a.Package);
                     b.Checked += delegate { Pack.For(a, mine); }; tabs.Children.Add(b);
                 }
-                Border which = new Border { Background = (Brush)new BrushConverter().ConvertFrom("#E3E9F5"), CornerRadius = new CornerRadius(11), Padding = new Thickness(3), Child = tabs };
+                FrameworkElement which = a.Package == Pack.Shop ? (FrameworkElement)Ui.Text("רק בגרסת KosherPlay", 13, "Soft") : new Border { Background = (Brush)new BrushConverter().ConvertFrom("#E3E9F5"), CornerRadius = new CornerRadius(11), Padding = new Thickness(3), Child = tabs };
                 TextBlock name = Ui.Text("**" + a.Title + "**", 16), more = Ui.Text(Ui.En(a.Version) + "\u200F  ·  \u200F" + App.Size(a.Size), 13, "Soft");
                 name.TextWrapping = more.TextWrapping = TextWrapping.NoWrap; name.TextTrimming = more.TextTrimming = TextTrimming.CharacterEllipsis; name.ToolTip = a.Title;
                 FrameworkElement row = Ui.Beside(Ui.Circle(AppIcon, 38, "Blue", "BlueSoft"), Ui.Stack(0, name, more), 14,
-                    Ui.Line(12, which, Ui.Button("הסרה", "Link", delegate { App.Remove(a.Dir); Apps(); }, "remove-" + a.Package)));
+                    Ui.Line(12, which, Ui.Button("הסרה", "Link", delegate { Pack.Drop(a); Apps(); }, "remove-" + a.Package)));
                 if (list.Children.Count > 0) row.Margin = new Thickness(0, 14, 0, 0);
                 list.Children.Add(row);
             }
             UIElement inside = all.Count > 0 ? Ui.Card(list, "Card", "Line", 20)
                 : Ui.Card(Ui.Beside(Ui.Circle(AppIcon, 54, "Blue", "BlueSoft"), Ui.Text("**עוד אין כאן אפליקציות.** אפשר להעתיק אותן מכל טלפון שהן כבר מותקנות בו, למשל לוח שנה, פתקים וסידור.", 17), 18), "Card", "Line", 24);
-            Show(PVersion, "אפליקציות לטלפון כשר", "מותקנות לבד בכל טלפון כשר שנצרב כאן, אי אפשר להסיר אותן, והן חוזרות גם אחרי איפוס.", inside, Report(),
+            Show(PVersion, "אפליקציות לטלפון", "מותקנות לבד בכל טלפון שנצרב כאן, לפי הגרסה שנבחרה בו. אי אפשר להסיר אותן, והן חוזרות גם אחרי איפוס.", inside, Report(),
                 Ui.Button("הוספה מטלפון", "Button", FromPhone, "from-phone"), Ui.Button("הוספה מקובץ", "Second", FromFile, "from-file"), Ui.Button("חזרה", "Second", Begin, "back"));
         }
 

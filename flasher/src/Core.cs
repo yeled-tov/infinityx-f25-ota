@@ -18,7 +18,7 @@ namespace F25Flasher
 
     public static class App
     {
-        public const string Version = "1.3.0";
+        public const string Version = "1.4.0";
         public const string Name = "F25 צורב";
         public static string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "F25Flasher");
         public static string Beside = AppDomain.CurrentDomain.BaseDirectory;

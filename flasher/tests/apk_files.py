@@ -67,6 +67,8 @@ apk('luach.apk', manifest('org.example.luach', '9.1', NAME), resources({'': 'Cal
 apk('luach-arm64.apk', manifest('org.example.luach', '9.1', split='config.arm64_v8a', utf8=True), None, 7)
 apk('notes.apk', manifest('org.example.notes', '4', NAME, utf8=True), resources({'': 'Notes', 'fr': 'Notes (fr)'}, sparse=True), 511)
 apk('siddur.apk', manifest('org.example.siddur', '3.1.11', title='סידור'))
+apk('shop.apk', manifest('com.shapsplus.kmarket', '7.9', title='KosherPlay'), None, 300)
+apk('shop-new.apk', manifest('com.shapsplus.kmarket', '8.0', title='KosherPlay'), None, 301)
 apk('no-name.apk', manifest('org.example.bare', '1'))
 open(out + '/not-an-app.apk', 'wb').write(b'PK\3\4 this is no app at all')
 with zipfile.ZipFile(out + '/zip.apk', 'w') as z:

@@ -33,6 +33,7 @@ namespace F25Flasher
         SystemVersion here, newest, use;                      // on this computer; published; the one that will be flashed
         Phone phone;
         bool erase = true, writing;
+        bool only;                                            // only the lock of the maker is opened: nothing is flashed
         int turn;                                             // grows with every page: work of a page that was left says nothing any more
         public int At;                                        // for the tests
 
@@ -87,13 +88,23 @@ namespace F25Flasher
             At = step; int mine = ++turn;
             title.Text = head; Ui.Fill(sub, under); sub.Visibility = under == "" ? Visibility.Collapsed : Visibility.Visible; title.Margin = new Thickness(0, 0, 0, under == "" ? 20 : 0);
             body.Content = inside; aside.Content = side; buttons.Children.Clear();
-            for (int i = all.Length - 1; i >= 0; i--) { all[i].Margin = new Thickness(i == all.Length - 1 ? 0 : 12, 0, 0, 0); buttons.Children.Add(all[i]); }
-            if (all.Length > 0 && all[0].IsEnabled) { all[0].IsDefault = true; if (IsLoaded) all[0].Focus(); }
+            Row(all);
             steps.Children.Clear();
             for (int i = 0; i < rail.Length; i++) steps.Children.Add(Step(i, step));
             cover.Visibility = Visibility.Collapsed; cover.Children.Clear();
             if (!Ui.Still) { page.BeginAnimation(OpacityProperty, new DoubleAnimation(0.2, 1, TimeSpan.FromMilliseconds(220))); }
             return mine;
+        }
+
+        // the buttons of the page: the first is the one to press
+        // a page that changes by itself takes no key: Enter that was meant for what stood there before would press something else
+        void Live(params Button[] all) { Row(false, all); }
+        void Row(params Button[] all) { Row(true, all); }
+        void Row(bool keys, params Button[] all)
+        {
+            buttons.Children.Clear();
+            for (int i = all.Length - 1; i >= 0; i--) { all[i].Margin = new Thickness(i == all.Length - 1 ? 0 : 12, 0, 0, 0); buttons.Children.Add(all[i]); }
+            if (keys && all.Length > 0 && all[0].IsEnabled) { all[0].IsDefault = true; if (IsLoaded) all[0].Focus(); }
         }
 
         static UIElement Step(int i, int now)
@@ -150,15 +161,16 @@ namespace F25Flasher
             }
             return new Border { Background = (Brush)new BrushConverter().ConvertFrom("#E3E9F5"), CornerRadius = new CornerRadius(12), Padding = new Thickness(4), Child = tabs, HorizontalAlignment = HorizontalAlignment.Left };
         }
-        void Take(Kind k) { if (k == Kind.Now) return; Kind.Now = k; Store.Keep("phone", k.Id); Begin(); }
+        void Take(Kind k) { if (k != Kind.Now) Take(k, true); }
+        void Take(Kind k, bool begin) { Kind.Now = k; Store.Keep("phone", k.Id); if (begin) Begin(); }
 
         public void Begin()
         {
-            here = Store.Here();
+            here = Store.Here(); only = false;
             Show(PVersion, Head, Under, Ui.Stack(14, Kinds(),
                 Ui.Card(Ui.Beside(Ui.Dots("Blue"), Ui.Text("בודק אם יש גרסה חדשה…", 17), 18), "Card", "Line", 26)), Report());
             Values program = null; SystemVersion found = null; Trouble no = null;
-            Work(delegate { try { found = Store.Newest(); program = Store.NewProgram(); } catch (Trouble t) { no = t; } }, delegate { newest = found; Versions(program, no); }, delegate(Trouble t) { Versions(null, t); });
+            Work(delegate { Pack.FromInstaller(); try { found = Store.Newest(); program = Store.NewProgram(); } catch (Trouble t) { no = t; } }, delegate { newest = found; Versions(program, no); }, delegate(Trouble t) { Versions(null, t); });
         }
 
         UIElement Kept(SystemVersion v, string more, string icon, string brush, string back)
@@ -172,7 +184,8 @@ namespace F25Flasher
             UIElement news = null, left = LeftHere();
             if (program != null) news = Ui.Card(Ui.Beside(Ui.Icon("\uE896", 20, "Blue"), Ui.Text("יש גרסה חדשה של תוכנת הצריבה (" + Ui.En(program["version"]) + ").", 15), 14, Ui.Button("עדכון התוכנה", "Link", delegate { NewProgram(program); }, "program")), "BlueSoft", "BlueSoft", 14);
             Button file = Ui.Button("יש לי כבר את הקובץ במחשב", "Link", OwnFile, "own-file"); int own = Pack.All().Count;
-            StackPanel links = Ui.Line(26, file, Ui.Button("אפליקציות לטלפון כשר" + (own > 0 ? " (" + own + ")" : ""), "Link", Apps, "apps"));
+            StackPanel links = Ui.Stack(12, Ui.Line(26, file, Ui.Button("אפליקציות לטלפון" + (own > 0 ? " (" + own + ")" : ""), "Link", Apps, "apps")),
+                Ui.Line(26, Ui.Button("בדיקה ותיקון של טלפון תקול", "Link", Doctor, "doctor"), Ui.Button("פתיחת בוטלודר בלבד", "Link", UnlockOnly, "unlock")));
             string head = Head, under = Under;
             if (here != null && newest != null && newest.Update > here.Update)
             {
@@ -241,19 +254,20 @@ namespace F25Flasher
         }
 
         // Google's tools and its driver: once on every computer
-        void Use(SystemVersion v)
+        void Use(SystemVersion v) { use = v; only = v == null; Ready(Connect); }
+        void UnlockOnly() { Use(null); }
+        void Ready(Action then)
         {
-            use = v;
-            if (Tools.Ready) { Driver(); return; }
+            if (Tools.Ready) { Driver(then); return; }
             Store.Step p = Filling("מכין את המחשב", "פעם אחת בלבד: מוריד מגוגל את הכלים שמדברים עם הטלפון.", delegate { Calm(); Begin(); });
-            Work(delegate { Tools.Fetch(p); }, delegate { Calm(); Driver(); }, delegate(Trouble t) { Calm(); Wrong(t, delegate { Use(v); }); });
+            Work(delegate { Tools.Fetch(p); }, delegate { Calm(); Driver(then); }, delegate(Trouble t) { Calm(); Wrong(t, delegate { Ready(then); }); });
         }
-        void Driver()
+        void Driver(Action then)
         {
-            if (Tools.DriverHere) { Connect(); return; }
+            if (Tools.DriverHere) { then(); return; }
             Show(PVersion, "עוד דבר אחד, פעם אחת במחשב הזה", "כדי ש־Windows יכיר את הטלפון בזמן הצריבה צריך את מנהל ההתקן של גוגל.",
                 Ui.Card(DriverSteps(), "Card", "Line", 24), Report(),
-                Ui.Button("התקנה", "Button", delegate { PutDriver(Connect); }, "driver"));
+                Ui.Button("התקנה", "Button", delegate { PutDriver(then); }, "driver"));
         }
         // the second question has "do not install" as its marked button (flasher.yml, windows-asks.png)
         static UIElement DriverSteps()
@@ -266,7 +280,7 @@ namespace F25Flasher
         {
             bool ok = false;
             Show(At, "מתקין את מנהל ההתקן", "זה לוקח כמה שניות…", Ui.Stack(12, Ui.Card(DriverSteps(), "Card", "Line", 24), Ui.Card(Ui.Beside(Ui.Dots("Blue"), Ui.Text("מחכה לתשובות של Windows. אם לא רואים שאלה, מסתכלים בשורת המשימות למטה.", 16), 18), "BlueSoft", "BlueSoft", 18)), null);
-            Work(delegate { ok = Tools.InstallDriver(); }, delegate { if (ok) then(); else Driver(); }, delegate(Trouble t) { Wrong(t, delegate { PutDriver(then); }); });
+            Work(delegate { ok = Tools.InstallDriver(); }, delegate { if (ok) then(); else Driver(then); }, delegate(Trouble t) { Wrong(t, delegate { PutDriver(then); }); });
         }
 
         // ---------- what went wrong ----------

@@ -10,7 +10,9 @@ using System.Threading;
 
 namespace F25Flasher
 {
-    public enum Mode { None, Starting, NoDebugging, Unauthorized, Offline, Android, Recovery, NoDriver, Fastboot, Fastbootd, Many }
+    // First: the first program of the phone listens for a moment, at every start. Chip: only the chip itself answers, before any program. NoPort: Windows
+    // sees one of these two and has no port for it
+    public enum Mode { None, Starting, NoDebugging, Unauthorized, Offline, Android, Recovery, NoDriver, Fastboot, Fastbootd, Many, First, Chip, NoPort }
 
     // The phones this version is made for, and what differs between them here
     public sealed class Kind
@@ -45,7 +47,7 @@ namespace F25Flasher
     {
         public Mode Mode; public string Serial = "";
         // from Android
-        public string Model = "", Release = "", Build = "", Board = ""; public int Update, Battery = -1, Accounts; public bool? UnlockAllowed; public bool Locked, Ours;
+        public string Model = "", Release = "", Build = "", Board = ""; public int Update, Battery = -1, Accounts; public bool? UnlockAllowed; public bool Locked, Ours, Up;      // Up: Android says that its start is over
         // from its bootloader
         public string Product = "", Slot = ""; public bool? Unlocked; public bool? BatteryGood; public int Volts;
 
@@ -157,7 +159,7 @@ namespace F25Flasher
             foreach (Phone x in found) App.Hide(x.Serial);
             if (found.Count == 1) r = found[0];
             else if (found.Count > 1) r.Mode = Mode.Many;
-            else { r.Mode = Usb(); if ((r.Mode == Mode.None || r.Mode == Mode.NoDebugging) && FirstSeconds.JustAnswered) r.Mode = Mode.Starting; }
+            else { r.Mode = Usb(); if ((r.Mode == Mode.None || r.Mode == Mode.NoDebugging || r.Mode == Mode.First) && FirstSeconds.JustAnswered) r.Mode = Mode.Starting; }
             Say("connected: " + r.Mode + (found.Count > 1 ? " " + found.Count : ""));
             return r;
         }
@@ -182,7 +184,9 @@ namespace F25Flasher
                             string id = o["PNPDeviceID"] as string ?? ""; uint wrong = o["ConfigManagerErrorCode"] == null ? 0 : Convert.ToUInt32(o["ConfigManagerErrorCode"], CultureInfo.InvariantCulture);
                             Say("USB " + Regex.Replace(id, @"\\[^\\]*$", "") + " " + wrong);
                             if (id.StartsWith(@"USB\VID_18D1&PID_4EE0") || id.StartsWith(@"USB\VID_18D1&PID_D00D") || wrong != 0 && id.StartsWith(@"USB\VID_18D1")) return Mode.NoDriver;
-                            if (!Regex.IsMatch(id, "^USB.VID_0E8D&PID_(0003|2000|2001|2007)")) r = Mode.NoDebugging;      // (these are its first seconds, not Android)
+                            Match first = Regex.Match(id, @"^USB.VID_0E8D&PID_(0003|2000|2001|2007)\\");      // (its first seconds, not Android)
+                            Mode m = !first.Success ? Mode.NoDebugging : wrong != 0 ? Mode.NoPort : first.Groups[1].Value == "0003" ? Mode.Chip : Mode.First;
+                            if (r == Mode.None || r == Mode.NoDebugging) r = m;
                         }
                 return r;
             }
@@ -204,7 +208,7 @@ namespace F25Flasher
             if (v.Count == 0) { App.Log("no answer from Android: the phone is gone"); p.Mode = Mode.None; return; }
             Func<string, string> g = delegate(string k) { string s; return v.TryGetValue(k, out s) ? s : ""; };
             p.Release = g("ro.build.version.release"); p.Build = g("ro.build.display.id"); p.Board = g("ro.board.platform");
-            int n; p.Update = int.TryParse(g("ro.f25.update"), out n) ? n : 0; p.Ours = p.Update > 0;
+            int n; p.Update = int.TryParse(g("ro.f25.update"), out n) ? n : 0; p.Ours = p.Update > 0; p.Up = g("sys.boot_completed") == "1";
             string vendor = g("ro.product.vendor.model"), name = g("odm.agn.bt_model");
             p.Model = name != "" ? name : vendor != "" ? vendor : g("ro.product.model");
             // (only how it looks: which phone it really is, is what the bootloader says before anything is written)

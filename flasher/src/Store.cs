@@ -27,7 +27,7 @@ namespace F25Flasher
 
         static long Free(string dir) { try { return new DriveInfo(Path.GetPathRoot(dir)).AvailableFreeSpace; } catch (Exception e) { App.Log(dir + ": " + e.Message); return -1; } }
 
-        static void Room(long need, long here)
+        public static void Room(long need, long here)
         {
             if (Free(Files) + here >= need) return;
             string best = null; long most = 0;
@@ -97,7 +97,7 @@ namespace F25Flasher
 
         public delegate bool Step(string what, double part, string more);      // part: 0 to 1
 
-        static Progress Loading(string what, double from, double to, Step p)
+        public static Progress Loading(string what, double from, double to, Step p)
         {
             return delegate(long have, long all, double speed)
             {

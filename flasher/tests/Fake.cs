@@ -188,6 +188,7 @@ static class Fake
         if (all == "reboot") { if (G("key", "") == "1" && G("comes", "yes") == "yes") { v["back"] = "ready"; v["props"] = "ro.f25.update=25"; To("device"); } else To("none"); return Okay("Rebooting "); }
         if (all == "reboot bootloader") { To("fastboot"); return Okay("Rebooting into bootloader "); }
         if (all == "reboot fastboot") { To("fastbootd"); Okay("Rebooting into fastboot "); E("< waiting for any device >\n", 0); Thread.Sleep(60000); return 0; }
+        if (all.StartsWith("set_active ")) { v["slot"] = all.Substring(11); Save(); return Okay("Setting current slot to '" + v["slot"] + "' "); }
         if (all == "flashing get_unlock_ability") return E("(bootloader) unlock_ability = " + (G("allowed", "yes") == "yes" ? "16777216" : "0") + "\nOKAY [  0.001s]\n", 0);
         if (all == "flashing unlock")
         {

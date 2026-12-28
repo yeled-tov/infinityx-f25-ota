@@ -4,7 +4,7 @@ $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 New-Item -ItemType Directory -Force $Out | Out-Null
 $fw = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
-$refs = 'System.dll', 'System.Core.dll', 'System.Management.dll', 'System.Xaml.dll', 'System.IO.Compression.dll', 'System.IO.Compression.FileSystem.dll', 'WPF\PresentationCore.dll', 'WPF\PresentationFramework.dll', 'WPF\WindowsBase.dll' | ForEach-Object { '/r:' + (Join-Path $fw $_) }
+$refs = 'System.dll', 'System.Core.dll', 'System.Management.dll', 'System.Xaml.dll', 'System.Windows.Forms.dll', 'System.IO.Compression.dll', 'System.IO.Compression.FileSystem.dll', 'WPF\PresentationCore.dll', 'WPF\PresentationFramework.dll', 'WPF\WindowsBase.dll' | ForEach-Object { '/r:' + (Join-Path $fw $_) }
 $src = Get-ChildItem (Join-Path $here 'src\*.cs') | ForEach-Object { $_.FullName }
 $data = "/resource:$here\src\Look.xaml,Look.xaml", "/resource:$here\data\vbmeta.gz,vbmeta.gz", "/resource:$here\data\fresh.gz,fresh.gz", "/resource:$here\data\back.apk,back.apk", "/resource:$here\phone\back.sh,back.sh"
 $common = '/nologo', '/optimize+', '/platform:anycpu', '/warn:4', '/codepage:65001'
@@ -18,3 +18,7 @@ New-Item -ItemType Directory -Force "$Out\fake" | Out-Null
 & "$fw\csc.exe" $common /target:exe "/out:$Out\fake\adb.exe" $refs "$here\tests\Fake.cs"
 if ($LASTEXITCODE) { exit 1 }
 Copy-Item "$Out\fake\adb.exe" "$Out\fake\fastboot.exe" -Force
+New-Item -ItemType Directory -Force "$Out\fake\sp" | Out-Null
+& "$fw\csc.exe" $common /target:exe "/out:$Out\fake\sp\flash_tool.exe" "$here\tests\FakeTool.cs"
+if ($LASTEXITCODE) { exit 1 }
+foreach ($f in 'MTK_AllInOne_DA.bin', 'console_mode.xsd') { Set-Content "$Out\fake\sp\$f" 'a stand-in' }

@@ -65,6 +65,7 @@ namespace F25Flasher
             app.DispatcherUnhandledException += delegate(object s, DispatcherUnhandledExceptionEventArgs e) { Yes("no crash", false, e.Exception); e.Handled = true; };
             Phone("mode=none");
             w = new MainWindow { WindowStartupLocation = WindowStartupLocation.Manual, Left = -20000, Top = -20000, ShowInTaskbar = false, ShowActivated = false };
+            w.PreviewKeyDown += delegate(object s, System.Windows.Input.KeyEventArgs e) { e.Handled = true; };        // somebody works on this computer meanwhile
             w.Show(); w.Begin();
         }
 
@@ -111,13 +112,13 @@ namespace F25Flasher
             Phone("mode=unauthorized"); Says("מסתכלים על הטלפון"); Phone("mode=device", "apps="); Says("לא נמצאו אפליקציות"); Press("apps");
             Phone("mode=device", "apps=org.example.luach=luach.apk+luach-arm64.apk;org.example.notes=notes.apk;org.example.siddur=siddur.apk;com.google.android.keep=no-name.apk"); Press("from-phone"); Says("אילו אפליקציות להוסיף"); Says("לוח שנה  ·  9.1");
             Yes("an app of Google is not offered", Find("app-com.google.android.keep") == null, ""); Yes("nothing is added before something is chosen", !Find("add").IsEnabled, "");
-            Press("app-org.example.luach"); Press("app-org.example.notes"); Shot("apps-choose"); Press("add"); Says("מותקנות לבד בכל טלפון כשר"); Until(delegate { return Find("remove-org.example.luach") != null; }, 10);
+            Press("app-org.example.luach"); Press("app-org.example.notes"); Shot("apps-choose"); Press("add"); Says("מותקנות לבד בכל טלפון שנצרב כאן"); Until(delegate { return Find("remove-org.example.luach") != null; }, 10);
             Is("they are on this computer", string.Join(" ", Pack.All().Select(x => x.Package + ":" + x.Files.Length).OrderBy(x => x)), "org.example.luach:2 org.example.notes:1");
             Phone("mode=device", "nopull=1", "apps=org.example.siddur=siddur.apk"); Press("from-phone"); Press("app-org.example.siddur"); Press("add"); Says("לא הועתקה"); Shot("apps-not-copied"); Press("apps");
             w.FromFile(new string[] { Sample("siddur.apk") }); Until(delegate { return Find("remove-org.example.siddur") != null; }, 10); w.FromFile(new string[] { Sample("zip.apk") }); Says("זה לא קובץ של אפליקציה"); Press("apps");
             Press("player-org.example.notes"); Is("one of them only for the edition with a player", Pack.All().Find(x => x.Package == "org.example.notes").Editions, "3"); Shot("apps");
             Press("remove-org.example.luach"); Until(delegate { return Find("remove-org.example.luach") == null; }, 5); Is("one goes away", Pack.All().Count, 2);
-            Phone("mode=none"); Press("back"); Says("אפליקציות לטלפון כשר (2)"); Says("צריך להוריד פעם אחת");
+            Phone("mode=none"); Press("back"); Says("אפליקציות לטלפון (2)"); Says("צריך להוריד פעם אחת");
             Press("download"); Says("מוריד את עדכון 23"); Until(delegate { return Words().Contains("MB לשנייה"); }, 5); Shot("downloading");
             Says("מחברים את הטלפון", 30); Says("מחכה לטלפון"); Shot("connect");
             Press("tab-old"); Shot("connect-old"); Press("tab-new");

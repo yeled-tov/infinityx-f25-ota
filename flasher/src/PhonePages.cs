@@ -48,7 +48,7 @@ namespace F25Flasher
             fresh.Checked += delegate { flashedBefore = false; inside.Child = one; }; old.Checked += delegate { flashedBefore = true; inside.Child = two; };
             ContentControl state = new ContentControl { Focusable = false };
             AutomationProperties.SetAutomationId(state, "state");
-            int mine = Show(PConnect, "מחברים את הטלפון", "", Ui.Stack(14, both, inside, state), Report(), Ui.Button("חזרה", "Second", Begin, "back"));
+            int mine = Show(PConnect, "מחברים את הטלפון", only ? "רק פתיחת הנעילה של היצרן (בוטלודר). המערכת שבטלפון נשארת כמו שהיא." : "", Ui.Stack(14, both, inside, state), Report(), Ui.Button("חזרה", "Second", Begin, "back"));
             Mode shown = Mode.Many; bool first = true;
             Action<Mode> say = delegate(Mode m) { if (!first && m == shown) return; first = false; shown = m; state.Content = State(m); };
             say(Mode.None);
@@ -81,7 +81,9 @@ namespace F25Flasher
                 case Mode.Offline: text = "**הטלפון מתחבר…** אם זה נמשך, מנתקים את הכבל ומחברים שוב."; break;
                 case Mode.Many: text = "**מחובר יותר מטלפון אחד.** משאירים רק את הטלפון שצורבים."; break;
                 case Mode.NoDriver: text = "**הטלפון מחובר, אבל ל־Windows חסר מנהל ההתקן שלו.**"; b = Ui.Button("התקנה", "Link", delegate { PutDriver(Connect); }, "driver"); break;
-                default: text = "**מחכה לטלפון…** ברגע שהוא יחובר התוכנה תמשיך בעצמה."; back = "BlueSoft"; icon = Ui.Dots("Blue"); break;
+                case Mode.Chip: text = "**עונה רק השבב של הטלפון,** ותוכנת ההפעלה שלו לא עולה."; b = Ui.Button("בדיקה ותיקון", "Link", Doctor, "doctor"); break;
+                case Mode.NoPort: text = "**Windows מתקין את החיבור לטלפון.** אם זה נמשך, מנתקים את הכבל ומחברים שוב."; break;
+                default: text = "**מחכה לטלפון…** ברגע שהוא יחובר התוכנה תמשיך בעצמה."; back = "BlueSoft"; icon = Ui.Dots("Blue"); b = Ui.Button("לא קורה כלום?", "Link", Doctor, "doctor"); break;
             }
             return Ui.Card(Ui.Beside(icon, Ui.Text(text, 16), 16, b), back, back, 16);
         }
@@ -125,12 +127,13 @@ namespace F25Flasher
         void Check()
         {
             Phone p = phone; List<Found> all = Judge(p);
+            if (only && p.Unlocked == true && p.Is == Kind.Now && !p.Newer) { Opened(true); return; }
             bool bad = false; foreach (Found f in all) if (f.Kind == "bad") bad = true;
             StackPanel list = new StackPanel(); foreach (Found f in all) { FrameworkElement e = (FrameworkElement)Row(f); e.Margin = new Thickness(0, 0, 0, 12); list.Children.Add(e); }
             ContentControl file = new ContentControl { Focusable = false }; list.Children.Add(file);
             // only a phone with our system can keep what is on it
             UIElement choice = null; erase = true;
-            if (!bad && p.Unlocked == true && (p.Ours || p.Mode == Mode.Fastboot))
+            if (!bad && !only && p.Unlocked == true && (p.Ours || p.Mode == Mode.Fastboot))
             {
                 RadioButton full = new RadioButton { Style = (Style)Ui.Look["Choice"], GroupName = "how", IsChecked = true, Content = Ui.Text("**צריבה מלאה.** הכול נמחק, והטלפון עולה עם מסך לבחירת הגרסה.", 15) },
                             keep = new RadioButton { Style = (Style)Ui.Look["Choice"], GroupName = "how", Content = Ui.Text("**עדכון בלבד.** האפליקציות, התמונות והגרסה שנבחרה נשארים." + (p.Ours ? "" : " רק אם הטלפון כבר עם המערכת שלנו."), 15) };
@@ -138,12 +141,13 @@ namespace F25Flasher
                 full.Checked += delegate { erase = true; }; keep.Checked += delegate { erase = false; };
                 choice = Ui.Stack(10, Ui.Text("מה עושים בטלפון הזה?", 17, "Ink", true), full, keep);
             }
-            Button next = Ui.Button("המשך", "Button", delegate { if (erase && p.Mode == Mode.Android && use.Back) Keep(); else { keep = null; Agree(); } }, "next"), look = Ui.Button("בדיקה חוזרת", bad ? "Button" : "Second", Connect, "look-again");
+            Button next = Ui.Button("המשך", "Button", delegate { if (!only && erase && p.Mode == Mode.Android && use.Back) Keep(); else { keep = null; Agree(); } }, "next"), look = Ui.Button("בדיקה חוזרת", bad ? "Button" : "Second", Connect, "look-again");
             next.IsEnabled = false;
             Kind other = p.Is != null && p.Is != Kind.Now && !p.Newer ? p.Is : null;
             Button[] row = other != null ? new Button[] { Ui.Button("מעבר ל־" + other.Id, "Button", delegate { Take(other); }, "switch"), Ui.Button("חזרה", "Second", Connect, "back") } : bad ? new Button[] { look, Ui.Button("חזרה", "Second", Connect, "back") } : new Button[] { next, look };
-            int mine = Show(PCheck, bad ? "עוד לא אפשר להמשיך" : "הטלפון נמצא", bad ? "" : "בודקים שהכול מוכן לפני הצריבה.", Ui.Stack(18, Ui.Card(list, "Card", "Line", 22), choice), Report(), row);
+            int mine = Show(PCheck, bad ? "עוד לא אפשר להמשיך" : "הטלפון נמצא", bad ? "" : only ? "בודקים שאפשר לפתוח את הנעילה." : "בודקים שהכול מוכן לפני הצריבה.", Ui.Stack(18, Ui.Card(list, "Card", "Line", 22), choice), Report(), row);
             if (bad) return;
+            if (only) { next.IsEnabled = true; next.IsDefault = true; next.Focus(); return; }
             file.Content = Row(new Found("busy", "בודק שהקובץ של המערכת שלם", use.Title));
             Work(delegate { Store.Check(use, delegate(string w, double part, string m) { if (mine != turn) return false; On(delegate { if (mine == turn && part < 1) ((TextBlock)((DockPanel)file.Content).Children[1]).Text = "בודק שהקובץ של המערכת שלם  ·  " + Math.Floor(part * 100) + "%"; }); return true; }); },
                 delegate { file.Content = Row(new Found("ok", "הקובץ של המערכת שלם", use.Title)); next.IsEnabled = true; next.IsDefault = true; next.Focus(); },
@@ -240,6 +244,15 @@ namespace F25Flasher
         void Agree()
         {
             Button go; Phone p = phone;
+            if (only)
+            {
+                CheckBox[] both = new CheckBox[2]; string[] word = { "**הבנתי שהפתיחה מוחקת את כל מה שיש בטלפון** ואי אפשר לשחזר את זה.", "**הטלפון שלי, או שבעל הטלפון ביקש את זה.**" }; go = Ui.Button("פתיחת הנעילה", "Danger", Flash, "go"); go.IsEnabled = false; waiting = null; giveBack = false;
+                RoutedEventHandler changed = delegate { go.IsEnabled = both[0].IsChecked == true && both[1].IsChecked == true; };
+                for (int i = 0; i < 2; i++) { both[i] = new CheckBox { Style = (Style)Ui.Look["Tick"], Content = Ui.Text(word[i], 16) }; AutomationProperties.SetAutomationId(both[i], "agree-" + (i + 1)); both[i].Checked += changed; both[i].Unchecked += changed; }
+                Show(PAgree, "הפתיחה מוחקת את כל מה שיש בטלפון", "כך קבע היצרן. תמונות, אנשי קשר, הודעות, אפליקציות וחשבונות נמחקים, והמערכת עצמה נשארת.", Ui.Stack(12, both[0], both[1],
+                    Ui.Text("זה לוקח כשתי דקות, ובאמצע לוחצים פעם אחת על כפתור בטלפון. הפתיחה עלולה לבטל את האחריות של היצרן, ומאז הטלפון מציג בכל הפעלה הודעה קצרה באנגלית על כך שהוא פתוח.", 14, "Soft")), Report(), go, Ui.Button("חזרה", "Second", Check, "back"));
+                return;
+            }
             if (!erase)
             {
                 go = Ui.Button("עדכון", "Button", Flash, "go");
@@ -269,7 +282,7 @@ namespace F25Flasher
         // ---------- 5: flashing ----------
         void Flash()
         {
-            bool all = erase; int mine = 0; Flasher f = new Flasher(phone, use, all, delegate { return mine != turn; }, keep, giveBack ? waiting : null); Ring ring = new Ring(196); TextBlock word = Ui.Text(" ", 15, "Soft"); word.TextAlignment = TextAlignment.Center; word.HorizontalAlignment = HorizontalAlignment.Center;
+            bool all = erase; int mine = 0; Func<bool> left = delegate { return mine != turn; }; Flasher f = only ? new Flasher(phone, left) : new Flasher(phone, use, all, left, keep, giveBack ? waiting : null); Ring ring = new Ring(196); TextBlock word = Ui.Text(" ", 15, "Soft"); word.TextAlignment = TextAlignment.Center; word.HorizontalAlignment = HorizontalAlignment.Center;
             StackPanel list = new StackPanel { VerticalAlignment = VerticalAlignment.Center }; ContentControl[] rows = new ContentControl[Flasher.Steps.Length]; int many = 0; for (int i = 0; i < rows.Length; i++) if (!f.Skipped(i)) many++;
             Action<int, int> mark = delegate(int i, int s)     // 0 later, 1 now, 2 done
             {
@@ -281,7 +294,7 @@ namespace F25Flasher
             StackPanel middle = Ui.Stack(12, ring, word); middle.VerticalAlignment = VerticalAlignment.Center; g.Children.Add(middle); Grid.SetColumn(list, 1); list.Margin = new Thickness(26, 0, 0, 0); g.Children.Add(list);
             ContentControl note = new ContentControl { Focusable = false };
             Action<Need> need = delegate(Need n) { note.Content = Note(n); if (n != Need.Nothing) { System.Media.SystemSounds.Exclamation.Play(); if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal; Activate(); } };
-            mine = Show(PFlash, all ? "צורב את הטלפון" : "מעדכן את הטלפון", "", Ui.Stack(14, note, Ui.Card(g, "Card", "Line", many > 8 ? 18 : 24)), null);
+            mine = Show(PFlash, only ? "פותח את נעילת היצרן" : all ? "צורב את הטלפון" : "מעדכן את הטלפון", "", Ui.Stack(14, note, Ui.Card(g, "Card", "Line", many > 8 ? 18 : 24)), null);
             note.Content = Note(Need.Nothing);
             TaskbarItemInfo.ProgressState = TaskbarItemProgressState.Normal;
             double sum = 0; for (int i = 0; i < f.Weight.Length; i++) if (!f.Skipped(i)) sum += f.Weight[i];
@@ -305,7 +318,8 @@ namespace F25Flasher
             Work(delegate { Awake(true); try { f.Work(); } finally { Awake(false); } },
                 delegate
                 {
-                    writing = false; Calm(); int n = (int)Store.Settings.Number("flashed") + 1; Store.Keep("flashed", n.ToString()); Finished(all, DateTime.UtcNow - from, n, f);
+                    writing = false; Calm(); if (only) { Opened(f.WasOpen); return; }
+                    int n = (int)Store.Settings.Number("flashed") + 1; Store.Keep("flashed", n.ToString()); Finished(all, DateTime.UtcNow - from, n, f);
                 },
                 delegate(Trouble t) { writing = false; Calm(); Stopped(t, f.Touched); });
         }
@@ -314,7 +328,7 @@ namespace F25Flasher
 
         static UIElement Note(Need n)
         {
-            if (n == Need.Nothing) return Ui.Card(Ui.Beside(Ui.Icon("\uE88E", 22, "Blue"), Ui.Text("**לא מנתקים את הכבל** ולא לוחצים על הטלפון, עד שמופיע כאן „הטלפון מוכן”.", 16), 14), "BlueSoft", "BlueSoft", 15);
+            if (n == Need.Nothing) return Ui.Card(Ui.Beside(Ui.Icon("\uE88E", 22, "Blue"), Ui.Text("**לא מנתקים את הכבל** ולא לוחצים על הטלפון, עד שהתוכנה אומרת שהיא סיימה.", 16), 14), "BlueSoft", "BlueSoft", 15);
             FrameworkElement icon = Ui.Circle(n == Need.VolumeUp ? "\uE995" : "\uE7BA", 58, "Card", "Warn"); Ui.Pulse(icon);
             string text = n == Need.VolumeUp
                 ? (Kind.Now == Kind.F21 ? "**עכשיו בטלפון: לוחצים פעם אחת על המקש למעלה (▲).**\nעל המסך שלו כתוב " + Ui.En("Unlock bootloader?") + " ובקשה ללחוץ על " + Ui.En("Volume UP") + ". ב־F21 זה המקש למעלה. זה קורה פעם אחת בכל טלפון."
@@ -329,8 +343,8 @@ namespace F25Flasher
             Backup safe = Back.Of(phone.Serial);
             System.Media.SystemSounds.Exclamation.Play();
             Show(PFlash, t.Title, "", Ui.Stack(14, Ui.Card(Ui.Beside(Ui.Circle("\uE7BA", 54, "Bad", "BadSoft"), Ui.Text(t.Help, 17), 18), "Card", "Line", 24),
-                touched ? Ui.Card(Ui.Beside(Ui.Icon("\uE88E", 22, "Blue"), Ui.Text("**הטלפון לא התקלקל.** גם אם הוא לא עולה עכשיו, מצב הצריבה שלו עובד, וצריבה נוספת מהתחלה מתקנת את זה." + (safe != null ? " **מה שנשמר ממנו נמצא במחשב,** ויחזור אליו בסוף הצריבה הבאה." : ""), 16), 14), "BlueSoft", "BlueSoft", 15) : null), Report(),
-                Ui.Button("ניסיון נוסף", "Button", delegate { flashedBefore = touched; Connect(); }, "again"), Ui.Button("להתחלה", "Second", Begin, "home"));
+                touched && only ? Ui.Card(Ui.Beside(Ui.Icon("\uE88E", 22, "Blue"), Ui.Text("**הטלפון לא התקלקל.** מה שהיה בו אולי כבר נמחק, והוא עולה עם המערכת שלו כמו חדש.", 16), 14), "BlueSoft", "BlueSoft", 15) : touched ? Ui.Card(Ui.Beside(Ui.Icon("\uE88E", 22, "Blue"), Ui.Text("**הטלפון לא התקלקל.** גם אם הוא לא עולה עכשיו, מצב הצריבה שלו עובד, וצריבה נוספת מהתחלה מתקנת את זה." + (safe != null ? " **מה שנשמר ממנו נמצא במחשב,** ויחזור אליו בסוף הצריבה הבאה." : ""), 16), 14), "BlueSoft", "BlueSoft", 15) : null), Report(),
+                Ui.Button("ניסיון נוסף", "Button", delegate { flashedBefore = touched; Connect(); }, "again"), Ui.Button("בדיקה ותיקון", "Second", Doctor, "doctor"), Ui.Button("להתחלה", "Second", Begin, "home"));
         }
 
         // ---------- 6: the end ----------
@@ -339,9 +353,9 @@ namespace F25Flasher
             bool? packed = f.Packed; Backup kept = f.Kept; Trouble bad = f.NotBack; bool up = kept != null && bad == null;
             UIElement things = kept == null ? null : up ? Ui.Card(Ui.Beside(Ui.Icon("\uE73E", 22, "Good"), Ui.Text("**חזרו לטלפון:** " + kept.Names(false) + ". הם נמחקו מהמחשב הזה.", 15), 14), "GoodSoft", "GoodSoft", 15)
                 : Ui.Card(Ui.Beside(Ui.Icon("\uE7BA", 22, "Warn"), Ui.Text("**" + bad.Title + ".** " + bad.Help, 15), 14), "WarnSoft", "Warn", 15);
-            List<PackApp> apps = packed == null ? new List<PackApp>() : Pack.All(); string names = ""; foreach (PackApp a in apps) names += (names == "" ? "" : ", ") + "\u200F" + a.Title + "\u200F";
-            UIElement more = packed == null || names == "" ? null : packed == true ? Ui.Card(Ui.Beside(Ui.Icon(AppIcon, 22, "Blue"), Ui.Text("**בגרסה כשרה יופיעו לבד גם:** " + names + ".", 15), 14), "BlueSoft", "BlueSoft", 15)
-                : Ui.Card(Ui.Beside(Ui.Icon("\uE7BA", 22, "Warn"), Ui.Text("**האפליקציות לטלפון כשר לא נכנסו:** אין בטלפון הזה מספיק מקום להן. כל השאר עובד כרגיל.", 15), 14), "WarnSoft", "Warn", 15);
+            List<PackApp> apps = packed == null ? new List<PackApp>() : Pack.All().FindAll(delegate(PackApp a) { return a.Package != Pack.Shop; }); string names = ""; foreach (PackApp a in apps) names += (names == "" ? "" : ", ") + "\u200F" + a.Title + "\u200F";
+            UIElement more = packed == null || names == "" && packed == true ? null : packed == true ? Ui.Card(Ui.Beside(Ui.Icon(AppIcon, 22, "Blue"), Ui.Text("**בגרסה כשרה יופיעו לבד גם:** " + names + ".", 15), 14), "BlueSoft", "BlueSoft", 15)
+                : Ui.Card(Ui.Beside(Ui.Icon("\uE7BA", 22, "Warn"), Ui.Text("**האפליקציות שבחרתם לא נכנסו:** אין בטלפון הזה מספיק מקום להן. כל השאר עובד כרגיל.", 15), 14), "WarnSoft", "Warn", 15);
             System.Media.SystemSounds.Asterisk.Play();
             StackPanel what = all ? Ui.Stack(13,
                     up ? Do(1, "**מנתקים את הכבל.** הטלפון כבר עלה.") : bad != null ? Do(1, "**הכבל נשאר מחובר,** עד שמה שנשמר חוזר.") : Do(1, "**מנתקים את הכבל.** הטלפון עולה עכשיו. בפעם הראשונה זה לוקח עד " + (Kind.Now == Kind.F21 ? 8 : 5) + " דקות."),

@@ -26,6 +26,8 @@ namespace F25Flasher
         public Trouble NotBack;                                      // the phone is flashed, and this went wrong afterwards
 
         readonly SystemVersion version; readonly bool erase; readonly Kind kind = Kind.Now; Phone phone;
+        readonly bool only;                                          // open its lock, and nothing else
+        public bool WasOpen;                                         // it was open already
         Func<bool> stop;
         public Action<int, double, string> Say = delegate { };       // step, how much of it (0 to 1), a word about it
         public Action<Need> Wants = delegate { };                    // the person has to press something on the phone
@@ -39,8 +41,12 @@ namespace F25Flasher
             if (this.keep != null || Kept != null) { Weight[Wake] = kind == Kind.F21 ? 420 : 240; Weight[Return] = Back.Seconds(this.keep ?? Kept.Parts, true); }
         }
 
+        // the lock of the maker, by itself: the phone keeps the system that it has
+        public Flasher(Phone p, Func<bool> stop) : this(p, null, true, stop) { only = true; }
+
         public bool Skipped(int step)
         {
+            if (only) return step != Reboot && step != Identify && step != Unlock && step != Start;
             if (step == Keep) return keep == null;
             if (step == Wake || step == Return) return keep == null && Kept == null;
             return !erase && (step == Unlock || step == Erase);
@@ -111,10 +117,10 @@ namespace F25Flasher
 
         public void Work()
         {
-            App.Log("flashing " + kind.Id + " " + version.Title + ", erase=" + erase);
+            App.Log(only ? "unlocking " + kind.Id : "flashing " + kind.Id + " " + version.Title + ", erase=" + erase);
             // the apps for a blocked phone, before anything happens to it
             string pack = Path.Combine(App.Folder, "work", "apps.tar"); long packed = 0;
-            if (Pack.All().Count > 0)
+            if (!only && Pack.All().Count > 0)
                 try { packed = Pack.Write(pack); App.Log("apps: " + packed); }
                 catch (IOException e) { if (Net.Full(e)) throw new Trouble("אין מקום פנוי בכונן", "מפנים מקום במחשב ומנסים שוב.", e); throw; }
             string key = keep != null || Kept != null ? Back.Key() : "";
@@ -153,6 +159,8 @@ namespace F25Flasher
                 Await(Mode.Fastboot, 60, Unlock, "הטלפון פותח את הנעילה", true);
                 if (phone.Unlocked != true) { Touched = false; throw new Trouble("הפתיחה לא אושרה בטלפון", "כשמופיעה בטלפון השאלה Unlock bootloader לוחצים על " + (kind == Kind.F21 ? "המקש למעלה (▲). בטלפון כתוב Volume UP, וב־F21 זה המקש הזה" : "כפתור הגברת העוצמה (Volume Up)") + ". לוחצים „ניסיון נוסף” והשאלה תופיע שוב."); }
             }
+            else WasOpen = true;
+            if (only) { Say(Start, 0.2, ""); Must(Do(30, "reboot"), "ההפעלה מחדש נכשלה"); App.Log("done"); Say(Start, 1, ""); return; }
             string slot = phone.Slot == "b" ? "b" : "a";
 
             if (erase)
