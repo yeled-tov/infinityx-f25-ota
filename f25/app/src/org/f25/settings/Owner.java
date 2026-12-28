@@ -12,7 +12,6 @@ import android.os.UserHandle;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
-import java.security.cert.X509Certificate;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -163,18 +162,24 @@ public final class Owner {
     /** a filter reads secure pages with a certificate of its own. Without the filter nobody may do that, so it goes; what the owner of the phone installed stays */
     private static void certificates() throws Exception {
         List<?> names = (List<?>) DevicePolicyManager.class.getMethod("getOwnerInstalledCaCerts", UserHandle.class).invoke(dpm, android.os.Process.myUserHandle());
-        Class<?> store = Class.forName("com.android.org.conscrypt.TrustedCertificateStore");
-        // (an app is told where they are when it starts; this is no app)
-        store.getMethod("setDefaultUserDirectory", java.io.File.class).invoke(null, new java.io.File("/data/misc/user/" + android.os.Process.myUid() / 100000));
-        Object s = store.getConstructor().newInstance();
-        for (Object n : names) {
-            java.security.cert.Certificate c = (java.security.cert.Certificate) store.getMethod("getCertificate", String.class).invoke(s, n);
-            if (c == null) {
-                System.out.println("certificate " + n + " is not found");
-                continue;
+        System.out.println("certificates of the manager: " + names.size());
+        if (names.isEmpty()) return;
+        // DevicePolicyManager wants the certificate itself and looks for its name in a store that only an app has; Android wants the name
+        Object p = policy();
+        for (Method m : p.getClass().getMethods()) {
+            if (!"uninstallCaCerts".equals(m.getName())) continue;
+            Class<?>[] t = m.getParameterTypes();
+            Object[] with = new Object[t.length];
+            for (int i = 0; i < t.length; i++) {
+                if (t[i] == ComponentName.class) with[i] = admin;
+                else if (t[i] == String.class) with[i] = admin.getPackageName();
+                else if (t[i] == String[].class) with[i] = names.toArray(new String[0]);
             }
-            dpm.uninstallCaCert(admin, c.getEncoded());
-            System.out.println("certificate " + (c instanceof X509Certificate ? ((X509Certificate) c).getSerialNumber().toString(16) : n) + " removed");
+            m.invoke(p, with);
+            List<?> left = (List<?>) DevicePolicyManager.class.getMethod("getOwnerInstalledCaCerts", UserHandle.class).invoke(dpm, android.os.Process.myUserHandle());
+            System.out.println("certificates that are left: " + left.size());
+            return;
         }
+        System.out.println("this Android has no uninstallCaCerts");
     }
 }

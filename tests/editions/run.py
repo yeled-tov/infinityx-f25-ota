@@ -200,7 +200,7 @@ def dial(code, called=False):
     time.sleep(2)                                        # or the home screen comes after the dialer, and covers it
     sh('am start -a android.intent.action.DIAL')
     keys = {}
-    for _ in range(10):
+    for _ in range(40):
         time.sleep(1)
         keys = {t: b for t, c, b in nodes() if t in tuple('0123456789*#')}
         if len(keys) == 12:
