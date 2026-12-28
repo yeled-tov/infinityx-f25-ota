@@ -69,10 +69,10 @@ namespace F25Flasher
                     f.Do.Add("**מטעינים חצי שעה במטען רגיל.** אם הוא עולה אחר כך, הכול בסדר."); f.Do.Add("**לא עלה?** לוחצים „מצב צריבה”. התוכנה תופסת אותו ברגע שהוא מתעורר, ומשם צורבים אותו מחדש.");
                     f.Buttons = new Button[] { Ui.Button("מצב צריבה", "Button", catchIt, "catch"), maker, back }; break;
                 case Stage.Bootloader:
-                    f.Icon = "\uE73E"; f.Brush = p.Newer ? "Warn" : "Good"; f.Good = 2; f.At = 2; f.Title = who == "" ? "טלפון לא מוכר במצב צריבה" : who + " במצב צריבה"; f.Buttons = new Button[] { ours, open, maker, back };
+                    f.Icon = "\uE73E"; f.Brush = p.Newer && p.Unlocked != true ? "Warn" : "Good"; f.Good = 2; f.At = 2; f.Title = who == "" ? "טלפון לא מוכר במצב צריבה" : who + " במצב צריבה"; f.Buttons = new Button[] { ours, open, maker, back };
                     f.Text = "תוכנת ההפעלה שלו תקינה, והוא " + (p.Unlocked == true ? "**פתוח** לצריבה." : "**נעול** בידי היצרן.") + (p.BatteryGood == false ? " **הסוללה חלשה,** וצריך לטעון אותו קודם." : "");
                     if (p.Unlocked == true) f.Buttons = new Button[] { ours, Restart(p), maker, back };
-                    if (p.Newer) { f.Icon = "\uE7BA"; f.Text = "תוכנת ההפעלה שלו תקינה. לדגם הזה אין עדיין גרסה שלנו, ואפשר להחזיר אותו לגרסת היצרן."; f.Buttons = new Button[] { Restart(p), maker, back }; }
+                    if (p.Newer && p.Unlocked != true) { f.Icon = "\uE7BA"; f.Text = "תוכנת ההפעלה שלו תקינה, והוא **נעול.** את הדגם הזה אי אפשר לפתוח מכאן, כי הוא מבקש כפתור שאין לו. אפשר להחזיר אותו לגרסת היצרן."; f.Buttons = new Button[] { Restart(p), maker, back }; }
                     else if (p.Is == null) { f.Brush = "Warn"; f.Icon = "\uE7BA"; f.Text = "הוא מזדהה בשם " + Ui.En(p.Product == "" ? "?" : p.Product) + ". התוכנה מתאימה ל־Qin F25 ול־Qin F21 Pro בלבד, ולא תכתוב אליו כלום."; f.Buttons = new Button[] { Restart(p), back }; }
                     else f.Do.Add("**הטלפון הגיע לכאן לבד, כשניסו להדליק אותו?** המערכת שלו לא עולה, וצריבה מתקנת את זה.");
                     break;
@@ -93,7 +93,7 @@ namespace F25Flasher
                     f.Icon = "\uE73E"; f.Brush = "Good"; f.Good = 4; f.Title = (who == "" ? "הטלפון" : who) + " דולק ועובד"; f.Buttons = new Button[] { ours, back };
                     f.Text = (p.Ours ? "כבר עם המערכת שלנו, עדכון " + p.Update + "." : "אנדרואיד " + p.Release + ", " + (p.Unlocked == true ? "**פתוח** לצריבה." : "**נעול** בידי היצרן.")) + (p.Battery >= 0 ? " סוללה " + p.Battery + "%." : "");
                     if (!p.Ours && p.Unlocked != true) f.Buttons = new Button[] { ours, open, back };
-                    if (p.Newer) { f.Text += " לדגם הזה אין עדיין גרסה שלנו."; f.Buttons = new Button[] { back }; } else if (p.Is == null) { f.Text = "זה דגם שהתוכנה לא מכירה. היא מתאימה ל־Qin F25 ול־Qin F21 Pro."; f.Buttons = new Button[] { back }; }
+                    if (p.Newer && !p.Ours && p.Unlocked != true) { f.Text += " את הדגם הזה אי אפשר לפתוח מכאן, כי הוא מבקש כפתור שאין לו."; f.Buttons = new Button[] { back }; } else if (p.Is == null) { f.Text = "זה דגם שהתוכנה לא מכירה. היא מתאימה ל־Qin F25 ול־Qin F21 Pro."; f.Buttons = new Button[] { back }; }
                     break;
                 default: f.Icon = "\uE8EA"; f.Brush = "Blue"; f.Title = "מחברים את הטלפון למחשב"; f.Text = "בכל מצב שהוא: דולק, כבוי, תקוע או מת. התוכנה תגיד איפה הוא עומד."; f.Buttons = new Button[] { Ui.Button("גרסת היצרן", "Second", delegate { FactoryPage(null); }, "maker"), back }; break;
             }

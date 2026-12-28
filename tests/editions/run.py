@@ -608,6 +608,7 @@ def switch():
         ok = choose(kind)
         time.sleep(8)
         shot('s-now-' + kind)
+        sh('input keyevent WAKEUP; wm dismiss-keyguard'); time.sleep(2)      # this phone is in use: it starts with its lock screen, and what opened by itself waits behind it
         print(sh('logcat -d -s f25ed standin | tail -30'))
         return ok
 

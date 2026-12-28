@@ -102,7 +102,8 @@ namespace F25Flasher
         List<Found> Judge(Phone p)
         {
             List<Found> r = new List<Found>();
-            if (p.Newer) { r.Add(new Found("bad", F25Flasher.Phone.NewerTitle, F25Flasher.Phone.NewerText + " שום דבר לא נכתב אליו.")); return r; }
+            if (p.Newer && p.Unlocked != true) { r.Add(new Found("bad", F25Flasher.Phone.NewerTitle, F25Flasher.Phone.NewerText + " שום דבר לא נכתב אליו.")); return r; }
+            if (p.Newer) r.Add(new Found("warn", "הדגם עם השקע האדום", "יש בו פחות מקום. התוכנה תבדוק שהמערכת נכנסת לפני שהיא מוחקת משהו, והאפליקציות הנוספות לטלפון כשר לא יותקנו בו."));
             if (p.Mode == Mode.Android)
             {
                 r.Add(p.Is == Kind.Now ? new Found("ok", "הטלפון הוא " + p.Is.Id, p.Ours ? "כבר עם המערכת שלנו, עדכון " + p.Update : "אנדרואיד " + p.Release) : p.Is != null ? Other(p)
@@ -127,7 +128,7 @@ namespace F25Flasher
         void Check()
         {
             Phone p = phone; List<Found> all = Judge(p);
-            if (only && p.Unlocked == true && p.Is == Kind.Now && !p.Newer) { Opened(true); return; }
+            if (only && p.Unlocked == true && p.Is == Kind.Now) { Opened(true); return; }
             bool bad = false; foreach (Found f in all) if (f.Kind == "bad") bad = true;
             StackPanel list = new StackPanel(); foreach (Found f in all) { FrameworkElement e = (FrameworkElement)Row(f); e.Margin = new Thickness(0, 0, 0, 12); list.Children.Add(e); }
             ContentControl file = new ContentControl { Focusable = false }; list.Children.Add(file);
@@ -143,7 +144,7 @@ namespace F25Flasher
             }
             Button next = Ui.Button("המשך", "Button", delegate { if (!only && erase && p.Mode == Mode.Android && use.Back) Keep(); else { keep = null; Agree(); } }, "next"), look = Ui.Button("בדיקה חוזרת", bad ? "Button" : "Second", Connect, "look-again");
             next.IsEnabled = false;
-            Kind other = p.Is != null && p.Is != Kind.Now && !p.Newer ? p.Is : null;
+            Kind other = p.Is != null && p.Is != Kind.Now && !(p.Newer && p.Unlocked != true) ? p.Is : null;
             Button[] row = other != null ? new Button[] { Ui.Button("מעבר ל־" + other.Id, "Button", delegate { Take(other); }, "switch"), Ui.Button("חזרה", "Second", Connect, "back") } : bad ? new Button[] { look, Ui.Button("חזרה", "Second", Connect, "back") } : new Button[] { next, look };
             int mine = Show(PCheck, bad ? "עוד לא אפשר להמשיך" : "הטלפון נמצא", bad ? "" : only ? "בודקים שאפשר לפתוח את הנעילה." : "בודקים שהכול מוכן לפני הצריבה.", Ui.Stack(18, Ui.Card(list, "Card", "Line", 22), choice), Report(), row);
             if (bad) return;

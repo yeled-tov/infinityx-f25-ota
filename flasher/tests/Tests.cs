@@ -222,11 +222,21 @@ namespace F25Flasher
             from = 0; missing = "";
             foreach (string o in order) { int i = calls.IndexOf(o, from, StringComparison.Ordinal); if (i < 0) { missing = o; break; } from = i + 1; }
             Is("in this order", missing, ""); Is("and nothing else", Calls.Length, order.Length);
-            // the newer phone of that name: nothing of ours was ever tried on it
+            // the newer phone of that name: only one that is open, and that has room
+            Is("the maker's 3.0.2 leaves room for our system, its 2.0.1 does not, and a bigger system would not fit", Flasher.Enough(327831552, 3426746368) + " " + Flasher.Enough(497827840, 3426746368) + " " + Flasher.Enough(327831552, 3426746368 + 2 * 1048576), "True False False");
             foreach (string[] x in new string[][] { new string[] { "product=AGN_3224WPA_F21PRO_C3BW_MV3224_P0_V02" }, new string[] { "product=k61v1_64_bsp", "partition-size:super=e0000000", F21Keys } })
             {
+                Phone(new string[] { "mode=fastboot", "parts=system_a,vendor_a" }.Concat(x).ToArray());
+                Is("a locked one is refused", Flash(true, out seen), "ה־F21 עם השקע האדום נעול"); Is("and nothing was written to it", string.Join(",", Calls), "fastboot reboot");
+                Phone(new string[] { "mode=fastboot", "locked=no", "parts=system_a,vendor_a", "size-vendor_a=0xDFF00000" }.Concat(x).ToArray());
+                Is("an open one without room is refused", Flash(true, out seen), "אין מקום בטלפון"); Is("before anything is erased", string.Join(",", Calls), "fastboot reboot fastboot,fastboot reboot");
                 Phone(new string[] { "mode=fastboot", "locked=no", "parts=system_a,vendor_a" }.Concat(x).ToArray());
-                Is("the newer F21 is refused", Flash(true, out seen), "זה ה־F21 החדש, והוא עוד לא נתמך"); Is("and nothing was written to it", string.Join(",", Calls), "fastboot reboot");
+                Is("nor one that does not say", Flash(true, out seen), "אין מקום בטלפון"); Is("and nothing is erased", string.Join(",", Calls), "fastboot reboot fastboot,fastboot reboot");
+                Phone(new string[] { "mode=fastboot", "locked=no", "parts=system_a,product_a,vendor_a,system_b", "size-vendor_a=0x138A5000" }.Concat(x).ToArray());
+                Is("an open one with room is flashed", Flash(true, out seen), "done"); calls = string.Join("\n", Calls); from = 0; missing = "";
+                foreach (string o in new string[] { "fastboot reboot fastboot", "fastboot reboot bootloader", wipe, "fastboot erase userdata", "fastboot flash md_udc", "fastboot reboot fastboot", "fastboot delete-logical-partition product_a", "fastboot delete-logical-partition system_b", "fastboot flash system ", "fastboot reboot" })
+                { int i = calls.IndexOf(o, from, StringComparison.Ordinal); if (i < 0) { missing = o; break; } from = i + 1; }
+                Is("in the right order", missing, ""); Yes("and the maker's part stays", !calls.Contains("vendor"), calls);
             }
             Phone("mode=device", "props=" + RedF21); p = Look.Now(); Look.Details(p); Is("it is known while Android runs too", p.Newer + " " + (p.Is == Kind.F21), "True True");
             Yes("and the report says what it is", File.ReadAllText(App.LogFile).Contains("ro.duoqin.build.version=3.0.2"), "");

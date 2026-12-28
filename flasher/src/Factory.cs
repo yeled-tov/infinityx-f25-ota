@@ -18,7 +18,7 @@ namespace F25Flasher
         public string Id, Title, Platform; public Kind Kind;
         public static readonly Model F25 = new Model { Id = "f25", Title = "Qin F25", Platform = "MT6768", Kind = Kind.F25 };
         public static readonly Model F21 = new Model { Id = "f21", Title = "Qin F21 Pro", Platform = "MT6761", Kind = Kind.F21 };
-        public static readonly Model Red = new Model { Id = "f21-red", Title = "Qin F21 Pro, שקע אדום", Platform = "MT6761" };      // there is no version of ours for it
+        public static readonly Model Red = new Model { Id = "f21-red", Title = "Qin F21 Pro, שקע אדום", Platform = "MT6761" };
         public static readonly Model[] All = { F25, F21, Red };
 
         public static Model Of(string platform, string project, string super)

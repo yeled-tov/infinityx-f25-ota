@@ -133,7 +133,7 @@ namespace F25Flasher
 
             // 2. is it the right phone?
             Say(Identify, 0, "");
-            if (phone.Newer) { Do(20, "reboot"); throw new Trouble(F25Flasher.Phone.NewerTitle, F25Flasher.Phone.NewerText + " שום דבר לא נכתב אליו, והוא מופעל מחדש כרגיל."); }
+            if (phone.Newer && phone.Unlocked != true) { Do(20, "reboot"); throw new Trouble(F25Flasher.Phone.NewerTitle, F25Flasher.Phone.NewerText + " שום דבר לא נכתב אליו, והוא מופעל מחדש כרגיל."); }
             if (phone.Is != kind)
             {
                 App.Log("not an " + kind.Id + ": \"" + phone.Product + "\"");
@@ -162,6 +162,7 @@ namespace F25Flasher
             else WasOpen = true;
             if (only) { Say(Start, 0.2, ""); Must(Do(30, "reboot"), "ההפעלה מחדש נכשלה"); App.Log("done"); Say(Start, 1, ""); return; }
             string slot = phone.Slot == "b" ? "b" : "a";
+            if (phone.Newer) Fits(slot);
 
             if (erase)
             {
@@ -274,6 +275,27 @@ namespace F25Flasher
             Trouble t = Explain(a, "");
             if (t.Title != "" && t.Title != "אין בטלפון מקום למערכת") throw t;       // the cable
             Do(60, "delete-logical-partition", Pack.Partition); return false;
+        }
+
+        // The F21 with the red strip has half a gigabyte less, and some of the maker's versions for it leave no room for the system.
+        // It is asked before anything is erased; only the part that can change the sizes of partitions knows it
+        void Fits(string slot)
+        {
+            Answer over = Do(30, "reboot", "fastboot");
+            if (!over.Text.Contains("(the phone is gone)")) Must(over, "המעבר למצב fastbootd נכשל");
+            Await(Mode.Fastbootd, 150, Identify, "בודק שיש בטלפון מקום. על המסך שלו יופיע fastbootd.", false);
+            long vendor = Size("vendor_" + slot); bool room = Enough(vendor, version.ImageSize);
+            App.Log("room: the maker's part " + vendor + ", the system " + version.ImageSize + ", all " + F25Flasher.Phone.NewerRoom + " -> " + room);
+            if (room) Do(30, "reboot", "bootloader"); else Do(30, "reboot");
+            if (!room) throw new Trouble(F25Flasher.Phone.NewerFull, F25Flasher.Phone.NewerFullText + " שום דבר לא נמחק.");
+            Await(Mode.Fastboot, 90, Identify, "הטלפון מופעל מחדש. על המסך שלו תופיע המילה FASTBOOT.", true);
+        }
+        // every part begins at a whole megabyte
+        public static bool Enough(long vendor, long image) { const long mb = 1048576; return vendor > 0 && (vendor + mb - 1) / mb * mb + (image + mb - 1) / mb * mb <= F25Flasher.Phone.NewerRoom; }
+        long Size(string part)
+        {
+            string s = Look.Var(phone, "partition-size:" + part).Trim(); if (s.StartsWith("0x")) s = s.Substring(2);
+            long n; return long.TryParse(s, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out n) ? n : 0;
         }
 
         static bool Good(Answer a) { return a.Ok && !a.Text.Contains("FAILED"); }

@@ -181,6 +181,7 @@ static class Fake
             else if (k == "battery-soc-ok") r = G("soc", "yes");
             else if (k == "battery-voltage") r = "4012mV";
             else if (k == "snapshot-update-status" && d) r = G("snapshot", "none");
+            else if (k.StartsWith("partition-size:")) r = G("size-" + k.Substring(15), null);      // of the parts that can change
             else if (k.StartsWith("is-logical:") && d) r = G("parts", "system_a,product_a,system_ext_a,vendor_a").Contains(k.Substring(11)) ? "yes" : "no";
             return r == null ? E("getvar:" + k + " FAILED (remote: 'GetVar Variable Not found')\nFinished. Total time: 0.001s\n", 0) : E(k + ": " + r + "\nFinished. Total time: 0.001s\n", 0);
         }

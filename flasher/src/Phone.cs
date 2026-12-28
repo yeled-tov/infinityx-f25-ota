@@ -35,8 +35,8 @@ namespace F25Flasher
         };
         public const string CommonBoard = "K61V1_64_BSP";
         // Another phone is sold as F21 Pro since the end of 2025: a red strip in its charging socket, another keypad, other parts, and
-        // less room. Files of the older one have made it useless, and ours were never tried on it: nothing is written to it.
-        // (Its bootloader also asks for a key that it does not have before it lets itself be unlocked)
+        // less room. The start files of the older one have made it useless; ours has none of those, and our system was tried on one.
+        // Its bootloader asks for a key that it does not have before it lets itself be unlocked: only one that is open already is flashed.
         public static bool Newer(string board, string super) { return board.ToUpperInvariant().StartsWith("AGN_3224WPA") || super == "e0000000"; }
         public static readonly Kind[] All = { F25, F21 };
         public static Kind Now = F25;                         // the one that is flashed now
@@ -54,8 +54,10 @@ namespace F25Flasher
         // which one it is, or null. Nothing is written to a phone whose bootloader does not say what is expected
         public Kind Is;
         public bool Newer;                                    // the F21 with the red strip, see Kind.Newer
-        public const string NewerTitle = "זה ה־F21 החדש, והוא עוד לא נתמך",
-            NewerText = "בטלפון הזה הפס שבשקע הטעינה אדום, והחלקים שבפנים אחרים מאשר ב־F21 הרגיל. הגרסה עוד לא נוסתה עליו, וקבצים של הדגם הרגיל כבר השביתו טלפונים כאלה.";
+        public const string NewerTitle = "ה־F21 עם השקע האדום נעול",
+            NewerText = "כדי לפתוח אותו הטלפון מבקש ללחוץ על כפתור שאין בדגם הזה, ולכן אי אפשר לפתוח אותו מכאן. אפשר לצרוב טלפון כזה רק אם הוא כבר פתוח.",
+            NewerFull = "אין מקום בטלפון", NewerFullText = "בדגם עם השקע האדום יש פחות מקום, והקבצים של היצרן שבטלפון הזה גדולים מדי. מחזירים אותו קודם לגרסת היצרן (בדיקה ותיקון ← גרסת היצרן), ואז צורבים.";
+        public const long NewerRoom = 0xe0000000L - 2 * 1048576;    // of the maker's part and the system together, in this phone
     }
 
     // One run of adb or fastboot
