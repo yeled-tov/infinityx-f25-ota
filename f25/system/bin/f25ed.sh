@@ -1198,10 +1198,26 @@ boot() {
     tell
     [ "$(edition)" -ge 2 ] && later 240                  # Google's services put themselves in order after the start
     filter_show &
+    [ -n "$F25ED_STAY" ] || setsid sh "$0" questions > /dev/null 2>&1 < /dev/null &
     volte_apn &
     if [ -n "$F25ED_STAY" ]; then calls; else setsid sh "$0" calls > /dev/null 2>&1 < /dev/null & fi
 }
 provisioned() { settings put global device_provisioned 1; settings put secure user_setup_complete 1; }
+
+# The first questions of a phone are an app of Google. Where it ended without having said so, or could not run at all, Android
+# believes for ever that the phone is new: the home page of its settings then closes by itself, and no page of a filter opens.
+# So when somebody has stood on the home screen for two minutes and nobody asks, the questions are over.
+questions() {
+    n=0
+    until [ "$(settings get secure user_setup_complete)" = 1 ]; do
+        case "$(dumpsys activity activities 2> /dev/null | grep -m1 -E 'topResumedActivity|mResumedActivity')" in
+            *.launcher3/*|*launcher/*) n=$((n + 1)) ;;
+            *) n=0 ;;
+        esac
+        [ $n -ge 9 ] && { say "the first questions are not asked by anybody, so they are over"; provisioned; return; }
+        sleep "${F25ED_WAIT:-15}"
+    done
+}
 
 # ---------- the check ----------
 # What is really in force, looked up afresh, for the page that shows it (CheckActivity). The app looks at the blocks by itself;
@@ -1478,6 +1494,7 @@ case "$1" in
     check) facts ;;
     late) late ;;
     calls) calls ;;
+    questions) questions ;;
     is) shift; for i in "$@"; do blocked "$i" && exit 0; done; exit 1 ;;
     show) echo "edition $(edition)"; for i in $ITEMS; do blocked "$i" && echo "  $i"; done; echo "hidden:"; cat "$OWN/hidden" 2> /dev/null ;;
     *) sed -n '2,14p' "$0" ;;

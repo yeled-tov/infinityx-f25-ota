@@ -33,6 +33,7 @@ jobs:
           bash scripts/check_sh.sh f25/system/bin/*.sh tests/editions/daemon.sh tests/editions/doors.sh
           sudo apt-get install -qq -y mksh > /dev/null
           bash tests/updates.sh
+          bash tests/slot.sh
           K=$(mktemp -d)
           openssl req -x509 -newkey rsa:2048 -nodes -keyout "$K/key.pem" -out "$K/cert.pem" -days 10000 -subj "/CN=F25 test" 2>/dev/null
           openssl pkcs8 -topk8 -inform PEM -outform DER -in "$K/key.pem" -out "$K/key.pk8" -nocrypt
@@ -64,7 +65,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        edition: ${{ fromJSON(inputs.only || '["open","filter","store","switch","custom","media","quiet","kosher","rescue","break","break-2","codes","wipe"]') }}
+        edition: ${{ fromJSON(inputs.only || '["open","filter","store","switch","custom","media","quiet","kosher","music","rescue","break","break-2","codes","wipe"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

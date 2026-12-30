@@ -45,6 +45,7 @@ cat > "$W/bin/dumpsys" <<'E'
 case "$*" in "package resolvers receiver") ;; package*)
     echo '    User 0: installed=true'; echo '      disabledComponents:'
     sed -n "s|^$2/\\.|$2.|p;s|^$2/||p" "$UNIT/set/off" 2> /dev/null | sort -u | sed 's/^/        /'; echo '      enabledComponents:'; echo '        a.b.C' ;; esac
+[ "$*" = "activity activities" ] && cat "$UNIT/front" 2> /dev/null
 case "$*" in "package resolvers receiver")
     printf '  Schemes:\n      android_secret_code:\n        1a2b3c org.f25.settings/.EditionReceiver filter 1\n        1a2b3d a.maker/.TestCodes filter 2\n          Action: "x"\n      content:\n        1a2b3e not.a/.Code filter 3\n' ;; esac
 E
@@ -70,6 +71,12 @@ ask() { printf '%s\n' "$@" > "$W/app/edition.req"; ed request; }
 state() { grep -m1 "^$1=" "$W/app/edition" | cut -d= -f2; }
 
 speaks() { grep -c 'setprop persist.sys.locale he-IL' "$W/calls"; }
+# the first questions, when nobody asks them (Google's app ended, or could not run)
+new; : > "$W/calls"; echo 'topResumedActivity=ActivityRecord{1 u0 com.android.launcher3/.uioverrides.QuickstepLauncher t5}' > "$W/front"
+F25ED_WAIT=0 ed questions; is "somebody stands on the home screen: the questions are over" "$(cat "$W/set/user_setup_complete" "$W/set/device_provisioned" 2> /dev/null)" 11
+new; : > "$W/calls"; echo 'topResumedActivity=ActivityRecord{1 u0 com.google.android.setupwizard/.WelcomeActivity t5}' > "$W/front"
+F25ED_WAIT=0 timeout 5 $SH "$ED" questions 2> /dev/null; is "while they are asked nobody ends them" "$(cat "$W/set/user_setup_complete" 2> /dev/null)" ""
+rm -f "$W/front"
 new; : > "$W/calls"; ed language; is "an empty phone begins in Hebrew" "$(speaks)" 1
 new; : > "$W/calls"; touch "$W/sys/packages.xml"; ed language; is "a phone in use keeps its language" "$(speaks)" 0
 new; touch "$W/sys/packages.xml"; ed early; ed boot

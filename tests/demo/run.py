@@ -74,7 +74,7 @@ def down(n=6):
     time.sleep(0.8)
 
 
-KINDS = [('open', 'טלפון רגיל'), ('filter', 'מסונן עם פילטרפון'), ('store', 'חנות כשר פליי'), ('custom', 'מותאם אישית'), ('media', 'כשר עם נגן ומצלמה'), ('kosher', 'כשר לגמרי')]
+KINDS = [('open', 'טלפון רגיל'), ('filter', 'מסונן עם פילטרפון'), ('store', 'מסונן עם כשר פליי'), ('custom', 'מותאם אישית'), ('media', 'כשר עם נגן ומצלמה'), ('kosher', 'כשר לגמרי')]
 STATE = 'dumpsys user | sed -n "/Restrictions:/,/Can have/p"; pm list packages -d | sort; settings list global | grep -E "^(development|adb|wifi_on|mobile_data)"'
 def settled():
     """a phone that has just started still switches off apps for parts it does not have"""
@@ -114,6 +114,10 @@ for kind, title in KINDS:
         check('with messages or without', until(lambda: shows('עם הודעות') and shows('בלי הודעות'), 8))
         shot('3-messages')
         check('without', tap('בלי הודעות'))
+    if kind == 'kosher':
+        check('with a player or without', until(lambda: shows('עם נגן') and shows('בלי נגן'), 8))
+        shot('3-player')
+        check('with it', tap('עם נגן'))
     time.sleep(1)
     check(kind + ': are you sure', until(lambda: shows('בטוח?'), 8))
     shot(kind + '-sure')

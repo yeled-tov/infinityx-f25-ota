@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Tries one edition from start to end on an emulator: the first start, the choice on the screen, the restart, what is
-really blocked, the codes in the dialer, and the way back to an open phone. usage: run.py open|filter|store|switch|custom|media|quiet|kosher|rescue|break|codes|wipe OUT_DIR
-"media" is the kosher phone with a player and with text messages, "quiet" the same without them.
-"filter" gets a stand-in filter from this computer (stand-in/build.sh, folder "filter"), "store" a stand-in shop for kosher apps, "switch" goes from the shop to the filter and back, "rescue" hides something Android cannot start without, and the phone has to help itself.
+really blocked, the codes in the dialer, and the way back to an open phone. usage: run.py open|filter|store|switch|custom|media|quiet|kosher|music|rescue|break|codes|wipe OUT_DIR
+"media" is the kosher phone with a camera and with text messages, "quiet" the same without them; "music" is the other kosher phone with a player.
+"filter" gets a stand-in filter from this computer (stand-in/build.sh, folder "filter"), "store" a stand-in for KosherPlay, "switch" goes from the shop to the filter and back, "rescue" hides something Android cannot start without, and the phone has to help itself.
 "break" looks for every way around the blocks of the kosher phone, "codes" tries the codes on it, "wipe" is its factory reset by the code."""
 import html
 import os
@@ -19,6 +19,9 @@ if QUIET:
 REAL = os.environ.get('F25_REAL') == '1'                 # the real filter instead of the stand-in (filter-real.yml)
 os.makedirs(OUT, exist_ok=True)
 MENU, DEV, RESET, APPS = '31415', '271', '1618', '5772'      # only of this test: editions.yml puts them into the system
+MUSIC = KIND == 'music'                                  # the kosher phone without a camera, but with a player
+if MUSIC:
+    KIND = 'kosher'
 MORE = KIND if KIND in ('break', 'codes', 'wipe') else ''
 if MORE:
     KIND = 'kosher'
@@ -28,9 +31,9 @@ if SWITCH:
 AGAIN = False
 PKG = 'org.f25.settings'
 TITLES = {'open': 'טלפון רגיל', 'filter': 'מסונן עם פילטרפון', 'custom': 'מותאם אישית', 'media': 'כשר עם נגן ומצלמה', 'kosher': 'כשר לגמרי',
-          'store': 'חנות כשר פליי'}
+          'store': 'מסונן עם כשר פליי'}
 # only the first start speaks Hebrew on this emulator; the menu that the code opens is in its own language
-ENGLISH = {'מסונן עם פילטרפון': 'Filtered by FilterPhone', 'חנות כשר פליי': 'KosherPlay store', 'טלפון רגיל': 'Regular phone', 'כן, להגדיר': 'Yes, set it', 'המשך': 'Next', 'מספר המשווק': 'Marketer number', 'שמירה': 'Save', 'תיקיות': 'Folders'}
+ENGLISH = {'מסונן עם פילטרפון': 'Filtered by FilterPhone', 'מסונן עם כשר פליי': 'Filtered by KosherPlay', 'טלפון רגיל': 'Regular phone', 'כן, להגדיר': 'Yes, set it', 'המשך': 'Next', 'מספר המשווק': 'Marketer number', 'שמירה': 'Save'}
 bad = []
 
 
@@ -287,10 +290,18 @@ def choose(kind):
         check('back goes to the choice', find('עם הודעות') is None and find('כשר', False), texts())
         tap(TITLES['media'])
         check('the choice of messages', tap('בלי הודעות' if QUIET else 'עם הודעות'))
+    if kind == 'kosher':
+        shot('2-player')
+        check('with a player or without', find('עם נגן') and find('בלי נגן'), texts())
+        check('it says that this phone has no player yet, and how one gets in', find('עוד אין אפליקציית נגן', False), texts())
+        sh('input keyevent BACK'); time.sleep(1)
+        check('back goes to the choice', find('עם נגן') is None and find('כשר', False), texts())
+        tap(TITLES['kosher'])
+        check('the choice of a player', tap('עם נגן' if MUSIC else 'בלי נגן'))
     check('it asks once more', until(lambda: find('בטוח?', False) or find('are you sure', False), 8), texts())
     check('and says nothing about a code', not any('קוד' in t or 'code' in t.lower() for t in texts()), texts())
     if kind == 'store' and not AGAIN:
-        check('it says that there is no browser', find('בלי דפדפן'), texts())
+        check('it takes nothing away', not find('בלי דפדפן') and not find('בלי חנות Google Play'), texts())
     if AGAIN:
         check('it says who is let go and who comes', AGAIN(texts()), texts())
     shot('6-sure')
@@ -328,8 +339,8 @@ def there():
 
 
 def owner():
-    """does the filter manage the phone; the shop for kosher apps manages nothing, it is only there"""
-    return there() if KIND == 'store' else 'com.filterphone.app/' in sh('dpm list-owners')
+    """does the filter manage the phone: FilterPhone, or KosherPlay"""
+    return FETCHED[KIND][0] + '/' in sh('dpm list-owners')
 
 
 def join_network():
@@ -464,18 +475,17 @@ def blocks(kind):
     check('an app has no network', not net())
     check('Google services have no network', not net('com.google.android.gms'))
     check('no browser', not re.search('chrome|browser', ' '.join(icons)), icons)
-    allowed = 'dialer|contacts|clock|calculator|settings|stk|launcher' + ('|camera|aperture|photos|gallery|glimpse|recorder|messaging|documentsui' if kind == 'media' else '')
+    allowed = 'dialer|contacts|clock|calculator|settings|stk|launcher|recorder|bcr|documentsui' + ('|camera|aperture|photos|gallery|glimpse|messaging' if kind == 'media' else '')
     check('only the allowed icons are left', all(re.search(allowed, i) for i in icons), icons)
     if kind == 'media':
         check('messages as they were chosen', ('no_sms' in r) == QUIET and bool(re.search('messaging', ' '.join(icons))) != QUIET, (icons, r))
         check('the camera stayed', re.search('camera|aperture', ' '.join(icons)), icons)
     if kind == 'kosher':
         check('no messages, no camera', 'no_sms' in r and not re.search('messaging|camera|photos', ' '.join(icons)), icons)
+        cable = {'no_usb_file_transfer', 'no_physical_media'} & r
+        check('music comes over the cable or on a card' if MUSIC else 'the cable only charges, and no card is read', len(cable) == (0 if MUSIC else 2), r)
+    check('the files are there', re.search('documentsui', ' '.join(icons)), icons)
     check('the phone does not ask the first questions', sh('settings get global device_provisioned').strip() == '1')
-
-
-def allowed_to_install():
-    return set(sh('cmd appops query-op --user 0 REQUEST_INSTALL_PACKAGES allow').split())
 
 
 def signed_up():
@@ -510,50 +520,18 @@ SHOP = 'com.shapsplus.kmarket'
 GUARD = SHOP + '/' + SHOP + '.services.AccessService'
 
 
-def guards():
-    """the real shop watches every app with a service of its own, and is an administrator of the phone: its customer allows both in
-    the settings. Both have to be possible, and to go on beside our service that writes the number"""
-    both = sh('settings get secure enabled_accessibility_services').strip() + ':' + GUARD
-    sh('logcat -c; settings put secure enabled_accessibility_services ' + both); time.sleep(3)
-    sh('am force-stop com.android.settings; am start -W -a android.settings.SETTINGS'); time.sleep(3)
-    told = re.findall(r'guard: told of (\S+), reads (\S+)', sh('logcat -d -s standin'))
-    check("the shop's own guard sees the pages beside ours", ('com.android.settings', 'com.android.settings') in told and 'DealerService' in both, (both, told))
-    a_day_later(stop=False)                               # (Android switches off the guard of an app that is stopped by force)
-    left = sh('settings get secure enabled_accessibility_services').strip()
-    check('and stays when ours goes', left in (GUARD, SHOP + '/.services.AccessService'), left)
-    # by hand, as its customer does
-    sh('settings put secure enabled_accessibility_services ""; settings put secure accessibility_enabled 0; am force-stop com.android.settings;'
-       'am start -W -a android.settings.ACCESSIBILITY_SETTINGS'); time.sleep(3)
-    check('its line in the accessibility settings', tap('Store stand-in'), texts()); time.sleep(2)
-    shot('k-guard')
-    check('its switch', tap('Use Store stand-in'), texts()); time.sleep(2)
-    shot('k-guard-asks')
-    tap('Allow'); time.sleep(2)
-    check('it can be switched on', GUARD in sh('settings get secure enabled_accessibility_services'), (texts(), sh('settings get secure enabled_accessibility_services')))
-    sh('am start -W -n %s/.bootact.LoadingActivityDefault' % SHOP); time.sleep(3)
-    check('the shop asks to be an administrator', tap('guard me', exact=False), texts()); time.sleep(2)
-    shot('k-admin')
-    tap('Activate this device admin app'); time.sleep(3)
-    check('it can be made an administrator', SHOP + '/.Admin' in sh('dumpsys device_policy') or SHOP + '/' + SHOP + '.Admin' in sh('dumpsys device_policy'), texts())
-    sh('input keyevent HOME')
-
-
 def shop_blocks(r, h, icons):
     p = FETCHED['store'][0]
-    check('no safe mode, no second user, no reset', {'no_safe_boot', 'no_add_user', 'no_factory_reset'} <= r, r)
-    check('installing is not blocked', not r & {'no_install_apps', 'no_install_unknown_sources', 'no_install_unknown_sources_globally', 'no_config_wifi'}, r)
-    check("no store of Google's, no browser", 'com.android.vending' in h and not re.search('chrome|browser|vending', ' '.join(icons)), (h, icons))
-    check('the shop is there', there() and p in ' '.join(icons), icons)
-    check('only the shop may install apps', allowed_to_install() == {p}, allowed_to_install())
-    # somebody allows another app to
-    sh('cmd appops set --user 0 com.google.android.gm REQUEST_INSTALL_PACKAGES allow; cmd appops set --user 0 com.google.android.dialer REQUEST_INSTALL_PACKAGES allow')
-    more = allowed_to_install()
-    sh('sh /system/bin/f25ed.sh boot', 90)
-    check('and another one that was allowed is not any more', len(more) > 1 and allowed_to_install() == {p}, (more, allowed_to_install()))
-    sh('am force-stop com.android.settings; am start -a android.settings.MANAGE_UNKNOWN_APP_SOURCES'); time.sleep(3)
-    check('the page that allows it is closed', 'settings' not in front(), front())
-    shot('k-sources')
-    sh('logcat -c; settings put secure user_setup_complete 1; settings put global device_provisioned 1')
+    check('KosherPlay manages the phone', owners() == [p], sh('dpm list-owners; logcat -d -s f25ed | tail'))
+    check('it cannot be removed', 'Success' not in sh('pm uninstall %s 2>&1' % p) and there())
+    check('its guard is on, as its own installing program does it', GUARD in sh('settings get secure enabled_accessibility_services'), sh('settings get secure enabled_accessibility_services'))
+    check('no safe mode, no second user', {'no_safe_boot', 'no_add_user'} <= r, r)
+    check('nothing else is blocked', not r & {'no_install_apps', 'no_install_unknown_sources', 'no_install_unknown_sources_globally', 'no_config_wifi', 'no_uninstall_apps', 'no_modify_accounts'} and set(h[1::2]) <= {'locked'}, (r, h))
+    check('Google Play and the browser are there', all(x in ' '.join(icons) for x in ('com.android.vending', 'com.android.chrome')), icons)
+    check('KosherPlay has an icon', p in ' '.join(icons), icons)
+    # nobody asks the first questions on this emulator: as on a phone whose questions got stuck
+    print('the first questions:', sh('settings get secure user_setup_complete').strip())
+    check('questions that nobody asks are over after a while', until(lambda: sh('settings get secure user_setup_complete; settings get global device_provisioned').split() == ['1', '1'], 200, 3), front())
     check('its page opens by itself, once', until(lambda: p in front(), 40), front())
     shop_page('2468', 'first')
     # the customer has another marketer: what was typed over the number stays
@@ -561,7 +539,10 @@ def shop_blocks(r, h, icons):
     check('another number that was typed stays', signed_up() == [('', '1357')], texts())
     only = re.findall('packageNames="(.*?)"', open('f25/app/res/xml/dealer_service.xml', encoding='utf-8').read())
     check('the service sees only the shop', only == [p] and 'DealerService' in sh('dumpsys accessibility'), only)
-    guards()
+    a_day_later(stop=False)                               # (Android switches off the guard of an app that is stopped by force)
+    left = sh('settings get secure enabled_accessibility_services').strip()
+    check('its guard stays when ours goes', left in (GUARD, SHOP + '/.services.AccessService'), left)
+    check('it could set its own rules', 'no_config_date_time' in rules(), rules())
 
 
 FILTER = 'com.filterphone.app'
@@ -626,7 +607,7 @@ def switch():
         return
     check('the shop manages the phone again', owners() == [SHOP], sh('dpm list-owners'))
     check('nothing of the filter is left', not is_here(FILTER) and set_by() == (False, False, False, 0, 'null'), (is_here(FILTER), set_by()))
-    check('its own store is hidden again', not is_here('com.android.vending'))
+    check('and Google Play stays', is_here('com.android.vending'))
     check('its page opens with the new number', until(lambda: SHOP in front(), 40) and field_says('1357'), (front(), texts()))
     a_day_later(stop=False)
     crashes()
@@ -694,6 +675,13 @@ def pages(kind):
     sh('cmd statusbar collapse'); time.sleep(1)
     print('system:', system, '\nhidden rows:', len(ours), '\ntiles:', got, '\noffered:', offer, '\npanel:', panel)
     has = lambda page, *words: [t for t in page if any(w.lower() in t.lower() for w in words)]
+    if kind == 'store':
+        check('all of the settings are there: networks, accounts, Google and the reset', NETWORK in home and has(home, 'accounts') and has(system, 'Reset') and 'internet' in got, (home, system, got))
+        info = lambda: sh('am force-stop com.android.settings; am start -W -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:com.google.android.gm; sleep 5') and front()
+        on = info(); shot('s4-app')
+        check('and the page of an app stays open', 'com.android.settings' in on, on)
+        sh('input keyevent HOME')
+        return
     if kind == 'open':
         check('an open phone shows its networks', NETWORK in home and has(system, 'Reset'), (home, system))
         check('and nothing was taken away', not ours and 'internet' in offer and 'internet' in got, (ours, got))
@@ -721,10 +709,7 @@ def pages(kind):
     f25 = walk('-n org.f25.settings/.MainActivity', 14)
     shot('s3-f25')
     check('our settings open', has(f25, 'Speakerphone'), f25)
-    check('no calls over Wi-Fi there', kind == 'store' or 'Wi-Fi calling' not in ' '.join(f25), f25)
-    if kind == 'store':
-        check('the networks are there, the reset is not', NETWORK in home and 'internet' in got and not has(system, 'Reset'), (home, got, system))
-        return
+    check('no calls over Wi-Fi there', 'Wi-Fi calling' not in ' '.join(f25), f25)
     if kind == 'custom':
         net = walk('-a android.settings.WIRELESS_SETTINGS')
         shot('s5-network')
@@ -795,7 +780,7 @@ def self_check(kind):
     result(False)
     check('all is as it should be', good in page and 'Not blocked!' not in page, page + [sh('sh /system/bin/f25ed.sh check')])
     check('it says that the service is root, without Magisk', any('runs as root' in t for t in page) and any('Without Magisk' in t for t in page), page)
-    if kind in ('open', 'filter'):
+    if kind in ('open', 'filter', 'store'):
         sh('input keyevent BACK'); time.sleep(1)
         return
     # somebody opens three blocks: the page has to see each of them
@@ -806,12 +791,6 @@ def self_check(kind):
     print('after opening three blocks:', page)
     check('it sees what is not blocked', good not in page and 'Not blocked!' in page and any('things are not right' in t for t in page), page)
     sh('sh /system/bin/f25ed.sh boot', 90)
-    if kind == 'store':                                   # no tile is blocked there
-        result(True)
-        page = walk()
-        check('and that it is blocked again', good in page and 'Not blocked!' not in page, page)
-        sh('input keyevent BACK'); time.sleep(1)
-        return
     # a settings app without our change, or a list of tiles that has all of them, is no less a hole
     sh('cmd overlay disable --user 0 com.android.shell:f25_tiles')
     result(True)
@@ -834,71 +813,33 @@ def wave_file(path, seconds, hz):
     w.writeframes(one * seconds); w.close()
 
 
-def player():
-    """the player of the kosher phone, with two songs and a long lecture"""
-    sh('mkdir -p /sdcard/Music/Songs /sdcard/Music/Lectures')
-    for name, seconds, hz in (('Songs/First song.wav', 40, 440), ('Songs/Second song.wav', 40, 520), ('Lectures/Long lecture.wav', 900, 330)):
-        wave_file('t.wav', seconds, hz)
-        run('push', 't.wav', '/sdcard/Music/' + name)
-    sh('content call --uri content://media --method scan_volume --arg external_primary', 60)
-    state = lambda: (re.search(r'F25 player.*?state=PlaybackState \{state=(\w+)', sh('dumpsys media_session'), re.S) or [0, ''])[1]
+CALLS = '/data/media/0/Android/data/com.chiller3.bcr/files'
+VOICES = 'שיחות'
+
+
+def recordings():
+    """a recorded call is found with the files app, among the recordings, and plays there. The app that records calls is not on this
+    emulator, so its folder is made here"""
+    wave_file('t.wav', 60, 440)
+    run('push', 't.wav', '/data/local/tmp/t.wav')
+    sh('mkdir -p %s; cp /data/local/tmp/t.wav %s/call-1.wav; chown -R 10999:ext_data_rw /data/media/0/Android/data/com.chiller3.bcr; restorecon -R /data/media/0/Android/data/com.chiller3.bcr' % (CALLS, CALLS))
+    check('its folder comes among the recordings', until(lambda: ' /data/media/0/Recordings/' + VOICES + ' ' in sh('cat /proc/mounts'), 90, 3), sh('logcat -d -s f25ed | tail -4; ls -laZ /data/media/0/Recordings; ps -A | grep f25ed'))
+    check('and the phone sees the call there', 'call-1.wav' in sh('su 2000 sh -c "ls /sdcard/Recordings/%s"' % VOICES), sh('ls -laZ /sdcard/Recordings /data/media/0/Recordings'))
+    sh('am force-stop com.google.android.documentsui; am start -W -a android.intent.action.VIEW -t vnd.android.document/directory -d content://com.android.externalstorage.documents/document/primary%3ARecordings'); time.sleep(4)
+    shot('p1-recordings')
+    check('the files app shows the folder of the calls', tap(VOICES, 1), (front(), texts())); time.sleep(3)
+    shot('p2-calls')
+    check('and the call in it', tap('call-1.wav', 1), texts())
+    check('a tap plays it, in a window of ours', until(lambda: 'SoundActivity' in front(), 15), (front(), texts()))
+    playing = lambda: re.search(r'(?m)^.*u/pid:.*state:started', sh('dumpsys audio | grep -A40 "PlaybackActivityMonitor dump time"'))
+    check('it is heard', until(playing, 10), sh('dumpsys audio | grep -A30 "PlaybackActivityMonitor dump time"'))
+    time.sleep(1); shot('p3-sound')
+    sh('input keyevent BACK'); time.sleep(2)
+    check('and ends when the window is closed', 'SoundActivity' not in front() and not playing(), front())
     sh('input keyevent HOME')
-    sh('am start -n org.f25.settings/.PlayerActivity')
-    time.sleep(4)
-    seen = find('First song') and find('Long lecture')
-    check('the player shows the files', seen, [t for t, c, b in nodes() if t])
-    if not seen:
-        print(sh('dumpsys package org.f25.settings | grep -E "READ_(EXTERNAL|MEDIA)"; appops get org.f25.settings'))
-        print(sh('content query --uri content://media/external/audio/media --projection title:is_ringtone:is_notification:is_alarm:is_music'))
-    check('a tap plays', tap('First song', 0) and until(lambda: 'PLAYING' in state() or state() == '3', 10), state())
-    time.sleep(2)
-    shot('p1-player')
-    sh('input keyevent HOME'); time.sleep(2)
-    check('it goes on in the background', 'PLAYING' in state() or state() == '3', state())
-    sh('input keyevent 87'); time.sleep(2)               # "next" of a headset
-    sh('cmd statusbar expand-notifications'); time.sleep(2)
-    shot('p2-notification')
-    sh('cmd statusbar collapse'); time.sleep(1)
-    playing = lambda: 'PLAYING' in state() or state() == '3'
-    texts = lambda: [t for t, c, b in nodes() if t]
-    is_now = lambda name: until(lambda: texts().count(name) > 1, 15)     # in the list, and as what plays
-
-    def place():
-        """where it is, in seconds: the time that stands before the length and the "back 15" """
-        t = texts()
-        i = t.index('\u221215') if '\u221215' in t else 0
-        m = re.fullmatch(r'(\d+):(\d\d)', t[i - 2]) if i > 1 else None
-        return int(m.group(1)) * 60 + int(m.group(2)) if m else -1
-
-    def pause():                                          # by the key of a headset; the page can be read only while it stands
-        sh('input keyevent 85')
-        return until(lambda: not playing(), 8, 0.5)
-
-    check('the headset key pauses', pause(), state())
-    sh('am start -n org.f25.settings/.PlayerActivity')
-    check('the headset key went to the next song', is_now('Long lecture'), texts())
-    for _ in range(4):
-        tap('+15', 0)
-    first = place()
-    check('four times 15 seconds', 60 <= first < 90, first)
-    tap('First song', 0)
-    check('another song plays', until(playing, 8), state())
-    pause()
-    check('and is shown', is_now('First song'), texts())
-    tap('Long lecture', 0); until(playing, 8); time.sleep(1); pause()
-    second = place()
-    check('a lecture goes on from where it stopped', first <= second < first + 20, (first, second))
-    tap('תיקיות', 0)
-    check('folders', until(lambda: {'Songs', 'Lectures'} <= set(texts()), 10), texts())
-    shot('p3-folders')
-    tap('All', 0)
-    tap('Long lecture', 0); until(playing, 8); time.sleep(25)
-    sh('am force-stop org.f25.settings'); time.sleep(1)   # as when the battery runs out: nobody says goodbye
-    sh('am start -n org.f25.settings/.PlayerActivity'); time.sleep(3)
-    tap('Long lecture', 0); until(playing, 8); time.sleep(1); pause()
-    third = place()
-    check('also when it was cut off in the middle', second + 10 <= third < second + 50, (second, third))
-    sh('input keyevent HOME')
+    # what is recorded there later is there too, and nothing was copied
+    sh('cp /data/local/tmp/t.wav %s/call-2.wav' % CALLS)
+    check('the next call is there at once', 'call-2.wav' in sh('ls /data/media/0/Recordings/' + VOICES))
 
 
 def rescue():
@@ -1201,6 +1142,13 @@ def codes():
     check('the code opens the page for installing', until(lambda: 'InstallActivity' in front(), 15), front() + sh('logcat -d -s f25ed | tail -5; tail -20 /data/local/tmp/ed_request.log'))
     print(sh('logcat -d -s f25ed | grep "looked at" | tail -2'))
     time.sleep(2); shot('i-1-page')
+    import zipfile
+    with zipfile.ZipFile('whole.apks', 'w') as z:              # as other phones and sites give an app that has parts
+        z.write('sample/sample.apk', 'base.apk'); z.writestr('info.json', '{}')
+    run('push', 'whole.apks', '/sdcard/Download/whole.apks')
+    print('installing a bundle:', put_app('whole.apks', 'Sample app'))
+    check('an app that comes as a bundle is installed', installed('org.f25.sample'), sh('logcat -d -s f25ed | tail -4'))
+    tap('OK', 0); sh('rm -f /sdcard/Download/whole.apks; pm uninstall org.f25.sample')
     print('installing:', put_app('sample.apk', 'Sample app'))
     check('the app is installed', installed('org.f25.sample'), sh('logcat -d -s f25ed | tail -4'))
     shot('i-2-done'); tap('OK', 0)
@@ -1388,8 +1336,9 @@ def main():
     ok = until(lambda: 'Edition' in front(), 60)
     check('the choice is on the screen', ok, front())
     if KIND in FETCHED:
-        if SWITCH:
+        if KIND == 'store' and not REAL:                   # as its maker has it since version 837: it can manage a phone
             shutil.copy('filter/manager/kosherplay1.apk', 'filter/kosherplay1.apk')
+        if SWITCH:
             run('push', 'filter/f25-filter.good', '/data/local/tmp/f25-filter.good')
         serve()
         run('push', 'filter/%s.good' % FETCHED[KIND][1], '/data/local/tmp/%s.good' % FETCHED[KIND][1])
@@ -1424,12 +1373,9 @@ def main():
         return
     if KIND != 'filter':
         pages(KIND)
-    if KIND == 'media':
-        if not QUIET:
-            player()
+    if KIND in ('media', 'kosher'):
+        recordings()
         crashes()
-    elif KIND in ('open', 'kosher'):
-        check('no player here', 'PlayerActivity' not in sh('cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER'))
 
     if KIND != 'open':
         r, h = restrictions(), hidden()
@@ -1453,7 +1399,7 @@ def main():
     # the codes, typed in the dialer
     dial('13579')
     check('a wrong code opens nothing', 'Edition' not in front(), front())
-    if KIND not in ('open', 'filter'):
+    if KIND not in ('open', 'filter', 'store'):
         dial('4636')
         check("Android's own page with a switch for mobile data is closed", not re.search('RadioInfo|Testing', front()), front())
     if KIND != 'open':

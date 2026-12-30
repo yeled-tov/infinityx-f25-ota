@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        kind: ${{ fromJSON(inputs.kinds || '["probe"]') }}
+        kind: ${{ fromJSON(inputs.kinds || '["new","old","probe"]') }}
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
