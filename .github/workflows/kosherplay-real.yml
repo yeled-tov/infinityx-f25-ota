@@ -40,6 +40,11 @@ jobs:
           export PATH=$ANDROID_HOME/platform-tools:$PATH
           bash tests/emulator.sh writable
           D=.; [ ${{ matrix.kind }} = old ] && D=old
+          # the emulator has no curl for https: this computer gets the file from its maker's page and hands it on
+          mkdir page; curl -fsSL --retry 3 -o page/kosherplay1.apk https://kosherplay.com/app/kosherplay1.apk; ls -l page
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify --print-certs page/kosherplay1.apk | grep "certificate SHA-256" | grep -q "$(sed -n 's/^cert=//p' f25/system/etc/f25-store)" && echo "signed by its maker"
+          for f in f25/system/etc/f25-store old/f25/system/etc/f25-store; do [ ! -f $f ] || sed -i 's#^url=.*#url=http://10.0.2.2:8098#' $f; done
           adb shell mkdir -p /system/priv-app/F25Settings
           adb push $D/F25Settings.apk /system/priv-app/F25Settings/
           adb push $D/f25/system/etc/permissions/privapp-permissions-f25.xml /system/etc/permissions/
@@ -55,6 +60,7 @@ jobs:
       - name: Try it
         run: |
           export PATH=$ANDROID_HOME/platform-tools:$PATH
+          (cd page && exec python3 -m http.server 8098 > /dev/null 2>&1) &
           python3 -u tests/kosherplay/real.py ${{ matrix.kind }} shots
       - uses: actions/upload-artifact@v4
         if: always()
