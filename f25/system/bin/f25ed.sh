@@ -639,18 +639,22 @@ pack_give() {
     set -- "$d/$1"/*.apk; [ $# = 1 ] && [ -s "$1" ] && give filter.apk < "$1"; n=$?
     rm -rf "${d:?}"; return $n
 }
-pack_put() {
-    d=$OWN/pack; rm -rf "${d:?}"; mkdir -p "$d"; n=0; why=; id=
-    tar -xf "$PACK" -C "$d" "$1" 2> /dev/null
-    for f in "$d/$1"/*.apk; do [ -s "$f" ] && n=$((n + $(stat -c %s "$f"))); done
+# installs an app whose files are in the folder $1, one or more; $out is what Android said
+parts_put() {
+    n=0; out=; id=
+    for x in "$1"/*.apk; do [ -s "$x" ] && n=$((n + $(stat -c %s "$x"))); done
     [ $n -gt 0 ] && id=$(pm install-create --user 0 -r --bypass-low-target-sdk-block -i $PKG -S $n < /dev/null 2>&1 | sed -n 's/.*\[\([0-9]*\)\].*/\1/p')
-    if [ -n "$id" ]; then
-        for f in "$d/$1"/*.apk; do pm install-write -S "$(stat -c %s "$f")" "$id" "${f##*/}" - < "$f" > /dev/null 2>&1; done
-        why=$(pm install-commit "$id" < /dev/null 2>&1)
-    fi
+    [ -n "$id" ] || return
+    for x in "$1"/*.apk; do pm install-write -S "$(stat -c %s "$x")" "$id" "${x##*/}" - < "$x" > /dev/null 2>&1; done
+    out=$(pm install-commit "$id" < /dev/null 2>&1)
+}
+pack_put() {
+    d=$OWN/pack; rm -rf "${d:?}"; mkdir -p "$d"
+    tar -xf "$PACK" -C "$d" "$1" 2> /dev/null
+    parts_put "$d/$1"
     rm -rf "${d:?}"
-    case "$why" in *Success*) say "$1 came with the phone"; return 0 ;; esac
-    say "$1 was not installed: ${why:-its file cannot be read}"; return 1
+    case "$out" in *Success*) say "$1 came with the phone"; return 0 ;; esac
+    say "$1 was not installed: ${out:-its file cannot be read}"; return 1
 }
 # does it belong to this edition?
 ours() { case "$1" in *"$(edition)"*) true ;; *a*) [ "$(edition)" = 4 ] && [ "$(val player)" = 1 ] ;; *) false ;; esac; }

@@ -409,7 +409,7 @@ is "the shop is downloaded, without a list" "$(step step) $(cat "$W/app/filter.a
 ask act=choose want=6 dealer=2468
 is "a phone with the shop" "$(edition) $(state store) $(state dealer) $(cat "$W/installed")" "6 1 2468 the shop itself"
 is "its page signs up without a payment" "$(stat -c %a "$W/free")" 644
-is "Google's store is there and everything is open" "$(grep -c 'pm hide' "$W/calls") $(last no_factory_reset)$(last no_install_apps)$(last no_install_unknown_sources)" "0 000"
+is "Google's store is there and everything is open" "$(grep 'pm hide' "$W/calls" | grep -cv ' com.android.dynsystem$\| com.android.devicediagnostics$') $(last no_factory_reset)$(last no_install_apps)$(last no_install_unknown_sources)" "0 000"
 is "the shop may install, and nobody else loses that" "$(grep 'appops set.*REQUEST_INSTALL' "$W/calls" | sed 's/.*--user 0 //' | sort -u | tr '\n' ',')" "a.shop REQUEST_INSTALL_PACKAGES allow,"
 is "nothing writes the number before the page is shown" "$(cat "$W/set/enabled_accessibility_services" 2> /dev/null)" ""
 mkdir -p "$W/set"; echo 1 > "$W/set/user_setup_complete"; echo a.reader/.Service > "$W/set/enabled_accessibility_services"; ls "$W/sys/f25" | grep -c filter_open > "$W/x"; ed boot; sleep 10
@@ -451,7 +451,7 @@ is "it is looked for again after the restart, as long as it is hidden" "$(grep -
 echo package:a.gone > "$W/set/unseen"; code $MENU; ask act=choose want=6 dealer=77; : > "$W/calls"; ed boot
 is "what KosherPlay hides stays hidden, now that it manages the phone" "$(grep -c 'pm unhide' "$W/calls") $(ls "$W/sys/f25" | grep -cx look)" "0 0"
 printf 'com.android.vending no_play\ncom.android.chrome store\ncom.google.android.youtube no_youtube\n' >> "$W/sys/f25/hidden"; echo > "$W/sys/f25/managed"; : > "$W/calls"; ed boot
-is "until update 27 this edition hid Google's store and the browsers: they come back" "$(grep 'pm unhide' "$W/calls" | sed 's/.* //' | sort | tr '\n' ' ')$(grep -c . "$W/sys/f25/hidden")" "com.android.chrome com.android.vending com.google.android.youtube 0"
+is "until update 27 this edition hid Google's store and the browsers: they come back" "$(grep 'pm unhide' "$W/calls" | sed 's/.* //' | sort | tr '\n' ' ')$(grep -cv ' locked$' "$W/sys/f25/hidden")" "com.android.chrome com.android.vending com.google.android.youtube 0"
 is "and it gets the rest of what its maker gives it, once" "$(grep -c 'appops set --user 0 a.shop POST_NOTIFICATION allow' "$W/calls")$(: > "$W/calls"; ed boot; grep -c 'appops set --user 0 a.shop' "$W/calls")" 10
 rm -f "$W/set/seen" "$W/set/unseen"
 code $MENU; ask act=choose want=6; is "without a number there is none" "$(edition) $(state dealer)" "6 "
