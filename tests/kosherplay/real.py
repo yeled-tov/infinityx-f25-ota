@@ -145,6 +145,14 @@ if KIND == 'probe':     # who closes the settings, which pages, and until when
     probe('after its first page'); look('probe-end'); sys.exit(bool(bad))
 look('chosen'); pages('chosen')
 if KIND == 'new': regular('new')
+if KIND == 'again':     # it lets the phone go, and the next start has to make it the manager: many times, because a start is not always the same
+    for i in range(12):
+        print('== round', i, sh(f'CLASSPATH=/system/priv-app/F25Settings/F25Settings.apk app_process / org.f25.settings.Owner release {KP}; rm -f /data/system/f25/managed').strip().split('\n')[-1], '|', sh('dpm list-owners').strip(), flush=True)
+        restart(); end = time.time() + 40
+        while time.time() < end and KP + '/' not in sh('dpm list-owners'): time.sleep(2)
+        print(sh('logcat -d -s f25ed | grep " I f25ed"').strip()[:1500]); ok = KP + '/' in sh('dpm list-owners'); print('   round', i, 'manager' if ok else 'NOT the manager', flush=True)
+        if not ok: bad.append(f'round {i}')
+    print('trouble:', bad or 'none'); sys.exit(bool(bad))
 print('starts again:'); restart(); time.sleep(60); look('second'); pages('second')
 if KIND == 'old':
     print('==== the update'); run('adb', 'remount', timeout=90)

@@ -6,7 +6,7 @@ name: Try the edition with the real KosherPlay
 on:
   workflow_dispatch:
     inputs:
-      kinds: { description: 'new, old, probe', default: '["new","old","probe"]' }
+      kinds: { description: 'new, old, probe, again', default: '["new","old","probe","again"]' }
   push:
     branches: [f25-kosherplay]
     paths: ["tests/kosherplay/**", ".github/workflows/kosherplay-real.yml", "f25/system/bin/f25ed.sh", "f25/system/etc/f25-store"]
@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        kind: ${{ fromJSON(inputs.kinds || '["new","old","probe"]') }}
+        kind: ${{ fromJSON(inputs.kinds || '["new","old","probe","again"]') }}
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }

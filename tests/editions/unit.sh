@@ -436,6 +436,10 @@ rm -f "$W/owner"; ed boot; is "but only once: what its maker let go stays free" 
 rm -f "$W/sys/f25/managed"; owner "echo \"Can't set package a.shop as device owner.\""; : > "$W/calls"; ed boot
 is "when Android refuses, it is told to count the accounts" "$(ls "$W" | grep -cx owner) $(grep -c 'app_process .*Owner accounts' "$W/calls")" "0 1"
 owner "$takes"; ed boot; is "and the next start tries again" "$(cat "$W/owner")" a.shop/.Dpm
+rm -f "$W/owner" "$W/sys/f25/managed"; owner "echo \"Can't set package a.shop as device owner.\""; ed boot; owner "$takes"; ed late
+is "or some minutes later" "$(cat "$W/owner") $(cat "$W/sys/f25/managed")" "a.shop/.Dpm 2"
+rm -f "$W/owner" "$W/sys/f25/managed"; owner "[ -f \"\$UNIT/ready\" ] || { : > \"\$UNIT/ready\"; echo 'java.lang.IllegalStateException: not now'; exit 1; }; $takes"; ed boot
+is "a phone that is not ready for it yet is asked again at once" "$(cat "$W/owner")" a.shop/.Dpm; rm -f "$W/ready"; owner "$takes"
 echo a.shop/.Dpm > "$W/owner"; code $MENU; ed filter-get; ask act=choose want=5
 is "from the shop to the filter" "$(edition) $(cat "$W/owner") $(cat "$W/removed" 2> /dev/null) $(ls "$W" | grep -cx free)$(left)" "5 a.filter/.Admin a.shop 00"
 ed boot; code $MENU; ask act=choose want=6 dealer=77

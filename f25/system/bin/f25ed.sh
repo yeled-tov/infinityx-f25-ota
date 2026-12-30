@@ -863,8 +863,12 @@ set_owner() {
     asks=0
     while :; do
         out=$(dpm set-device-owner --user 0 "$1" 2>&1)
-        case "$out" in *"Can't set package"*) ;; *) return ;; esac
-        [ $asks = 0 ] && owner accounts > /dev/null
+        case "$out" in
+            ""|*Success*|*account*|*already*) return ;;
+            *"Can't set package"*) [ $asks = 0 ] && owner accounts > /dev/null ;;
+            # anything else is a phone that has just started and is not ready for it: it is asked for ten seconds
+            *) [ $asks = 0 ] && say "not yet the manager: $out"; asks=$((asks + 1)) ;;
+        esac
         asks=$((asks + 1)); [ $asks -ge 40 ] && return; sleep 0.5
     done
 }
@@ -977,7 +981,18 @@ store_install() {
     touch "$OWN/filter_open"
     say "the shop for kosher apps is installed"
 }
-store_can() { a=$(val admin "$STORE"); [ -n "$a" ] && dumpsys package "$(named store)" 2> /dev/null | grep -qF "${a#*/}"; }
+# (a phone that has just started may not answer in time, and that looks like an old version: it is asked for some seconds)
+store_can() {
+    a=$(val admin "$STORE"); [ -n "$a" ] && here store || return 1
+    for i in 1 2 3 4 5 6; do dumpsys package "$(named store)" 2> /dev/null | grep -qF "${a#*/}" && return 0; sleep 0.5; done
+    say "this version of the shop cannot manage a phone"; return 1
+}
+# "managed" is 2 once it had the phone and all that its maker gives it: what its maker lets go after that stays free. Until then
+# every start tries again (a phone from before update 28, or one where Android refused), and once more after some minutes
+store_try() {
+    [ "$(cat "$OWN/managed" 2> /dev/null)" = 2 ] && return
+    if owns store; then store_grant; elif store_can; then store_manage; fi
+}
 # and what the installing program of its maker gives it from a computer
 store_manage() {
     manage store || return 1
@@ -1007,11 +1022,7 @@ managers() {
         [ -f "$OWN/filter_first" ] || provisioned
         rm -f "$OWN/switching"
     elif blocked store && [ ! -f "$OWN/filter_first" ]; then
-        # "managed" is 2 once it had the phone and all that its maker gives it: what its maker lets go after that stays free. Until
-        # then every start tries again (a phone from before update 28, or one where Android refused)
-        if [ "$(cat "$OWN/managed" 2> /dev/null)" != 2 ]; then
-            if owns store; then store_grant; elif store_can; then store_manage; fi
-        fi
+        store_try
     fi
     leave
 }
@@ -1277,6 +1288,7 @@ late() {
     [ -f "$OWN/open_apps" ] && ! apps_on && apps_close
     [ -f "$OWN/open_reset" ] && ! opened reset 600 && { rm -f "$OWN/open_reset"; rule no_factory_reset no_reset; }
     [ -f "$OWN/lent" ] && ! allowed && { rm -f "$OWN/filter_get"; take_back; }
+    blocked store && [ ! -f "$OWN/filter_first" ] && [ ! -f "$OWN/switching" ] && store_try
     # and what an app switched on again after the start
     [ "$(edition)" -ge 2 ] && [ -n "$(parts_open)" ] && { parts; say "parts were switched on again; closed"; }
 }
