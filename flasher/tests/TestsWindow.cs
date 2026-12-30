@@ -116,7 +116,7 @@ namespace F25Flasher
             Is("they are on this computer", string.Join(" ", Pack.All().Select(x => x.Package + ":" + x.Files.Length).OrderBy(x => x)), "org.example.luach:2 org.example.notes:1");
             Phone("mode=device", "nopull=1", "apps=org.example.siddur=siddur.apk"); Press("from-phone"); Press("app-org.example.siddur"); Press("add"); Says("לא הועתקה"); Shot("apps-not-copied"); Press("apps");
             w.FromFile(new string[] { Sample("siddur.apk") }); Until(delegate { return Find("remove-org.example.siddur") != null; }, 10); w.FromFile(new string[] { Sample("zip.apk") }); Says("זה לא קובץ של אפליקציה"); Press("apps");
-            Press("player-org.example.notes"); Is("one of them only for the edition with a player", Pack.All().Find(x => x.Package == "org.example.notes").Editions, "3"); Shot("apps");
+            Press("camera-org.example.notes"); Is("one of them only for the edition with a camera", Pack.All().Find(x => x.Package == "org.example.notes").Editions, "3"); w.FromFile(new string[] { Sample("player.apk_") }); Until(delegate { return Find("remove-org.example.player") != null; }, 10); Shot("apps"); Press("remove-org.example.player"); Until(delegate { return Find("remove-org.example.player") == null; }, 5);
             Press("remove-org.example.luach"); Until(delegate { return Find("remove-org.example.luach") == null; }, 5); Is("one goes away", Pack.All().Count, 2);
             Phone("mode=none"); Press("back"); Says("אפליקציות לטלפון (2)"); Says("צריך להוריד פעם אחת");
             Press("download"); Says("מוריד את עדכון 23"); Until(delegate { return Words().Contains("MB לשנייה"); }, 5); Shot("downloading");

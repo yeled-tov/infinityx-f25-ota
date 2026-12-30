@@ -10,6 +10,7 @@ namespace F25Flasher
     {
         public string Package = "", Version = "", Title = "";
         public bool Part;                                     // Google splits an app: this is only a part of one
+        public bool Music;                                    // it says that it is a player
 
         static int U(byte[] b, int o) { return b[o] | b[o + 1] << 8; }
         static int I(byte[] b, int o) { return b[o] | b[o + 1] << 8 | b[o + 2] << 16 | b[o + 3] << 24; }
@@ -18,6 +19,7 @@ namespace F25Flasher
         {
             readonly byte[] b; readonly int at, count, start; readonly bool utf8;
             public Pool(byte[] b, int at) { this.b = b; this.at = at; count = I(b, at + 8); utf8 = (I(b, at + 16) & 0x100) != 0; start = at + I(b, at + 20); }
+            public bool Has(string s) { for (int i = 0; i < count; i++) if (this[i] == s) return true; return false; }
             public string this[int i]
             {
                 get
@@ -64,6 +66,7 @@ namespace F25Flasher
                     }
                     o += size;
                 }
+                r.Music = words != null && (words.Has("android.intent.category.APP_MUSIC") || words.Has("android.intent.action.MUSIC_PLAYER"));
                 if (label != 0) { byte[] all = resources(); if (all != null && all.Length > 12) r.Title = Text(all, label, 0) ?? ""; }
                 if (r.Title.Trim() == "") r.Title = r.Package;
                 r.Title = r.Title.Trim(); return r;

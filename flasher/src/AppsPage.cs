@@ -20,10 +20,10 @@ namespace F25Flasher
             {
                 PackApp a = x;
                 StackPanel tabs = new StackPanel { Orientation = Orientation.Horizontal };
-                foreach (string e in new string[] { Pack.Both, Pack.Player })
+                foreach (string e in new string[] { Pack.Both, Pack.Player, Pack.Camera })
                 {
-                    string mine = e; RadioButton b = new RadioButton { Content = e == Pack.Both ? "שתי הכשרות" : "רק עם נגן ומצלמה", Style = (Style)Ui.Look["Tab"], FontSize = 13, IsChecked = a.Editions == e };
-                    AutomationProperties.SetAutomationId(b, (e == Pack.Both ? "both-" : "player-") + a.Package);
+                    string mine = e; RadioButton b = new RadioButton { Content = e == Pack.Both ? "כל הכשרות" : e == Pack.Player ? "רק עם נגן" : "רק עם מצלמה", Style = (Style)Ui.Look["Tab"], FontSize = 13, IsChecked = a.Editions == e };
+                    AutomationProperties.SetAutomationId(b, (e == Pack.Both ? "both-" : e == Pack.Player ? "player-" : "camera-") + a.Package);
                     b.Checked += delegate { Pack.For(a, mine); }; tabs.Children.Add(b);
                 }
                 FrameworkElement which = a.Package == Pack.Shop ? (FrameworkElement)Ui.Text("רק בגרסת KosherPlay", 13, "Soft") : new Border { Background = (Brush)new BrushConverter().ConvertFrom("#E3E9F5"), CornerRadius = new CornerRadius(11), Padding = new Thickness(3), Child = tabs };
@@ -42,7 +42,7 @@ namespace F25Flasher
 
         void FromFile()
         {
-            Microsoft.Win32.OpenFileDialog d = new Microsoft.Win32.OpenFileDialog { Title = "קובץ של אפליקציה", Filter = "אפליקציה (*.apk)|*.apk", Multiselect = true };
+            Microsoft.Win32.OpenFileDialog d = new Microsoft.Win32.OpenFileDialog { Title = "קובץ של אפליקציה", Filter = "אפליקציה|*.apk;*.apks;*.xapk;*.apkm;*.apk+;*.apk_|הכול|*.*", Multiselect = true };
             if (d.ShowDialog(this) == true) FromFile(d.FileNames);
         }
         public void FromFile(string[] files)

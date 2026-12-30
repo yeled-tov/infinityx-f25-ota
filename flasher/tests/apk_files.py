@@ -25,9 +25,9 @@ def pool(words, utf8):
 NONE = 0xFFFFFFFF
 
 
-def manifest(package, version, label=None, title=None, split=None, utf8=False):
+def manifest(package, version, label=None, title=None, split=None, utf8=False, says=()):
     """label: a number of a text in resources.arsc. title: the text itself"""
-    words = ['versionName', 'label', 'package', 'split', 'manifest', 'application', package, version, split or '', title or '']
+    words = ['versionName', 'label', 'package', 'split', 'manifest', 'application', package, version, split or '', title or ''] + list(says)
 
     def tag(name, attrs):
         body = struct.pack('<IIHHHHHH', NONE, name, 20, 20, len(attrs), 0, 0, 0)
@@ -70,6 +70,17 @@ apk('siddur.apk', manifest('org.example.siddur', '3.1.11', title='סידור'))
 apk('shop.apk', manifest('com.shapsplus.kmarket', '7.9', title='KosherPlay'), None, 300)
 apk('shop-new.apk', manifest('com.shapsplus.kmarket', '8.0', title='KosherPlay'), None, 301)
 apk('no-name.apk', manifest('org.example.bare', '1'))
+# a player, as sites give it: one file with its parts in it, and with those for other phones
+apk('p-base.apk', manifest('org.example.player', '1.14', title='Player', says=['android.intent.category.APP_MUSIC']), None, 900)
+apk('p-arm64.apk', manifest('org.example.player', '1.14', split='config.arm64_v8a'), None, 5)
+with zipfile.ZipFile(out + '/player.apk_', 'w') as z:
+    for name, f in (('base.apk', 'p-base'), ('split_config.arm64_v8a.apk', 'p-arm64'), ('split_config.armeabi_v7a.apk', 'p-arm64'), ('split_config.x86.apk', 'p-arm64')):
+        z.write(out + '/' + f + '.apk', name)
+    z.writestr('icon.png', b'x'); z.writestr('apk+.json', '{}')
+# one that is too big for the newer F21
+import random
+with zipfile.ZipFile(out + '/office.apk', 'w') as z:
+    z.writestr('AndroidManifest.xml', manifest('org.example.office', '1', title='Office')); z.writestr('big.bin', random.Random(1).randbytes(3 << 20))
 open(out + '/not-an-app.apk', 'wb').write(b'PK\3\4 this is no app at all')
 with zipfile.ZipFile(out + '/zip.apk', 'w') as z:
     z.writestr('readme.txt', 'hello')

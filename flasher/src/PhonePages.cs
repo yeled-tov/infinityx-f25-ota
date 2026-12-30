@@ -354,9 +354,11 @@ namespace F25Flasher
             bool? packed = f.Packed; Backup kept = f.Kept; Trouble bad = f.NotBack; bool up = kept != null && bad == null;
             UIElement things = kept == null ? null : up ? Ui.Card(Ui.Beside(Ui.Icon("\uE73E", 22, "Good"), Ui.Text("**חזרו לטלפון:** " + kept.Names(false) + ". הם נמחקו מהמחשב הזה.", 15), 14), "GoodSoft", "GoodSoft", 15)
                 : Ui.Card(Ui.Beside(Ui.Icon("\uE7BA", 22, "Warn"), Ui.Text("**" + bad.Title + ".** " + bad.Help, 15), 14), "WarnSoft", "Warn", 15);
-            List<PackApp> apps = packed == null ? new List<PackApp>() : Pack.All().FindAll(delegate(PackApp a) { return a.Package != Pack.Shop; }); string names = ""; foreach (PackApp a in apps) names += (names == "" ? "" : ", ") + "\u200F" + a.Title + "\u200F";
+            List<PackApp> apps = packed == null ? new List<PackApp>() : Pack.All().FindAll(delegate(PackApp a) { return a.Package != Pack.Shop && !f.Left.Exists(delegate(PackApp x) { return x.Package == a.Package; }); }); string names = "", left = ""; foreach (PackApp a in apps) names += (names == "" ? "" : ", ") + "\u200F" + a.Title + "\u200F";
             UIElement more = packed == null || names == "" && packed == true ? null : packed == true ? Ui.Card(Ui.Beside(Ui.Icon(AppIcon, 22, "Blue"), Ui.Text("**בגרסה כשרה יופיעו לבד גם:** " + names + ".", 15), 14), "BlueSoft", "BlueSoft", 15)
                 : Ui.Card(Ui.Beside(Ui.Icon("\uE7BA", 22, "Warn"), Ui.Text("**האפליקציות שבחרתם לא נכנסו:** אין בטלפון הזה מספיק מקום להן. כל השאר עובד כרגיל.", 15), 14), "WarnSoft", "Warn", 15);
+            foreach (PackApp a in f.Left) if (a.Package != Pack.Shop) left += (left == "" ? "" : ", ") + "\u200F" + a.Title + "\u200F";
+            if (packed == true && left != "") more = Ui.Stack(12, more, Ui.Card(Ui.Beside(Ui.Icon("\uE7BA", 22, "Warn"), Ui.Text("**לא נכנסו, כי בטלפון הזה פחות מקום:** " + left + ".", 15), 14), "WarnSoft", "Warn", 15));
             System.Media.SystemSounds.Asterisk.Play();
             StackPanel what = all ? Ui.Stack(13,
                     up ? Do(1, "**מנתקים את הכבל.** הטלפון כבר עלה.") : bad != null ? Do(1, "**הכבל נשאר מחובר,** עד שמה שנשמר חוזר.") : Do(1, "**מנתקים את הכבל.** הטלפון עולה עכשיו. בפעם הראשונה זה לוקח עד " + (Kind.Now == Kind.F21 ? 8 : 5) + " דקות."),

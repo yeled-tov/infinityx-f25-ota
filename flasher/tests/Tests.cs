@@ -129,14 +129,15 @@ namespace F25Flasher
         {
             Is("no apps at first", Pack.All().Count, 0);
             Is("an app in parts, with a name in Hebrew", Said(Pack.Add(new string[] { Sample("luach-arm64.apk"), Sample("luach.apk") }, Pack.Both)), "org.example.luach|לוח שנה|9.1|34|2");
-            Is("one without Hebrew", Said(Pack.Add(new string[] { Sample("notes.apk") }, Pack.Player)), "org.example.notes|Notes|4|3|1");
+            Is("one without Hebrew", Said(Pack.Add(new string[] { Sample("notes.apk") }, Pack.Camera)), "org.example.notes|Notes|4|3|1");
+            Is("a player in one file with its parts: without those for other processors, and only where there is a player", Said(Pack.Add(new string[] { Sample("player.apk_") }, Pack.Both)), "org.example.player|Player|1.14|3a|2"); Pack.Drop(Pack.All().Find(x => x.Package == "org.example.player"));
             Is("a name inside the app itself", Said(Pack.Add(new string[] { Sample("siddur.apk") }, Pack.Both)), "org.example.siddur|סידור|3.1.11|34|1");
             Is("one that says no name", Said(Pack.Add(new string[] { Sample("no-name.apk") }, Pack.Both)), "org.example.bare|org.example.bare|1|34|1");
             Is("only a part of an app", TroubleOf(delegate { Pack.Add(new string[] { Sample("luach-arm64.apk") }, Pack.Both); }), "זה רק חלק מאפליקציה");
             Is("two apps at once", TroubleOf(delegate { Pack.Add(new string[] { Sample("notes.apk"), Sample("siddur.apk") }, Pack.Both); }), "אלה קבצים של שתי אפליקציות");
             foreach (string x in new string[] { "not-an-app.apk", "zip.apk" }) Is("not an app: " + x, TroubleOf(delegate { Pack.Add(new string[] { Sample(x) }, Pack.Both); }), "זה לא קובץ של אפליקציה");
             Pack.Add(new string[] { Sample("notes.apk") }, Pack.Both); Is("the same one again takes its place", Pack.All().Count + " " + Pack.All().Find(delegate(PackApp a) { return a.Package == "org.example.notes"; }).Editions, "4 34");
-            Pack.For(Pack.All().Find(delegate(PackApp a) { return a.Package == "org.example.notes"; }), Pack.Player);
+            Pack.For(Pack.All().Find(delegate(PackApp a) { return a.Package == "org.example.notes"; }), Pack.Camera);
             string f = Path.Combine(work, "apps.tar"); long size = Pack.Write(f);
             Is("whole megabytes, as a partition is", size % (1 << 20) + " " + (size == new FileInfo(f).Length), "0 True");
             // as the phone reads it (tests/all.py asks a real tar too)
@@ -150,6 +151,14 @@ namespace F25Flasher
             Is("its files", string.Join(" ", names.OrderBy(x => x, StringComparer.Ordinal)), "f25apps org.example.bare/0.apk org.example.luach/0.apk org.example.luach/1.apk org.example.notes/0.apk org.example.siddur/0.apk"); Yes("their sums", sums, "");
             string index = System.Text.Encoding.ASCII.GetString(b, 512, 8192).TrimEnd('\0');
             Is("what it says", string.Join(" ", index.Split('\n').Where(x => x != "").Select(x => x.Contains("org.") ? x.Substring(0, x.LastIndexOf(' ')) : x).OrderBy(x => x, StringComparer.Ordinal)), "3 org.example.notes 34 org.example.bare 34 org.example.luach 34 org.example.siddur f25apps 1");
+            // little room: a player first, then as many as go in, KosherPlay's app last
+            foreach (string x in new string[] { "player.apk_", "office.apk", "shop.apk" }) Pack.Add(new string[] { Sample(x) }, Pack.Both);
+            foreach (long room in new long[] { 0, 1, 3, 9 })
+            {
+                List<PackApp> left = new List<PackApp>(), fit = Pack.Fit(Pack.All(), room << 20, left);
+                Is("in " + room + " MB", fit.Count + "+" + left.Count + " " + (fit.Count > 0 ? fit[0].Package + " " + (Pack.Write(f, fit) <= room << 20) : ""), room == 0 ? "0+7 " : room == 9 ? "7+0 org.example.player True" : "6+1 org.example.player True");
+                if (room == 1) Is("the big one stays out", left[0].Package, "org.example.office");
+            }
             foreach (PackApp a in Pack.All()) App.Remove(a.Dir); Is("and none again", Pack.All().Count, 0);
         }
 
@@ -172,7 +181,7 @@ namespace F25Flasher
             return new SystemVersion { Update = 23, Image = f, ImageSize = 4096 };
         }
 
-        static bool? packed;
+        static bool? packed; static List<PackApp> left;
         static string Flash(bool erase, out string seen)
         {
             Phone p = Look.Now(); Look.Details(p); List<string> s = new List<string>(); string r;
@@ -180,7 +189,7 @@ namespace F25Flasher
             f.Say = delegate(int i, double part, string t) { if (i < at) s.Add("back"); if (i == at && part < last - 0.001 && part != 0) s.Add("less"); at = i; last = part; };
             f.Wants = delegate(Need n) { s.Add(n.ToString()); };
             try { f.Work(); r = "done"; } catch (Trouble t) { r = t.Title + (f.Touched ? " (touched)" : ""); }
-            seen = string.Join(",", s); packed = f.Packed; return r;
+            seen = string.Join(",", s); packed = f.Packed; left = f.Left; return r;
         }
 
         static void Engine()
@@ -237,6 +246,13 @@ namespace F25Flasher
                 foreach (string o in new string[] { "fastboot reboot fastboot", "fastboot reboot bootloader", wipe, "fastboot erase userdata", "fastboot flash md_udc", "fastboot reboot fastboot", "fastboot delete-logical-partition product_a", "fastboot delete-logical-partition system_b", "fastboot flash system ", "fastboot reboot" })
                 { int i = calls.IndexOf(o, from, StringComparison.Ordinal); if (i < 0) { missing = o; break; } from = i + 1; }
                 Is("in the right order", missing, ""); Yes("and the maker's part stays", !calls.Contains("vendor"), calls);
+                // the apps for a kosher phone, as many as there is room for
+                Phone(new string[] { "mode=fastboot", "locked=no", "parts=system_a,vendor_a", "size-vendor_a=0x" + (F25Flasher.Phone.NewerRoom - (2 << 20)).ToString("X") }.Concat(x).ToArray());
+                foreach (string y in new string[] { "office.apk", "player.apk_", "notes.apk" }) Pack.Add(new string[] { Sample(y) }, Pack.Both);
+                Is("one with room for some of the apps", Flash(true, out seen) + " " + packed + " " + string.Join(",", left.Select(y => y.Package)), "done True org.example.office"); Yes("gets a partition of what goes in", string.Join("\n", Calls).Contains("create-logical-partition f25apps 1048576"), string.Join(",", Calls));
+                foreach (PackApp y in Pack.All()) if (y.Package != "org.example.office") App.Remove(y.Dir);
+                Phone(new string[] { "mode=fastboot", "locked=no", "parts=system_a,vendor_a", "size-vendor_a=0x" + (F25Flasher.Phone.NewerRoom - (1 << 20)).ToString("X") }.Concat(x).ToArray());
+                Is("one with room for none", Flash(true, out seen) + " " + packed, "done False"); Yes("gets none", !string.Join("\n", Calls).Contains("create-logical-partition f25apps"), string.Join(",", Calls)); foreach (PackApp y in Pack.All()) App.Remove(y.Dir);
             }
             Phone("mode=device", "props=" + RedF21); p = Look.Now(); Look.Details(p); Is("it is known while Android runs too", p.Newer + " " + (p.Is == Kind.F21), "True True");
             Yes("and the report says what it is", File.ReadAllText(App.LogFile).Contains("ro.duoqin.build.version=3.0.2"), "");

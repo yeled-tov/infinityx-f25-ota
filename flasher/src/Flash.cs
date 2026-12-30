@@ -32,6 +32,7 @@ namespace F25Flasher
         public Action<int, double, string> Say = delegate { };       // step, how much of it (0 to 1), a word about it
         public Action<Need> Wants = delegate { };                    // the person has to press something on the phone
         public bool Touched;                                         // something on the phone was already changed
+        public List<PackApp> Left = new List<PackApp>();             // those that this phone has no room for
         public bool? Packed;                                         // the apps for a blocked phone are in it; null: there are none
 
         public Flasher(Phone p, SystemVersion v, bool erase, Func<bool> stop, List<Part> keep = null, Backup kept = null)
@@ -162,7 +163,15 @@ namespace F25Flasher
             else WasOpen = true;
             if (only) { Say(Start, 0.2, ""); Must(Do(30, "reboot"), "ההפעלה מחדש נכשלה"); App.Log("done"); Say(Start, 1, ""); return; }
             string slot = phone.Slot == "b" ? "b" : "a";
-            if (phone.Newer) Fits(slot);
+            if (phone.Newer)
+            {
+                long room = Fits(slot);
+                if (packed > 0)
+                {
+                    List<PackApp> all = Pack.Fit(Pack.All(), room, Left); packed = all.Count > 0 ? Pack.Write(pack, all) : 0;
+                    App.Log("apps: " + packed + " in " + room + ", without " + Left.Count); if (packed == 0) Packed = false;
+                }
+            }
 
             if (erase)
             {
@@ -279,7 +288,7 @@ namespace F25Flasher
 
         // The F21 with the red strip has half a gigabyte less, and some of the maker's versions for it leave no room for the system.
         // It is asked before anything is erased; only the part that can change the sizes of partitions knows it
-        void Fits(string slot)
+        long Fits(string slot)
         {
             Answer over = Do(30, "reboot", "fastboot");
             if (!over.Text.Contains("(the phone is gone)")) Must(over, "המעבר למצב fastbootd נכשל");
@@ -289,9 +298,11 @@ namespace F25Flasher
             if (room) Do(30, "reboot", "bootloader"); else Do(30, "reboot");
             if (!room) throw new Trouble(F25Flasher.Phone.NewerFull, F25Flasher.Phone.NewerFullText + " שום דבר לא נמחק.");
             Await(Mode.Fastboot, 90, Identify, "הטלפון מופעל מחדש. על המסך שלו תופיע המילה FASTBOOT.", true);
+            return Room(vendor, version.ImageSize);
         }
         // every part begins at a whole megabyte
-        public static bool Enough(long vendor, long image) { const long mb = 1048576; return vendor > 0 && (vendor + mb - 1) / mb * mb + (image + mb - 1) / mb * mb <= F25Flasher.Phone.NewerRoom; }
+        public static long Room(long vendor, long image) { const long mb = 1048576; return F25Flasher.Phone.NewerRoom - (vendor + mb - 1) / mb * mb - (image + mb - 1) / mb * mb; }
+        public static bool Enough(long vendor, long image) { return vendor > 0 && Room(vendor, image) >= 0; }
         long Size(string part)
         {
             string s = Look.Var(phone, "partition-size:" + part).Trim(); if (s.StartsWith("0x")) s = s.Substring(2);

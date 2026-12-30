@@ -19,7 +19,9 @@ namespace F25Flasher
 
     public static class Pack
     {
-        public const string Both = "34", Player = "3";        // the editions: 3 kosher with a player and a camera, 4 kosher
+        // the editions: 3 kosher with a camera and a player, 4 kosher; "a": 4 where a player was chosen. (A phone that does not know "a" yet
+        // takes such an app for edition 3 only)
+        public const string Both = "34", Player = "3a", Camera = "3";
         // the shop KosherPlay, which manages the phone in the edition that is made for it, and only there
         public const string Shop = "com.shapsplus.kmarket", ForShop = "6";
         public const string Partition = "f25apps";
@@ -34,7 +36,7 @@ namespace F25Flasher
             foreach (string d in Directory.GetDirectories(Home))
             {
                 Values v = Values.Load(Path.Combine(d, About)); if (v["package"] == "" || !Known(v["package"])) continue;
-                PackApp a = new PackApp { Package = v["package"], Title = v["title"], Version = v["version"], Editions = v["package"] == Shop ? ForShop : v["editions"] == Player ? Player : Both, Dir = d };
+                PackApp a = new PackApp { Package = v["package"], Title = v["title"], Version = v["version"], Editions = v["package"] == Shop ? ForShop : v["editions"] == Player || v["editions"] == Camera ? v["editions"] : Both, Dir = d };
                 foreach (string f in a.Files) a.Size += new FileInfo(f).Length;
                 if (a.Size > 0) r.Add(a);
             }
@@ -43,8 +45,41 @@ namespace F25Flasher
         }
         static bool Known(string package) { return Regex.IsMatch(package, @"^[A-Za-z0-9_][A-Za-z0-9_.]{0,90}$"); }
 
-        // one app: its file, or all the files that Google made of it
+        // Many sites give an app in parts, packed into one file (.apks, .xapk, .apkm, .apk+). Its parts, all but those for other processors
+        // and those that a phone would not take together
+        static List<string> Inside(string file, string to)
+        {
+            List<string> r = new List<string>();
+            using (System.IO.Compression.ZipArchive z = System.IO.Compression.ZipFile.OpenRead(file))
+            {
+                if (z.GetEntry("AndroidManifest.xml") != null) return r;
+                bool whole = false, splits = false;
+                foreach (System.IO.Compression.ZipArchiveEntry e in z.Entries) { whole |= Regex.IsMatch(e.FullName, "arm64[-_]v8a", RegexOptions.IgnoreCase); splits |= e.FullName.StartsWith("splits/"); }
+                foreach (System.IO.Compression.ZipArchiveEntry e in z.Entries)
+                {
+                    string n = e.FullName;
+                    if (!n.EndsWith(".apk", StringComparison.OrdinalIgnoreCase) || splits && !n.StartsWith("splits/") || Regex.IsMatch(n, "x86|mips", RegexOptions.IgnoreCase) || whole && Regex.IsMatch(n, "armeabi", RegexOptions.IgnoreCase)) continue;
+                    Directory.CreateDirectory(to); string f = Path.Combine(to, r.Count + ".apk");
+                    using (Stream s = e.Open()) using (FileStream o = File.Create(f)) s.CopyTo(o);
+                    r.Add(f);
+                }
+            }
+            return r;
+        }
+
+        // one app: its file, all the files that Google made of it, or one file with them in it
         public static PackApp Add(string[] files, string editions)
+        {
+            string open = Path.Combine(App.Folder, "work", "parts"); App.Remove(open);
+            try
+            {
+                if (files.Length == 1) { List<string> x = Inside(files[0], open); if (x.Count > 0) files = x.ToArray(); }
+                return Put(files, editions);
+            }
+            catch (InvalidDataException e) { throw new Trouble("זה לא קובץ של אפליקציה", "בוחרים קובץ אחר. אולי ההורדה שלו לא הושלמה.", e); }
+            finally { App.Remove(open); }
+        }
+        static PackApp Put(string[] files, string editions)
         {
             Apk main = null;
             foreach (string f in files)
@@ -58,7 +93,7 @@ namespace F25Flasher
             string to = Path.Combine(Home, main.Package), part = to + ".new";
             App.Remove(part); Directory.CreateDirectory(part);
             for (int i = 0; i < files.Length; i++) File.Copy(files[i], Path.Combine(part, i + ".apk"));
-            Values v = new Values(); v["package"] = main.Package; v["title"] = main.Title.Replace("\n", " "); v["version"] = main.Version; v["editions"] = main.Package == Shop ? ForShop : editions;
+            Values v = new Values(); v["package"] = main.Package; v["title"] = main.Title.Replace("\n", " "); v["version"] = main.Version; v["editions"] = main.Package == Shop ? ForShop : main.Music && editions == Both ? Player : editions;
             v.Save(Path.Combine(part, About));
             App.Remove(to); Directory.Move(part, to);
             App.Log("app " + main.Package + " " + main.Version + ", " + files.Length + " files");
@@ -99,9 +134,10 @@ namespace F25Flasher
         public static void Drop(PackApp a) { App.Remove(a.Dir); if (a.Package == Shop) Store.Keep("shop", "no"); }      // and it does not come back by itself
 
         // ---------- the partition ----------
-        public static long Write(string file)
+        public static long Write(string file) { return Write(file, All()); }
+        public static long Write(string file, List<PackApp> all)
         {
-            List<PackApp> all = All(); StringBuilder s = new StringBuilder("f25apps 1\n");
+            StringBuilder s = new StringBuilder("f25apps 1\n");
             Directory.CreateDirectory(Path.GetDirectoryName(file));
             using (FileStream o = new FileStream(file, FileMode.Create, FileAccess.ReadWrite))
             {
@@ -129,6 +165,20 @@ namespace F25Flasher
                 return o.Length;
             }
         }
+        // What there is room for in a phone that has little of it: a player first, then as many as go in, and KosherPlay's app last (that
+        // edition fetches it by itself). The others go to "left"
+        public static List<PackApp> Fit(List<PackApp> all, long room, List<PackApp> left)
+        {
+            List<PackApp> r = new List<PackApp>(), order = new List<PackApp>(all); long size = 512 + Index + 1024;
+            order.Sort(delegate(PackApp a, PackApp b) { int x = Rank(a).CompareTo(Rank(b)); return x != 0 ? x : a.Size.CompareTo(b.Size); });
+            foreach (PackApp a in order)
+            {
+                long more = 0; foreach (string f in a.Files) more += 512 + (new FileInfo(f).Length + 511) / 512 * 512;
+                if ((size + more + (1 << 20) - 1) >> 20 << 20 <= room) { r.Add(a); size += more; } else left.Add(a);
+            }
+            return r;
+        }
+        static int Rank(PackApp a) { return a.Editions == Player ? 0 : a.Editions == ForShop ? 2 : 1; }
         static void Head(Stream o, string name, long size)
         {
             byte[] h = new byte[512]; Encoding.ASCII.GetBytes(name, 0, name.Length, h, 0);
