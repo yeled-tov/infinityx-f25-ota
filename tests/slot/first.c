@@ -62,17 +62,20 @@ static void look(void) {
     say("watching", "");
     if (fork()) return;
     setsid();
-    char text[256] = "";
-    for (int i = 0; i < 90; i++) {
-        sleep(5);
+    char text[256] = "", said[256] = "?";
+    int was = -1, end = 0;
+    for (int i = 0; i < 2000 && (!end || i < end); i++) {       /* it may begin anew at any moment, so what is new is said at once */
+        usleep(200000);
+        int now = !faccessat(names, "phh/img", F_OK, 0) | !faccessat(names, "phh/tried", F_OK, 0) << 1;
+        if (now != was) say(now & 1 ? "img yes" : "img no", now & 2 ? "tried yes" : "tried no");
+        was = now;
         int fd = openat(proc, "1/attr/current", O_RDONLY | O_CLOEXEC);
         ssize_t n = fd < 0 ? -1 : read(fd, text, sizeof text - 1);
         text[n > 0 ? n : 0] = 0;
         if (fd >= 0) close(fd);
-        if (i % 4 == 0 || strstr(text, "u:r:init:s0")) say("init is", text);
-        if (strstr(text, "u:r:init:s0")) { sleep(25); break; }
+        if (strcmp(text, said)) say("init is", strcpy(said, text));
+        if (!end && strstr(text, "u:r:init:s0")) end = i + 100;
     }
-    say(faccessat(names, "phh/img", F_OK, 0) ? "img no" : "img yes", faccessat(names, "phh/tried", F_OK, 0) ? "tried no" : "tried yes");
     say("end", "");
     sleep(2);
     reboot(RB_POWER_OFF);
@@ -81,7 +84,7 @@ static void look(void) {
 static const char *const words[] = {"/system/bin/init", "selinux_setup"};
 
 int main(void) {
-    const char *moved[] = {"/dev", "/proc", "/sys", "/data", "/metadata", "/debug_ramdisk", "/vendor"};
+    const char *moved[] = {"/dev", "/proc", "/sys", "/data", "/metadata", "/debug_ramdisk", "/vendor", "/mnt", "/second_stage_resources"};
     char to[64];
     mkdir("/dev", 0755); mkdir("/proc", 0755); mkdir("/sys", 0755); mkdir("/metadata", 0755); mkdir("/system", 0755);
     mkdir("/vendor", 0755); mkdir("/debug_ramdisk", 0755);
@@ -103,6 +106,10 @@ int main(void) {
     must(mount("/dev/names.block", "/metadata", "ext4", MS_NOATIME | MS_NOSUID | MS_NODEV, ""), "metadata");
     must(mount("/dev/vendor.block", "/vendor", "ext4", MS_RDONLY, ""), "vendor");
     mount("tmpfs", "/debug_ramdisk", "tmpfs", 0, "mode=0755");
+    mkdir("/mnt", 0755); mkdir("/second_stage_resources", 0755);
+    mount("tmpfs", "/mnt", "tmpfs", MS_NOEXEC | MS_NOSUID | MS_NODEV, "mode=0755,uid=0,gid=1000");
+    mkdir("/mnt/vendor", 0755); mkdir("/mnt/product", 0755);
+    mount("tmpfs", "/second_stage_resources", "tmpfs", MS_NOEXEC | MS_NOSUID | MS_NODEV, "mode=0755,uid=0,gid=0");
     look();
     for (unsigned i = 0; i < sizeof moved / sizeof *moved; i++) {
         snprintf(to, sizeof to, "/system%s", moved[i]);

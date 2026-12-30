@@ -3,6 +3,8 @@
 # program of our system (its installed copy and the one of the new system), and a real Magisk in the ramdisk where a case asks for it.
 # Only the maker's ramdisk (first.c) and vendor (three small files) are stand-ins. Permissive, so that it goes on whatever is missing.
 # usage: run.sh SYSTEM.img KERNEL MAGISKS CASE     SYSTEM.img: as published, without patch_init.py; MAGISKS: folder with 26.4.apk, 31.1.apk
+# (The Magisk of the phone where it happened is a build from after 26.4 that says 26401. It reads the rules of Android 17; 26.4 itself
+# does not know one kind of them, nlmsg. So with 26.4 these are taken out of SYSTEM.img, which is changed for that.)
 #   broken   installed as published, Magisk 26.4, new system as published     -> the policy never gets to the kernel (what happened)
 #   repaired installed as published, Magisk 26.4, new system corrected        -> starts
 #   newer    both corrected, Magisk 31.1                                      -> starts
@@ -40,6 +42,22 @@ g.write_in_place(sys.argv[2], fs, exts, g.patch_init.patched(data))
 fs.f.close()
 P
 }
+if [ "$magisk" = 26.4 ]; then
+    python3 - "$HERE/../../patch" "$SYSTEM" <<'P'
+import re, sys
+sys.path.insert(0, sys.argv[1])
+import patch_gsi as g
+fs = g.Ext4(sys.argv[2])
+n = fs.lookup('/system/etc/selinux/plat_sepolicy.cil')
+exts, data = g.file_extents(fs, n), fs.data(n)
+# a comment of the same length
+new, count = re.subn(rb'(?m)^\((?=(?:allowx|auditallowx|dontauditx|neverallowx) \S+ \S+ \(nlmsg )', b';', data)
+g.assert_exclusive(fs, {n: exts})
+g.write_in_place(sys.argv[2], fs, exts, new)
+fs.f.close()
+print(count, 'rules that 26.4 does not know')
+P
+fi
 cp --sparse=always "$SYSTEM" "$W/new.img"
 [ $new = old ] || fixed "$W/new.img"
 if [ $installed = $new ]; then ln "$W/new.img" "$W/installed.img"; else ln -s "$SYSTEM" "$W/installed.img"; fi
@@ -104,7 +122,7 @@ grep -a -E "slot-test|phh |phh_ota|init second stage|policy loaded|policy capabi
 
 # ---- how it went
 moved=no;  ! grep -a -q "phh mount returned 0" "$LOG" || moved=yes
-policy=no; ! grep -a -q "slot-test: init is u:r:init:s0" "$LOG" || policy=yes
+policy=no; ! grep -a -q "slot-test: init is u:r:init:s0\|init: init second stage started" "$LOG" || policy=yes
 names=$(grep -a -o -E "slot-test: img (yes|no) tried (yes|no)" "$LOG" | tail -1 | cut -d' ' -f2-)
 got="moved $moved, policy $policy, $names"
 case "$CASE" in
