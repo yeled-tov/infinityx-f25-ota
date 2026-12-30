@@ -35,7 +35,8 @@ HOME_PAGE=$PKG/.EditionHome
 ST=$OWN/edition
 umask 077
 
-say() { echo "f25ed: $*" > /dev/kmsg 2> /dev/null; log -t f25ed "$*" 2> /dev/null; }
+# (the kernel's log takes no line of more than 1024 bytes, and says nothing about it: an answer of Android with all its "at ..." was lost)
+say() { printf 'f25ed: %.700s\n' "$*" > /dev/kmsg 2> /dev/null; log -t f25ed "$*" 2> /dev/null; }
 
 # every block, by its name in the app and here. The order is the order on the screen.
 ITEMS="filter store no_net no_wifi no_data no_roaming no_hotspot no_bluetooth no_vpn no_play no_apk no_install no_uninstall no_gms no_browser

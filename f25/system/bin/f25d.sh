@@ -38,7 +38,7 @@ LOG=/data/local/tmp/f25d.log
 
 # log to the kernel log, logcat (adb logcat -s f25d) and a small file (adb shell cat /data/local/tmp/f25d.log)
 say() {
-    echo "f25d: $*" > /dev/kmsg 2>/dev/null
+    printf 'f25d: %.700s\n' "$*" > /dev/kmsg 2>/dev/null        # (longer than 1024 bytes it would not be written at all)
     log -t f25d "$*" 2>/dev/null
     echo "$(date '+%m-%d %H:%M:%S') $*" >> "$LOG" 2>/dev/null
 }

@@ -149,7 +149,9 @@ print('starts again:'); restart(); time.sleep(60); look('second'); pages('second
 if KIND == 'old':
     print('==== the update'); run('adb', 'remount', timeout=90)
     for f, t in (('F25Settings.apk', '/system/priv-app/F25Settings/'), ('f25/system/bin/f25ed.sh', '/system/bin/'), ('f25/system/etc/f25-store', '/system/etc/')): print('  ', run('adb', 'push', f, t, timeout=90).strip()[-90:])
-    sh('chmod 755 /system/bin/f25ed.sh'); restart(); time.sleep(60); print(sh("dmesg | grep f25ed: | tail -12")); look('updated'); pages('updated'); restart(); time.sleep(40); questions(); look('updated-again'); regular('old')
+    sh('chmod 755 /system/bin/f25ed.sh'); restart(); time.sleep(60); print(sh("logcat -d -s f25ed | tail -40")); look('updated')
+    if KP + '/' not in sh('dpm list-owners'): bad.append('updated: it does not manage the phone after the first start')
+    pages('updated'); restart(); time.sleep(40); questions(); look('updated-again'); regular('old')
 open(f'{SHOTS}/f25ed.txt', 'w').write(sh('dmesg | grep f25ed:') + sh('logcat -d -b crash | tail -n 400', 60))
 open(f'{SHOTS}/kosherplay.txt', 'w').write(sh("logcat -d | grep -iE 'libmdm|DevicePolicyManager|device.?owner|kmarket' | tail -n 1500", 60))
 print('trouble:', bad or 'none'); sys.exit(bool(bad))
