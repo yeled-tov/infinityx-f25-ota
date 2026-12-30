@@ -96,8 +96,9 @@ public final class Owner {
             if (admin != null) back(name, apps);
             dpm.clearDeviceOwnerApp(name);
         }
-        for (ComponentName c : admins(name)) dpm.removeActiveAdmin(c);
-        // (an administrator is told first, and goes when it answered)
+        // (the administrator that owned the phone goes with that, sometimes only a moment later: then it is no longer there to be removed.
+        // Another one is told first, and goes when it answered. What counts is that all are gone in the end)
+        for (ComponentName c : admins(name)) step("administrator", () -> dpm.removeActiveAdmin(c));
         long end = SystemClock.uptimeMillis() + 20000;
         while (dpm.isDeviceOwnerApp(name) || !admins(name).isEmpty()) {
             if (SystemClock.uptimeMillis() > end) {
