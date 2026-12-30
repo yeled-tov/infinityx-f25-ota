@@ -18,7 +18,7 @@ def lp_metadata(sectors):
     parts = struct.pack('<36sIIII', b'system_otaphh_a', 0, 0, 1, 0)
     extents = struct.pack('<QIQI', sectors, 0, START // 512, 0)
     groups = struct.pack('<36sIQ', b'default', 0, 0)
-    devices = struct.pack('<QIIQ36sI', 0, 4096, 0, START * 2 + sectors * 512, b'userdata', 0)
+    devices = struct.pack('<QIIQ36sI', START // 512, 4096, 0, START * 2 + sectors * 512, b'userdata', 0)
     tables, desc = b'', b''
     for t in (parts, extents, groups, devices):
         desc += struct.pack('<III', len(tables), 1, len(t))

@@ -47,7 +47,10 @@ if [ $installed = $new ]; then ln "$W/new.img" "$W/installed.img"; else ln -s "$
 # ---- vendor: nothing but the three files the policy asks for
 mkdir -p "$W/vendor/etc/selinux" "$W/names/phh" "$W/names/gsi/phh"
 echo 30.0 > "$W/vendor/etc/selinux/plat_sepolicy_vers.txt"
-echo '(typeattribute slot_test_30_0)' > "$W/vendor/etc/selinux/plat_pub_versioned.cil"
+# the names of Android 11 that our system knows, as a vendor of Android 11 has them
+for d in system system/system_ext system/product; do debugfs -R "dump /$d/etc/selinux/mapping/30.0.cil $W/names.cil" "$SYSTEM" > /dev/null 2>&1; cat "$W/names.cil" 2> /dev/null || true; rm -f "$W/names.cil"; done > "$W/all.cil"
+grep -o '[A-Za-z0-9_]*_30_0\b' "$W/all.cil" | sort -u | while read -r n; do grep -q "(typeattribute $n)" "$W/all.cil" || echo "(typeattribute $n)"; done > "$W/vendor/etc/selinux/plat_pub_versioned.cil"
+echo "$(wc -l < "$W/vendor/etc/selinux/plat_pub_versioned.cil") names of Android 11"
 echo '(typeattribute slot_test)' > "$W/vendor/etc/selinux/vendor_sepolicy.cil"
 [ -z "$name" ] || echo a > "$W/names/phh/$name"
 python3 "$HERE/disk.py" --metadata-only "$W/names/gsi/phh/lp_metadata" $(($(stat -L -c %s "$W/new.img") / 512))
