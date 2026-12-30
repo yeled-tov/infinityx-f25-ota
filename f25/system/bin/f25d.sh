@@ -1145,6 +1145,17 @@ key_action() {
     esac
 }
 
+# Does this F21 have a camera on the front? The older ones are of two kinds, and only the camera's own service knows. f21face.sh
+# reads the answer at the next start: without one there is no face unlock
+f21_front() {
+    [ "$PHONE" = F21 ] || return 0
+    cams=$(dumpsys media.camera 2> /dev/null | grep -E '^ *(Number of camera devices|Facing): ')
+    case "$cams" in
+        *Facing:*Front*) [ -f /data/system/f25/front ] || { mkdir -p /data/system/f25; touch /data/system/f25/front; say "a camera on the front was found, face unlock comes with the next start"; } ;;
+        *Facing:*) rm -f /data/system/f25/front ;;           # (no answer at all changes nothing)
+    esac
+}
+
 FORCE=0; LOOPS=0
 case "$1" in
     watch)
@@ -1164,7 +1175,7 @@ case "$1" in
         cc_refresh
         ota_boot
         hebdate_refresh
-        ( sleep 75; fast_apps ) < /dev/null > /dev/null 2>&1 &
+        ( sleep 75; f21_front; fast_apps ) < /dev/null > /dev/null 2>&1 &
         # look for new updates a few minutes after boot and then twice a day
         ( sleep 240; while true; do pif_sync; hebdate_refresh; start_bg ota_check quiet; sleep 43200; done ) < /dev/null > /dev/null 2>&1 &
         while true; do

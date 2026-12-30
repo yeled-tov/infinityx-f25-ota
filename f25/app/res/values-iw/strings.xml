@@ -410,14 +410,20 @@
     <string name="ed_custom">מותאם אישית</string>
     <string name="ed_custom_sum">בוחרים מה לחסום: אינטרנט, וי־פיי, חנות, מצלמה ועוד</string>
     <string name="ed_media">כשר עם נגן ומצלמה</string>
-    <string name="ed_media_sum">שיחות, מוזיקה ותמונות, עם הודעות או בלי. בלי אינטרנט ובלי חנות</string>
+    <string name="ed_media_sum">שיחות, מוזיקה, תמונות והקלטות, עם הודעות או בלי. בלי אינטרנט ובלי חנות</string>
     <string name="ed_sms_ask">עם הודעות SMS או בלי?</string>
     <string name="ed_sms_yes">עם הודעות</string>
     <string name="ed_sms_yes_sum">שליחה וקבלה של הודעות SMS</string>
     <string name="ed_sms_no">בלי הודעות</string>
     <string name="ed_sms_no_sum">אפליקציית ההודעות נעלמת, וגם אי אפשר לקבל הודעות</string>
     <string name="ed_kosher">כשר לגמרי</string>
-    <string name="ed_kosher_sum">שיחות, אנשי קשר, שעון ומחשבון. בלי הודעות, בלי מצלמה ובלי אינטרנט</string>
+    <string name="ed_kosher_sum">שיחות, אנשי קשר, שעון, מחשבון והקלטות, עם נגן או בלי. בלי הודעות, בלי מצלמה ובלי אינטרנט</string>
+    <string name="ed_player_ask">עם נגן או בלי?</string>
+    <string name="ed_player_yes">עם נגן</string>
+    <string name="ed_player_yes_sum">מוזיקה מכרטיס זיכרון, או מהמחשב בכבל</string>
+    <string name="ed_player_no">בלי נגן</string>
+    <string name="ed_player_no_sum">כבל וכרטיס זיכרון לא עובדים, רק טעינה</string>
+    <string name="ed_player_none">בטלפון הזה עוד אין אפליקציית נגן. היא נכנסת לבד בצריבה, אם הוסיפו אותה בתוכנת הצריבה תחת „אפליקציות לטלפון”. אפשר גם להוסיף אותה אחר כך, בקוד של התקנת אפליקציות.</string>
     <string name="ed_custom_hint">מה שמדליקים כאן – נחסם</string>
     <string name="ed_group_net">אינטרנט וחיבורים</string>
     <string name="ed_group_apps">אפליקציות</string>
@@ -502,27 +508,15 @@
     <string name="ed_demo_gone">%1$d אפליקציות נעלמות</string>
     <string name="ed_demo_again">להתחיל מחדש</string>
 
-    <!-- the player of phones without a store (PlayerActivity) -->
+    <!-- the player in the picture of the demonstration, and the window that plays one recording (SoundActivity) -->
     <string name="player">נגן</string>
-    <string name="player_all">הכול</string>
-    <string name="player_folders">תיקיות</string>
-    <string name="player_find">חיפוש</string>
-    <string name="player_empty">עדיין אין מה לנגן. מעתיקים מוזיקה לטלפון בכבל USB או מכניסים כרטיס זיכרון.</string>
-    <string name="player_no_folder">בלי תיקייה</string>
     <string name="player_play">ניגון</string>
     <string name="player_pause">השהיה</string>
-    <string name="player_next">הבא</string>
-    <string name="player_prev">הקודם</string>
-    <string name="player_shuffle">ערבוב</string>
     <string name="player_back15">15 שניות אחורה</string>
     <string name="player_fwd15">15 שניות קדימה</string>
     <string name="player_speed">מהירות</string>
-    <plurals name="player_songs">
-        <item quantity="one">קובץ אחד</item>
-        <item quantity="two">%d קבצים</item>
-        <item quantity="many">%d קבצים</item>
-        <item quantity="other">%d קבצים</item>
-    </plurals>
+    <string name="sound">הקלטה</string>
+    <string name="sound_bad">אי אפשר לנגן את הקובץ הזה.</string>
 
     <!-- does the phone block what it should (CheckActivity) -->
     <string name="ck_title">בדיקה עצמית</string>
@@ -569,7 +563,7 @@
     <string name="in_title">התקנת אפליקציות</string>
     <string name="in_sum">ההתקנה פתוחה רק כל עוד הדף הזה פתוח</string>
     <string name="in_how">איך מביאים קובץ</string>
-    <string name="in_how_sum">מחברים את הטלפון למחשב בכבל ומעתיקים אליו קובץ APK, או מחברים כרטיס זיכרון או דיסק און קי. הקובץ מופיע כאן לבד.</string>
+    <string name="in_how_sum">מחברים את הטלפון למחשב בכבל ומעתיקים אליו קובץ APK (גם APKS, XAPK או +APK), או מחברים כרטיס זיכרון או דיסק און קי. הקובץ מופיע כאן לבד.</string>
     <string name="in_files">קבצים להתקנה</string>
     <string name="in_searching">מחפש קבצים…</string>
     <string name="in_none">עוד לא נמצאו קובצי APK</string>
@@ -589,7 +583,7 @@
     <string name="in_signature">כבר מותקנת אפליקציה כזאת מיצרן אחר. צריך להסיר אותה קודם</string>
     <string name="in_older">כבר מותקנת גרסה חדשה יותר</string>
     <string name="in_space">אין מספיק מקום בטלפון</string>
-    <string name="in_part">זה רק חלק מהאפליקציה. צריך להוריד אותה כקובץ APK אחד</string>
+    <string name="in_part">זה רק חלק מהאפליקציה. צריך להוריד את הקובץ המלא (APK אחד, או APKS / XAPK)</string>
     <string name="ck_parts">%1$d דפים וקיצורי דרך סגורים</string>
     <string name="ck_parts_sum">גם קיצור דרך או אפליקציה אחרת לא יפתחו אותם</string>
     <string name="ck_chip">שבב הוויי־פיי סגור</string>
@@ -647,10 +641,10 @@
     <string name="rh_all">להסתיר מכל האפליקציות</string>
     <string name="rh_from">ממי להסתיר</string>
     <string name="rh_uses">האפליקציה הזאת קיבלה הרשאת רוט. אם מסתירים ממנה, ההרשאה תפסיק לעבוד.</string>
-    <string name="ed_store">חנות כשר פליי</string>
-    <string name="ed_store_sum">מתקינים רק אפליקציות מכשר פליי, במקום Google Play. מותקן לבד, עם מספר המשווק שלכם</string>
+    <string name="ed_store">מסונן עם כשר פליי</string>
+    <string name="ed_store_sum">טלפון רגיל עם Google Play, וכשר פליי מנהל ומסנן אותו. מותקן לבד, עם מספר המשווק שלכם</string>
     <string name="ed_store_name">כשר פליי</string>
-    <string name="ed_item_store">אפליקציות רק מכשר פליי</string>
+    <string name="ed_item_store">סינון של כשר פליי</string>
     <string name="ed_dealer">מספר המשווק</string>
     <string name="ed_dealer_ask">המספר של המשווק אצל כשר פליי, עד 4 ספרות</string>
     <string name="ed_dealer_note">הוא נכתב לבד בדף ההרשמה של כשר פליי, בשדה של קוד חבר. בלי מספר השדה נשאר ריק.</string>
@@ -659,10 +653,10 @@
     <string name="ed_dealer_save">שמירה</string>
     <string name="ed_dealer_saved">המספר נשמר. הוא ייכתב בפעם הבאה שדף ההרשמה ייפתח.</string>
     <string name="ed_get_store">מתקין את כשר פליי</string>
-    <string name="ed_get_store_sum">כשר פליי המקורי מותקן, עם מספר המשווק שלכם</string>
+    <string name="ed_get_store_sum">כשר פליי יורד בגרסה האחרונה והופך למנהל של הטלפון, עם מספר המשווק שלכם</string>
     <string name="ed_get_store_again">הטלפון הזה נמכר עם כשר פליי. אחרי איפוס צריך להתקין אותו מחדש.</string>
     <string name="ed_step_check_store">בדיקה שזה כשר פליי המקורי</string>
-    <string name="ed_step_put_store">התקנה</string>
+    <string name="ed_step_put_store">התקנה עם ניהול מכשיר</string>
     <string name="ed_bad_store">הקובץ הוא לא כשר פליי המקורי, ולכן הוא לא הותקן.</string>
     <string name="ed_store_failed">כשר פליי לא הותקן. שום דבר לא השתנה.</string>
     <string name="dealer_service">כותב את מספר המשווק בדף ההרשמה של כשר פליי, ונכבה לבד אחרי יום. לא רואה אף אפליקציה אחרת.</string>

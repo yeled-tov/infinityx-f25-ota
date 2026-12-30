@@ -410,14 +410,20 @@
     <string name="ed_custom">Made to measure</string>
     <string name="ed_custom_sum">You choose what to block: internet, Wi-Fi, store, camera and more</string>
     <string name="ed_media">Kosher, with player and camera</string>
-    <string name="ed_media_sum">Calls, music and photos, with messages or without. No internet and no store</string>
+    <string name="ed_media_sum">Calls, music, photos and recordings, with messages or without. No internet and no store</string>
     <string name="ed_sms_ask">With text messages or without?</string>
     <string name="ed_sms_yes">With messages</string>
     <string name="ed_sms_yes_sum">Text messages can be sent and received</string>
     <string name="ed_sms_no">Without messages</string>
     <string name="ed_sms_no_sum">The messages app is gone, and none can be received</string>
     <string name="ed_kosher">Fully kosher</string>
-    <string name="ed_kosher_sum">Calls, contacts, clock and calculator. No messages, no camera, no internet</string>
+    <string name="ed_kosher_sum">Calls, contacts, clock, calculator and recordings, with a player or without. No messages, no camera, no internet</string>
+    <string name="ed_player_ask">With a player or without?</string>
+    <string name="ed_player_yes">With a player</string>
+    <string name="ed_player_yes_sum">Music from a memory card, or from a computer over the cable</string>
+    <string name="ed_player_no">Without a player</string>
+    <string name="ed_player_no_sum">The cable only charges, and memory cards are not read</string>
+    <string name="ed_player_none">There is no player app in this phone yet. It comes with the flashing, when it was added to the apps for the phone in the flashing program. It can also be added later, with the code for installing apps.</string>
     <string name="ed_custom_hint">What is switched on is blocked</string>
     <string name="ed_group_net">Internet and connections</string>
     <string name="ed_group_apps">Apps</string>
@@ -502,25 +508,15 @@
     <string name="ed_demo_gone">%1$d apps disappear</string>
     <string name="ed_demo_again">From the beginning</string>
 
-    <!-- the player of phones without a store (PlayerActivity) -->
+    <!-- the player in the picture of the demonstration, and the window that plays one recording (SoundActivity) -->
     <string name="player">Player</string>
-    <string name="player_all">All</string>
-    <string name="player_folders">Folders</string>
-    <string name="player_find">Search</string>
-    <string name="player_empty">Nothing to play yet. Copy music to the phone with a USB cable or put in a memory card.</string>
-    <string name="player_no_folder">Not in a folder</string>
     <string name="player_play">Play</string>
     <string name="player_pause">Pause</string>
-    <string name="player_next">Next</string>
-    <string name="player_prev">Previous</string>
-    <string name="player_shuffle">Shuffle</string>
     <string name="player_back15">Back 15 seconds</string>
     <string name="player_fwd15">Forward 15 seconds</string>
     <string name="player_speed">Speed</string>
-    <plurals name="player_songs">
-        <item quantity="one">%d file</item>
-        <item quantity="other">%d files</item>
-    </plurals>
+    <string name="sound">Recording</string>
+    <string name="sound_bad">This file cannot be played.</string>
 
     <!-- does the phone block what it should (CheckActivity) -->
     <string name="ck_title">Self-check</string>
@@ -567,7 +563,7 @@
     <string name="in_title">Installing apps</string>
     <string name="in_sum">Installing is open only as long as this page is</string>
     <string name="in_how">How to bring a file</string>
-    <string name="in_how_sum">Connect the phone to a computer and copy an APK file to it, or connect a memory card or a USB stick. The file appears here by itself.</string>
+    <string name="in_how_sum">Connect the phone to a computer and copy an APK file to it (APKS, XAPK and APK+ too), or connect a memory card or a USB stick. The file appears here by itself.</string>
     <string name="in_files">Files to install</string>
     <string name="in_searching">Looking for files…</string>
     <string name="in_none">No APK files were found yet</string>
@@ -587,7 +583,7 @@
     <string name="in_signature">Such an app of another maker is already installed. Remove it first</string>
     <string name="in_older">A newer version is already installed</string>
     <string name="in_space">There is not enough room in the phone</string>
-    <string name="in_part">This is only a part of the app. It is needed as one APK file</string>
+    <string name="in_part">This is only a part of the app. The whole file is needed (one APK, or APKS / XAPK)</string>
     <string name="ck_parts">%1$d pages and shortcuts are closed</string>
     <string name="ck_parts_sum">A shortcut or another app does not open them either</string>
     <string name="ck_chip">The Wi-Fi chip is closed</string>
@@ -645,10 +641,10 @@
     <string name="rh_all">Hide from all apps</string>
     <string name="rh_from">Hide from</string>
     <string name="rh_uses">This app was allowed to use root. If root is hidden from it, that stops working.</string>
-    <string name="ed_store">KosherPlay store</string>
-    <string name="ed_store_sum">Apps come only from KosherPlay, instead of Google Play. It installs itself, with your marketer number</string>
+    <string name="ed_store">Filtered by KosherPlay</string>
+    <string name="ed_store_sum">A regular phone with Google Play, managed and filtered by KosherPlay. It installs itself, with your marketer number</string>
     <string name="ed_store_name">KosherPlay</string>
-    <string name="ed_item_store">Apps only from KosherPlay</string>
+    <string name="ed_item_store">Filter by KosherPlay</string>
     <string name="ed_dealer">Marketer number</string>
     <string name="ed_dealer_ask">The number of the marketer at KosherPlay, up to 4 digits</string>
     <string name="ed_dealer_note">It is written by itself into the page where customers sign up, in the field for a friend\'s code. Without a number the field stays empty.</string>
@@ -657,10 +653,10 @@
     <string name="ed_dealer_save">Save</string>
     <string name="ed_dealer_saved">Saved. It is written the next time the sign-up page opens.</string>
     <string name="ed_get_store">Installing KosherPlay</string>
-    <string name="ed_get_store_sum">The real KosherPlay is installed, with your marketer number</string>
+    <string name="ed_get_store_sum">The newest KosherPlay is downloaded and becomes the manager of this phone, with your marketer number</string>
     <string name="ed_get_store_again">This phone was sold with KosherPlay. After a reset it has to be installed again.</string>
     <string name="ed_step_check_store">Checking that it is the real KosherPlay</string>
-    <string name="ed_step_put_store">Installing</string>
+    <string name="ed_step_put_store">Installing with device management</string>
     <string name="ed_bad_store">The file is not the real KosherPlay, so it was not installed.</string>
     <string name="ed_store_failed">KosherPlay could not be installed. Nothing was changed.</string>
     <string name="dealer_service">Writes the marketer number into the sign-up page of KosherPlay, and switches itself off after a day. It sees no other app.</string>

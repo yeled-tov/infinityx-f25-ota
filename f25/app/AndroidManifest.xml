@@ -23,10 +23,7 @@
     <uses-permission android:name="android.permission.CONTROL_INCALL_EXPERIENCE" />
     <uses-permission android:name="android.permission.MODIFY_PHONE_STATE" />
 
-    <!-- the player of phones without a store (granted by f25ed.sh, which also puts its icon on) -->
-    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
-    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <!-- a recording goes on with the screen off (SoundActivity) -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- a code of the dialer that was called instead of typed (EditionReceiver); granted by f25ed.sh -->
     <uses-permission android:name="android.permission.PROCESS_OUTGOING_CALLS" />
@@ -235,27 +232,26 @@
             </intent-filter>
         </service>
 
-        <!-- a player, for editions of the phone where none can be installed; elsewhere it has no icon -->
+        <!-- plays one recording, for editions of the phone where no app can be installed (f25ed.sh, sound); it has no icon -->
         <activity
-            android:name=".PlayerActivity"
+            android:name=".SoundActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation"
             android:enabled="false"
+            android:excludeFromRecents="true"
             android:exported="true"
-            android:icon="@drawable/ic_player"
-            android:label="@string/player"
-            android:launchMode="singleTask"
-            android:taskAffinity="org.f25.player"
-            android:theme="@style/Edition"
-            android:windowSoftInputMode="stateHidden|adjustResize">
+            android:label="@string/sound"
+            android:launchMode="singleTop"
+            android:taskAffinity="org.f25.sound"
+            android:theme="@style/Sound">
             <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-                <category android:name="android.intent.category.APP_MUSIC" />
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="audio/*" />
+                <data android:mimeType="application/ogg" />
+                <data android:mimeType="application/x-ogg" />
             </intent-filter>
         </activity>
-        <service
-            android:name=".PlayerService"
-            android:exported="false" />
 
         <!-- which phone this will be: the home screen of a new phone until it is chosen, later behind a code (f25ed.sh) -->
         <activity

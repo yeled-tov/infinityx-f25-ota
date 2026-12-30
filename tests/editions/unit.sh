@@ -106,7 +106,7 @@ is "the restart waits until Android has written what was changed" "$(edition) $(
 is "and nothing was left unwritten" "$(ls "$W/sys/f25" | grep -c not_written)" 0
 cp "$W/off.was" "$W/set/off"; : > "$W/calls"; ed boot
 is "pages that are closed after it all the same are opened" "$(grep -c 'pm default-state --user 0 com.android.settings/com.android.settings.Wifi$\|pm default-state --user 0 a.maker/a.maker.TestCodes$' "$W/calls") $(cat "$W/sys/f25/look")" "2 2"
-: > "$W/set/off"; : > "$W/calls"; ed boot; ed boot; is "and when all is well nobody looks any more" "$(grep 'pm default-state\|pm unhide' "$W/calls" | grep -vc PlayerActivity) $(ls "$W/sys/f25" | grep -c 'look\|parts.was')" "0 0"
+: > "$W/set/off"; : > "$W/calls"; ed boot; ed boot; is "and when all is well nobody looks any more" "$(grep 'pm default-state\|pm unhide' "$W/calls" | grep -vc SoundActivity) $(ls "$W/sys/f25" | grep -c 'look\|parts.was')" "0 0"
 
 new; ed early; ed boot
 ask act=choose want=4
@@ -117,11 +117,11 @@ is "the pages behind it are off, and other codes" "$(off Wifi Sources Data Net S
 is "the shortcuts of the settings too" "$(grep -c 'overlay enable --user 0 org.f25.fix.noshortcuts' "$W/calls")" 1
 is "and the Wi-Fi chip" "$(stat -c %a "$W/wmt")" 0
 : > "$W/calls"; started 2; ed early; ed boot
-is "after a restart nothing has to be switched off again" "$(grep 'pm disable\|pm default-state' "$W/calls" | grep -vc PlayerActivity) $(off Wifi TestCodes)" "0 11"
+is "after a restart nothing has to be switched off again" "$(grep 'pm disable\|pm default-state' "$W/calls" | grep -vc SoundActivity) $(off Wifi TestCodes)" "0 11"
 is "nothing forbids to change the settings of the SIM" "$(last no_config_mobile_networks)" 0
 is "Settings is told which pages to leave alone" "$(cat "$W/set/f25_off")" ",.Data,.Net,.Shortcut,.Sources,.Wifi,"
 grep -v 'Wifi' "$W/set/off" > "$W/x"; mv "$W/x" "$W/set/off"; : > "$W/calls"; ed boot
-is "a page that Settings opened again is closed at the next start" "$(grep 'pm disable\|pm default-state' "$W/calls" | grep -v PlayerActivity)" "pm disable --user 0 com.android.settings/.Wifi"
+is "a page that Settings opened again is closed at the next start" "$(grep 'pm disable\|pm default-state' "$W/calls" | grep -v SoundActivity)" "pm disable --user 0 com.android.settings/.Wifi"
 is "the chip closes before Android is up" "$(started 3; ed early; stat -c %a "$W/wmt")" 0
 
 # somebody tries codes
@@ -169,6 +169,27 @@ cp "$W/bin/pm" "$W/pm.was"; printf '#!/bin/sh\necho "pm $*" >> "%s/calls"\n[ "$1
 ask act=apps_put package=a.good.app; is "and installed" "$(cat "$W/put") $(grep done "$W/app/app") $(cat "$W/sys/f25/allowed")" "an app done=ok a.good.app"
 ask act=apps_look "path=$W/files/Download/My app.apk"; ask act=apps_put package=com.android.chrome
 is "a browser is installed too, but it stays hidden, and the page says so" "$(grep done "$W/app/app")" "done=hidden"
+cat > "$W/bin/pm" <<'E'
+#!/bin/sh
+echo "pm $*" >> "$UNIT/calls"
+case "$1" in install-create) echo "Success: created install session [7]" ;; install-write) cat >> "$UNIT/parts_put" ;; install-commit) echo Success ;; esac
+E
+python3 - "$W/files/Download/A player.apk_" "$W/files/whole.apks" "$W/files/none.xapk" <<'E'
+import sys, zipfile
+def z(p, *files):
+    with zipfile.ZipFile(p, 'w', zipfile.ZIP_DEFLATED) as x:
+        for n, d in files: x.writestr(n, d)
+z(sys.argv[1], ('base.apk', 'the player '), ('split_config.arm64_v8a.apk', 'for us '), ('split_config.armeabi_v7a.apk', 'for others '), ('icon.png', 'x'))
+z(sys.argv[2], ('splits/a.player.apk', 'another '), ('splits/config.iw.apk', 'in Hebrew '))
+z(sys.argv[3], ('readme', 'x'))
+E
+ask act=apps_list; is "files with an app in parts are found too" "$(grep -c . "$W/app/apks")" 4
+ask act=apps_look "path=$W/files/Download/A player.apk_"; is "what is looked at is the app itself" "$(cat "$W/app/app.apk")" "the player "
+ask act=apps_put package=a.player; is "and it is installed whole, without the parts for other processors" "$(cat "$W/parts_put")$(grep done "$W/app/app") $(ls "$W/sys/f25" | grep -c parts_of)" "the player for us done=ok 0"; rm -f "$W/parts_put"
+ask act=apps_look "path=$W/files/whole.apks"; is "also where nothing is called base" "$(cat "$W/app/app.apk")" "another "
+ask act=apps_put package=a.player; is "   in whole" "$(cat "$W/parts_put")" "another in Hebrew "
+ask act=apps_look "path=$W/files/none.xapk"; is "a file with no app in it is left to the page" "$(ls "$W/sys/f25" | grep -c parts_of)" 0
+rm -f "$W/files/whole.apks" "$W/files/none.xapk" "$W/files/Download/A player.apk_"
 cp "$W/pm.was" "$W/bin/pm"
 ask act=apps_close; is "then it is closed" "$(state apps)$(last no_install_apps)$(last no_usb_file_transfer) $(said)" "11 apps_off 0"
 code $APPS; echo "6000.0 1" > "$W/up"; ed late; is "also when somebody forgot it" "$(state apps)$(last no_install_apps)" 1
@@ -228,7 +249,22 @@ code $MENU; ask act=choose want=4; is "a kosher phone has none for a network" "$
 code $MENU; ask act=choose want=2 no_data=1; is "one with Wi-Fi after it gets its tile back" "$(cat "$W/set/sysui_qs_tiles")" "wifi,bt,flashlight"
 ed boot; is "and keeps it" "$(cat "$W/set/sysui_qs_tiles")" "wifi,bt,flashlight"
 
-# the kosher phone with a player: with text messages, or without
+# the kosher phone: calls and more can be recorded, there is a files app for it, and it comes with a player or without
+mkdir -p "$W/mem/Android/data/com.chiller3.bcr/files"; printf '#!/bin/sh\necho "mount $*" >> "$UNIT/calls"\n' > "$W/bin/mount"; chmod +x "$W/bin/mount"; export F25ED_MEDIA=$W/mem F25ED_MOUNTS=$W/mounts; : > "$W/mounts"
+new; ed early; ed boot; ask act=choose want=4; ed boot
+is "the recorder, the recorded calls and the files stay" "$(state no_recorder)$(state no_files) $(grep 'pm hide' "$W/calls" | grep -c 'recorder\|bcr\|documentsui')" " 0"
+is "the recorded calls are seen among the recordings" "$(grep -c "mount -o bind $W/mem/Android/data/com.chiller3.bcr/files $W/mem/Recordings/שיחות" "$W/calls") $(ls "$W/mem/Recordings")" "1 שיחות"
+echo "x $W/mem/Recordings/שיחות y" > "$W/mounts"; : > "$W/calls"; ed boot; is "once" "$(grep -c '^mount' "$W/calls")" 0; : > "$W/mounts"
+is "without a player the cable only charges" "$(state no_usb)$(last no_usb_file_transfer) $(state player)" "11 "
+printf 'org.lineageos.recorder strict\ncom.chiller3.bcr strict\ncom.android.documentsui no_files\n' >> "$W/sys/f25/hidden"; : > "$W/calls"; ed boot
+is "a phone that was blocked before update 28 gets them back" "$(grep 'pm unhide' "$W/calls" | sed 's/.* //' | sort | tr '\n' ' ')" "com.android.documentsui com.chiller3.bcr org.lineageos.recorder "
+code $MENU; ask act=choose want=4 player=1
+is "with a player: music comes over the cable" "$(edition) $(state player)$(state no_usb)$(last no_usb_file_transfer)$(state no_install)$(last no_install_apps)" "4 1011"
+rm -rf "${W:?}/sys" "${W:?}/app"; mkdir "$W/sys" "$W/app"; started 2; ed early; ed boot; is "also after a factory reset" "$(edition) $(state player)$(last no_usb_file_transfer)" "4 10"
+code $MENU; ask act=choose want=1 player=1; : > "$W/calls"; ed boot; is "no other phone has it, or sees the calls there" "$(state player)$(grep -c '^mount' "$W/calls")" 0
+rm -f "$W/bin/mount"; unset F25ED_MEDIA F25ED_MOUNTS
+
+# the kosher phone with a camera: with text messages, or without
 for t in 0 1; do
     new; ed early; ed boot; ask act=choose want=3 no_sms=$t no_camera=1
     is "a player, without messages: $t" "$(edition) $(state no_sms) $(state no_camera)" "3 ${t#0} "
@@ -275,7 +311,7 @@ J=$(dirname "$ED")/../../app/src/org/f25/settings/EditionActivity.java
 for n in 3 4; do
     is "the app and the engine agree on edition $n" "$(sed -n "s/.*PRESET_$n = \"\(.*\)\";/\1/p" "$J")" "$(sed -n "s/^ *$n) echo \"\(no_net .*\)\" ;;/\1/p" "$ED")"
 done
-is "the app and the engine agree on the edition with the shop for kosher apps" "store $(sed -n "s/.*PRESET_6 = \"\(.*\)\";/\1/p" "$J")" "$(sed -n 's/^ *6) echo "\(store .*\)" ;;/\1/p' "$ED")"
+is "the phone that KosherPlay manages is a regular one" "$(sed -n 's/^ *6) echo "\(.*\)" ;;/\1/p' "$ED")$(grep -c PRESET_6 "$J")" store0
 for i in $(sed -n '/^ITEMS=/,/"$/p' "$ED" | tr -d '"' | sed 's/ITEMS=//'); do grep -q "\"$i\"" "$J" || { echo "FAIL the page does not offer $i"; bad=1; }; done
 
 # the filter: downloaded as its list says, installed as the manager or not at all
@@ -349,7 +385,7 @@ owner "$takes"; rm -f "${W:?}/owner"
 list "$(printf '%064d' 1)"; ed filter-get
 is "a damaged file is thrown away" "$(step step) $(step why) $(ls "$W/sys/f25" | grep -c apk)" "error sum 0"
 
-# the shop for kosher apps: no list of files on its site, the number of the marketer, and nobody else installs apps
+# KosherPlay: no list of files on its site, the number of the marketer, and everything else is as in a regular phone
 printf 'the shop itself' > "$W/web/S.apk"; rm -f "${W:?}/owner"
 printf 'url=file://%s\nfile=S.apk\npackage=a.shop\ncert=00\nadmin=a.shop/.Dpm\nguard=a.shop/.Guard\nopen=a.shop/.Main\nfield=a.shop:id/friend\n' "$W/web" > "$W/store"
 cp "$W/bin/cmd" "$W/cmd.was"; sed -i 's|^case "$1 $2" in|&\n    "appops query-op") printf "a.shop\\na.browser\\n" ;;|' "$W/bin/cmd"
@@ -366,8 +402,8 @@ is "the shop is downloaded, without a list" "$(step step) $(cat "$W/app/filter.a
 ask act=choose want=6 dealer=2468
 is "a phone with the shop" "$(edition) $(state store) $(state dealer) $(cat "$W/installed")" "6 1 2468 the shop itself"
 is "its page signs up without a payment" "$(stat -c %a "$W/free")" 644
-is "Google's store is hidden, the reset is closed, installing is open" "$(grep -c 'pm hide --user 0 com.android.vending' "$W/calls") $(last no_factory_reset)$(last no_install_apps)$(last no_install_unknown_sources)" "1 100"
-is "only the shop may install" "$(grep 'appops set.*REQUEST_INSTALL' "$W/calls" | sed 's/.*--user 0 //' | sort -u | tr '\n' ',')" "a.browser REQUEST_INSTALL_PACKAGES default,a.shop REQUEST_INSTALL_PACKAGES allow,"
+is "Google's store is there and everything is open" "$(grep -c 'pm hide' "$W/calls") $(last no_factory_reset)$(last no_install_apps)$(last no_install_unknown_sources)" "0 000"
+is "the shop may install, and nobody else loses that" "$(grep 'appops set.*REQUEST_INSTALL' "$W/calls" | sed 's/.*--user 0 //' | sort -u | tr '\n' ',')" "a.shop REQUEST_INSTALL_PACKAGES allow,"
 is "nothing writes the number before the page is shown" "$(cat "$W/set/enabled_accessibility_services" 2> /dev/null)" ""
 mkdir -p "$W/set"; echo 1 > "$W/set/user_setup_complete"; echo a.reader/.Service > "$W/set/enabled_accessibility_services"; ls "$W/sys/f25" | grep -c filter_open > "$W/x"; ed boot; sleep 10
 is "the page of the shop opens, once" "$(cat "$W/x") $(grep -c 'am start --user 0 -n a.shop/.Main' "$W/calls") $(ls "$W/sys/f25" | grep -c filter_open)" "1 1 0"
@@ -405,8 +441,11 @@ is "an app that is hidden and in no list comes back, the others are left alone" 
 is "and another edition has no page without a payment" "$(ls "$W" | grep -cx free)" 0
 : > "$W/calls"; ed boot; ed boot
 is "it is looked for again after the restart, as long as it is hidden" "$(grep -c 'pm unhide --user 0 a.lost$' "$W/calls") $(grep -c 'hide --user 0 a.b$' "$W/calls") $(cat "$W/sys/f25/look")" "2 0 3"
-echo com.android.vending no_play >> "$W/sys/f25/hidden"; echo package:com.android.vending > "$W/set/unseen"; code $MENU; ask act=choose want=6 dealer=77; : > "$W/calls"; ed boot
-is "what belongs to the edition stays hidden" "$(grep -c 'pm unhide' "$W/calls") $(ls "$W/sys/f25" | grep -cx look)" "0 0"
+echo package:a.gone > "$W/set/unseen"; code $MENU; ask act=choose want=6 dealer=77; : > "$W/calls"; ed boot
+is "what KosherPlay hides stays hidden, now that it manages the phone" "$(grep -c 'pm unhide' "$W/calls") $(ls "$W/sys/f25" | grep -cx look)" "0 0"
+printf 'com.android.vending no_play\ncom.android.chrome store\ncom.google.android.youtube no_youtube\n' >> "$W/sys/f25/hidden"; echo > "$W/sys/f25/managed"; : > "$W/calls"; ed boot
+is "until update 27 this edition hid Google's store and the browsers: they come back" "$(grep 'pm unhide' "$W/calls" | sed 's/.* //' | sort | tr '\n' ' ')$(grep -c . "$W/sys/f25/hidden")" "com.android.chrome com.android.vending com.google.android.youtube 0"
+is "and it gets the rest of what its maker gives it, once" "$(grep -c 'appops set --user 0 a.shop POST_NOTIFICATION allow' "$W/calls")$(: > "$W/calls"; ed boot; grep -c 'appops set --user 0 a.shop' "$W/calls")" 10
 rm -f "$W/set/seen" "$W/set/unseen"
 code $MENU; ask act=choose want=6; is "without a number there is none" "$(edition) $(state dealer)" "6 "
 cp "$W/cmd.was" "$W/bin/cmd"
@@ -434,6 +473,13 @@ is "a kosher phone gets what is for it, in all its parts" "$(apps_are)" "a.notes
 is "and shows it" "$(cat "$W/sys/f25/allowed")" a.notes
 rm -f "${W:?}/calls"; ed boot
 is "it is installed once" "$(grep -c install-create "$W/calls")" 0
+printf 'a.player:1 ' > "$W/player.apk"; cp "$W/pack" "$W/pack.was"
+python3 "$HERE/scripts/pack_apps.py" "$W/pack" "34:a.notes:$W/base.apk,$W/config.apk" "3a:a.player:$W/player.apk" "3:an.office:$W/office.apk" > /dev/null
+ed boot; is "no player where it was not asked for" "$(apps_are)$(state music)" "a.notes:1 b 1"
+code $MENU; ask act=choose want=4 player=1; is "the player of the seller, where it was" "$(apps_are)$(tr '\n' ' ' < "$W/sys/f25/allowed")" "a.notes:1 b a.player:1  a.notes a.player "
+code $MENU; ask act=choose want=4; is "and it goes with the choice" "$(apps_are)$(tr '\n' ' ' < "$W/sys/f25/allowed")" "a.notes:1 b a.notes "
+code $MENU; ask act=choose want=3; is "the one with a camera has it always" "$(apps_are)" "a.notes:1 b a.player:1  an.office:1 "
+code $MENU; ask act=choose want=4; mv "$W/pack.was" "$W/pack"
 wipe 2; ed early; ed boot
 is "after a factory reset it is there again" "$(edition) $(apps_are)" "4 a.notes:1 b "
 code $MENU; ask act=choose want=3

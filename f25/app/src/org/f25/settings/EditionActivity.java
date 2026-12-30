@@ -71,18 +71,17 @@ public class EditionActivity extends CardsActivity {
     };
     /** what the kosher phones block; the same as preset() in f25ed.sh (tests/editions/unit.sh compares them) */
     private static final String PRESET_3 = "no_net no_wifi no_data no_hotspot no_vpn no_play no_apk no_install no_gms no_browser no_accounts no_uninstall no_reset";
-    private static final String PRESET_4 = "no_net no_wifi no_data no_hotspot no_vpn no_play no_apk no_install no_gms no_browser no_sms no_camera no_gallery no_recorder no_files no_usb no_accounts no_uninstall no_reset";
-
-    private static final String PRESET_6 = "no_play no_youtube no_search no_reset";
+    private static final String PRESET_4 = "no_net no_wifi no_data no_hotspot no_vpn no_play no_apk no_install no_gms no_browser no_sms no_camera no_gallery no_usb no_accounts no_uninstall no_reset";
 
     private static final int PAGE_CHOOSE = 0, PAGE_CUSTOM = 1, PAGE_WORKING = 3, PAGE_SURE = 4, PAGE_GET = 5, PAGE_WIFI = 6,
-            PAGE_RESULT = 7, PAGE_SMS = 8, PAGE_NUMBER = 9, PAGE_BACK = 10;
+            PAGE_RESULT = 7, PAGE_SMS = 8, PAGE_NUMBER = 9, PAGE_BACK = 10, PAGE_PLAYER = 11;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Map<String, Boolean> picked = new LinkedHashMap<>();
     private final Map<String, Switch> switches = new HashMap<>();
     private int at = PAGE_CHOOSE, edition;
-    private boolean noSms;                                   // the kosher phone with a player: with messages or without
+    private boolean noSms;                                   // the kosher phone with a camera: with messages or without
+    private boolean player;                                  // the other kosher phone: with a player or without
     private String dealer;                                   // the shop for kosher apps: the number of the marketer
     private boolean onlyNumber;                              // and only that is changed, not the phone
 
@@ -159,6 +158,7 @@ public class EditionActivity extends CardsActivity {
             at = b.getInt("at");
             edition = b.getInt("edition");
             noSms = b.getBoolean("noSms");
+            player = b.getBoolean("player");
             dealer = b.getString("dealer");
             onlyNumber = b.getBoolean("onlyNumber");
             for (String k : picked.keySet()) picked.put(k, b.getBoolean(k));
@@ -180,6 +180,7 @@ public class EditionActivity extends CardsActivity {
         b.putInt("at", at);
         b.putInt("edition", edition);
         b.putBoolean("noSms", noSms);
+        b.putBoolean("player", player);
         b.putString("dealer", dealer);
         b.putBoolean("onlyNumber", onlyNumber);
         for (Map.Entry<String, Boolean> e : picked.entrySet()) b.putBoolean(e.getKey(), e.getValue());
@@ -193,6 +194,9 @@ public class EditionActivity extends CardsActivity {
                 break;
             case PAGE_SMS:
                 sms();
+                break;
+            case PAGE_PLAYER:
+                player();
                 break;
             case PAGE_NUMBER:
                 number();
@@ -277,6 +281,7 @@ public class EditionActivity extends CardsActivity {
             edition = which;
             if (which == CUSTOM) go(PAGE_CUSTOM);
             else if (which == MEDIA) go(PAGE_SMS);
+            else if (which == KOSHER) go(PAGE_PLAYER);
             else if (which == SHOP) {
                 onlyNumber = false;
                 go(PAGE_NUMBER);
@@ -308,7 +313,25 @@ public class EditionActivity extends CardsActivity {
         root.setOnClickListener(l);
     }
 
-    /** the kosher phone with a player and a camera comes with text messages or without */
+    /** the kosher phone comes with a player or without. The player itself is an app that the shop put in, with the flashing program */
+    private void player() {
+        heading(R.string.ed_kosher, R.string.ed_player_ask);
+        tile(R.drawable.ic_note, colour(MEDIA), getString(R.string.ed_player_yes), getString(R.string.ed_player_yes_sum), v -> {
+            player = true;
+            next();
+        });
+        tile(R.drawable.ic_ed_no_player, colour(KOSHER), getString(R.string.ed_player_no), getString(R.string.ed_player_no_sum), v -> {
+            player = false;
+            next();
+        });
+        if (!demo(this) && !"1".equals(state(this).get("music"))) {
+            card(0);
+            note(getString(R.string.ed_player_none));
+        }
+        big(buttons(), R.string.ed_back, false, v -> go(PAGE_CHOOSE));
+    }
+
+    /** the kosher phone with a camera comes with text messages or without */
     private void sms() {
         heading(R.string.ed_media, R.string.ed_sms_ask);
         tile(R.drawable.ic_ed_sms, colour(MEDIA), getString(R.string.ed_sms_yes), getString(R.string.ed_sms_yes_sum), v -> {
@@ -380,7 +403,7 @@ public class EditionActivity extends CardsActivity {
 
     /** the page before the decision */
     private int before() {
-        return edition == CUSTOM ? PAGE_CUSTOM : edition == MEDIA ? PAGE_SMS : edition == SHOP ? PAGE_NUMBER : PAGE_CHOOSE;
+        return edition == CUSTOM ? PAGE_CUSTOM : edition == MEDIA ? PAGE_SMS : edition == KOSHER ? PAGE_PLAYER : edition == SHOP ? PAGE_NUMBER : PAGE_CHOOSE;
     }
 
     // ---------------------------------------------------------------- blocking by choice
@@ -441,7 +464,7 @@ public class EditionActivity extends CardsActivity {
         List<String> all = new ArrayList<>();
         if (edition == MEDIA || edition == KOSHER) all.addAll(Arrays.asList((edition == MEDIA ? PRESET_3 : PRESET_4).split(" ")));
         if (edition == MEDIA && noSms) all.add("no_sms");
-        if (edition == SHOP) all.addAll(Arrays.asList(PRESET_6.split(" ")));
+        if (edition == KOSHER && player) all.remove("no_usb");           // music comes over the cable, or on a card
         if (edition == CUSTOM) for (Map.Entry<String, Boolean> e : picked.entrySet()) if (e.getValue() && !FILTER.equals(e.getKey())) all.add(e.getKey());
         List<String> out = new ArrayList<>(all);
         for (String[] c : COVERS) if (all.contains(c[0])) for (int i = 1; i < c.length; i++) out.remove(c[i]);
@@ -505,10 +528,7 @@ public class EditionActivity extends CardsActivity {
         card(R.string.ed_blocked);
         List<String> out = blocked();
         if (filtered()) out.add(0, FILTER);
-        if (edition == SHOP) {
-            out.add(0, STORE);
-            out.add(Math.min(2, out.size()), "no_browser");      // the ones of this system: f25ed.sh hides them because of the shop
-        }
+        if (edition == SHOP) out.add(0, STORE);
         if (out.isEmpty()) note(getString(R.string.ed_nothing_blocked));
         for (String item : out) {
             LinearLayout row = new LinearLayout(this);
@@ -534,6 +554,7 @@ public class EditionActivity extends CardsActivity {
         m.put("want", String.valueOf(edition));
         if (edition == CUSTOM) for (Map.Entry<String, Boolean> e : picked.entrySet()) if (e.getValue()) m.put(e.getKey(), "1");
         if (edition == MEDIA && noSms) m.put("no_sms", "1");
+        if (edition == KOSHER && player) m.put("player", "1");
         if (edition == SHOP) {
             m.put("dealer", dealer);
             DealerService.again(this);
@@ -844,22 +865,21 @@ public class EditionActivity extends CardsActivity {
 
     private static final String KOSHER_APPS = " com.android.dialer com.google.android.dialer com.android.contacts com.google.android.contacts"
             + " com.android.deskclock com.google.android.deskclock com.android.calculator2 com.google.android.calculator com.android.settings"
-            + " com.android.stk ";
+            + " com.android.stk org.lineageos.recorder com.chiller3.bcr com.android.documentsui com.google.android.documentsui ";
     private static final String MEDIA_APPS = " org.lineageos.aperture com.google.android.apps.googlecamera.fishfood com.android.camera2 org.lineageos.glimpse"
-            + " com.google.android.apps.photos com.android.gallery3d org.lineageos.recorder com.android.documentsui com.google.android.documentsui"
-            + " com.android.messaging com.google.android.apps.messaging ";
+            + " com.google.android.apps.photos com.android.gallery3d com.android.messaging com.google.android.apps.messaging ";
 
     private boolean stays(String p) {
         if (edition == KOSHER) return KOSHER_APPS.contains(" " + p + " ");
         if (edition == MEDIA && noSms && p.contains("messaging")) return false;
         if (edition == MEDIA) return (KOSHER_APPS + MEDIA_APPS).contains(" " + p + " ");
-        if (edition != CUSTOM && edition != SHOP) return true;
+        if (edition != CUSTOM) return true;
         String[][] gone = {
                 {"no_play", "com.android.vending"}, {"no_youtube", ".youtube"}, {"no_search", "googlequicksearchbox", "apps.bard", "searchlite"},
                 {"no_browser", "chrome", "browser", "firefox", "jelly", "opera"}, {"no_camera", "camera", "aperture"},
                 {"no_gallery", "apps.photos", "gallery", "glimpse"}, {"no_recorder", "recorder"}, {"no_files", "documentsui"}, {"no_sms", "messaging"},
         };
-        for (String[] g : gone) if (edition == SHOP ? (PRESET_6 + " no_browser").contains(g[0]) : picked.get(g[0])) for (int i = 1; i < g.length; i++) if (p.contains(g[i])) return false;
+        for (String[] g : gone) if (picked.get(g[0])) for (int i = 1; i < g.length; i++) if (p.contains(g[i])) return false;
         return true;
     }
 
@@ -887,8 +907,7 @@ public class EditionActivity extends CardsActivity {
         List<View> cells = new ArrayList<>();
         if (filtered()) cells.add(cell(badge(R.drawable.ic_ed_filter, colour(FILTERED), 42), "FilterPhone"));
         if (edition == SHOP) cells.add(cell(badge(R.drawable.ic_ed_store, colour(SHOP), 42), getString(R.string.ed_store_name)));
-        boolean player = edition == MEDIA || edition == CUSTOM && (picked.get("no_play") || picked.get("no_install"));      // as player() in f25ed.sh
-        if (player) cells.add(cell(badge(R.drawable.ic_note, colour(MEDIA), 42), getString(R.string.player)));
+        if (edition == MEDIA || edition == KOSHER && player) cells.add(cell(badge(R.drawable.ic_note, colour(MEDIA), 42), getString(R.string.player)));
         for (Map.Entry<String, ResolveInfo> e : apps.entrySet()) {
             if (cells.size() >= 16) break;
             ImageView v = new ImageView(this);
@@ -953,7 +972,7 @@ public class EditionActivity extends CardsActivity {
         else if (at == PAGE_WIFI) go(PAGE_GET);
         else if (at == PAGE_GET) {
             if (!again()) stop();                            // after a reset the filter comes first
-        } else if (at == PAGE_CUSTOM || at == PAGE_SMS || at == PAGE_NUMBER || at == PAGE_RESULT) go(PAGE_CHOOSE);
+        } else if (at == PAGE_CUSTOM || at == PAGE_SMS || at == PAGE_PLAYER || at == PAGE_NUMBER || at == PAGE_RESULT) go(PAGE_CHOOSE);
         else if (!fresh(this) || demo(this)) finish();       // a new phone has nowhere to go back to
     }
 

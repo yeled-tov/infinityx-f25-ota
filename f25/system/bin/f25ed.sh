@@ -1,6 +1,6 @@
 #!/system/bin/sh
 # f25ed - the edition of the phone, for phones that are sold: an open one, one with an internet filter that manages it, one
-# that blocks what the seller chose, a kosher one with a camera and a player, a kosher one, one with a shop for kosher apps. Runs as root (see f25d.rc), so the phone needs no Magisk and its
+# that blocks what the seller chose, a kosher one with a camera and a player, a kosher one, one that KosherPlay manages. Runs as root (see f25d.rc), so the phone needs no Magisk and its
 # owner gets no root: the blocks are Android's own user restrictions, hidden apps, and a firewall for the apps.
 #
 #   f25ed.sh early        early in every boot: a phone that starts for the first time gets the choice of an edition
@@ -44,9 +44,9 @@ no_youtube no_search no_sms no_camera no_gallery no_recorder no_files no_usb no_
 preset() {
     case "$1" in
         3) echo "no_net no_wifi no_data no_hotspot no_vpn no_play no_apk no_install no_gms no_browser no_accounts no_uninstall no_reset" ;;
-        4) echo "no_net no_wifi no_data no_hotspot no_vpn no_play no_apk no_install no_gms no_browser no_sms no_camera no_gallery no_recorder no_files no_usb no_accounts no_uninstall no_reset" ;;
+        4) echo "no_net no_wifi no_data no_hotspot no_vpn no_play no_apk no_install no_gms no_browser no_sms no_camera no_gallery no_usb no_accounts no_uninstall no_reset" ;;
         5) echo "filter" ;;
-        6) echo "store no_play no_youtube no_search no_reset" ;;
+        6) echo "store" ;;
     esac
 }
 
@@ -61,8 +61,13 @@ blocked() {
     case "$(edition)" in
         0|1) return 1 ;;
         2) [ "$(val "$1")" = 1 ] ;;
-        # the kosher phone with a player comes with text messages or without
-        *) case " $(preset "$(edition)") " in *" $1 "*) true ;; *) [ "$1" = no_sms ] && [ "$(edition)" = 3 ] && [ "$(val no_sms)" = 1 ] ;; esac ;;
+        *)  # the kosher phone with a camera comes with text messages or without; the other one with a player or without, and
+            # the music comes over the cable or on a card
+            case "$(edition)$1" in
+                3no_sms) [ "$(val no_sms)" = 1 ]; return ;;
+                4no_usb) [ "$(val player)" != 1 ]; return ;;
+            esac
+            case " $(preset "$(edition)") " in *" $1 "*) true ;; *) false ;; esac ;;
     esac
 }
 strict() { case "$(edition)" in 3|4) true ;; *) false ;; esac; }
@@ -152,16 +157,6 @@ restrictions() {
     for i in no_add_user no_user_switch no_safe_boot no_add_managed_profile no_add_clone_profile no_add_private_profile; do restrict $i $v; done
     dev_apply
 }
-# The shop for kosher apps is the one place apps come from: no other app may install any, and the page of the settings that
-# would allow it to is closed (pages).
-sources() {
-    blocked store || return 0
-    shop=$(val package "$STORE")
-    cmd appops query-op --user 0 REQUEST_INSTALL_PACKAGES allow 2> /dev/null | while read -r p; do
-        [ "$p" = "$shop" ] || cmd appops set --user 0 "$p" REQUEST_INSTALL_PACKAGES default < /dev/null > /dev/null 2>&1
-    done
-    cmd appops set --user 0 "$shop" REQUEST_INSTALL_PACKAGES allow > /dev/null 2>&1
-}
 installing() {
     rule no_install_unknown_sources no_apk no_install
     rule no_install_unknown_sources_globally no_apk no_install
@@ -199,7 +194,7 @@ rows() {
             no_hotspot) set -- tether_settings event_hotspot ;;
             no_vpn) set -- vpn_settings event_vpn ;;
             no_bluetooth) set -- top_level_connected_devices bluetooth_switchbar_screen bt_address bluetooth_show_battery qs_bt_show_dialog ;;
-            no_apk|no_install|store) set -- manage_external_sources ;;
+            no_apk|no_install) set -- manage_external_sources ;;
             no_gms) set -- content_protection_preference module_version top_level_services top_level_wb top_level_google search_gesture_press_hold $(gms_rows) \
                 app:$GMS app:com.google.android.gsf ;;            # in no list of apps either (X.apps)
             no_camera) set -- privacy_camera_toggle ;;
@@ -365,6 +360,7 @@ CAMERAS="org.lineageos.aperture com.google.android.apps.googlecamera.fishfood"
 YOUTUBE="com.google.android.youtube com.google.android.apps.youtube.music com.google.android.apps.youtube.kids"
 SEARCH="com.google.android.googlequicksearchbox com.google.android.apps.bard com.google.android.apps.searchlite"
 PORTALS="com.android.captiveportallogin com.google.android.captiveportallogin com.android.carrierdefaultapp"
+CALLS=com.chiller3.bcr                                   # records calls
 GALLERIES="org.lineageos.glimpse com.google.android.apps.photos com.android.gallery3d com.google.android.markup"
 # what a kosher phone may show; everything else with an icon is hidden, whatever a later version of the system brings
 KOSHER="com.android.dialer com.google.android.dialer com.android.contacts com.google.android.contacts com.android.deskclock
@@ -389,9 +385,6 @@ to_hide() {
     blocked no_gms && because no_gms $GOOGLE
     blocked no_play && because no_play com.android.vending
     blocked no_browser && because no_browser com.android.chrome $(browsers)
-    # the browsers this system came with; what the shop for kosher apps installed is its business
-    blocked store && { ours=" $(pm list packages -s --user 0 2> /dev/null | sed 's/^package://' | tr '\n' ' ') "
-        for p in $(browsers); do case "$ours" in *" $p "*) echo "$p store" ;; esac; done; }
     blocked no_net && because no_net com.android.chrome $(browsers)
     blocked no_youtube && because no_youtube $YOUTUBE
     blocked no_search && because no_search $SEARCH
@@ -404,14 +397,18 @@ to_hide() {
     for i in no_browser no_net; do blocked $i && because $i $PORTALS; done
     [ "$(edition)" -ge 2 ] && because locked com.android.dynsystem com.android.devicediagnostics
     strict || return
-    ok="$KOSHER"
-    blocked no_camera || ok="$ok $CAMERAS com.android.camera2"
-    blocked no_gallery || ok="$ok $GALLERIES"
-    blocked no_recorder || ok="$ok org.lineageos.recorder"
-    blocked no_files || ok="$ok com.android.documentsui com.google.android.documentsui"
-    blocked no_sms || ok="$ok com.android.messaging com.google.android.apps.messaging"
-    ok=" $(echo $ok $(cat "$OWN/allowed" 2> /dev/null)) "         # and what the shop itself installed, by its code
-    for p in $(icons); do case "$ok" in *" $p "*) ;; *) echo "$p strict" ;; esac; done
+    for p in $(icons); do fine "$p" || echo "$p strict"; done
+}
+# may this app show its icon in a kosher phone? (OK: what all_fine wrote down for this round)
+fine() { case "$OK" in *" $1 "*) true ;; *) false ;; esac; }
+all_fine() {
+    OK="$KOSHER"
+    blocked no_camera || OK="$OK $CAMERAS com.android.camera2"
+    blocked no_gallery || OK="$OK $GALLERIES"
+    blocked no_recorder || OK="$OK org.lineageos.recorder $CALLS"
+    blocked no_files || OK="$OK com.android.documentsui com.google.android.documentsui"
+    blocked no_sms || OK="$OK com.android.messaging com.google.android.apps.messaging"
+    OK=" $(echo $OK $(cat "$OWN/allowed" 2> /dev/null)) "         # and what the shop itself installed, by its code
 }
 holds() {
     case "$1" in
@@ -419,7 +416,8 @@ holds() {
         locked) [ "$(edition)" -ge 2 ] ;;
         offline) offline ;;
         debug) [ "$(edition)" -ge 2 ] && ! dev_on ;;
-        no_apk) blocked no_apk || blocked no_install || blocked store ;;
+        no_apk) blocked no_apk || blocked no_install ;;
+        store) false ;;                                  # (until update 28 the browsers were hidden because of it)
         no_wifi|no_data|no_hotspot|no_vpn) blocked "$1" || offline ;;
         *) blocked "$1" ;;
     esac
@@ -435,12 +433,16 @@ apps() {
     if [ "$1" != new ] && [ -f "$OWN/rescued" ]; then : > "$H"; say "no app is hidden, see guard"; return; fi
     if [ "$1" = new ]; then
         rm -f "$OWN/rescued"
-        # an app that is hidden and in no list would stay away for ever, so Android is asked too (what a manager hides is its own business)
-        { cut -d' ' -f1 "$H"; blocked filter || { blocked store && owns store; } || unseen; } | sort -u | while read -r p; do pm unhide --user 0 "$p" < /dev/null > /dev/null 2>&1; done
+        # an app that is hidden and in no list would stay away for ever, so Android is asked too
+        { cut -d' ' -f1 "$H"; managed || unseen; } | sort -u | while read -r p; do pm unhide --user 0 "$p" < /dev/null > /dev/null 2>&1; done
         : > "$H"
     fi
-    # (until update 23 the search of the settings was hidden too)
-    { to_hide; while read -r p w; do case " $FINDERS " in *" $p "*) continue ;; esac; holds "$w" && echo "$p $w"; done < "$H"; } | sort -u > "$H.new"
+    all_fine
+    # (until update 23 the search of the settings was hidden too; and what a kosher phone may show since an update comes back)
+    { to_hide; while read -r p w; do
+          case " $FINDERS " in *" $p "*) continue ;; esac; [ "$w" = strict ] && fine "$p" && continue
+          holds "$w" && echo "$p $w"
+      done < "$H"; } | sort -u > "$H.new"
     while read -r p w; do grep -q "^$p " "$H.new" || pm unhide --user 0 "$p" < /dev/null > /dev/null 2>&1; done < "$H"
     : > "$H.now"
     while read -r p w; do
@@ -498,7 +500,7 @@ look_again() {
     [ -f "$OWN/look" ] || { [ -f "$OWN/healed" ] && return 0; echo 3 > "$OWN/look"; }
     : > "$OWN/healed"
     tries=$(cat "$OWN/look"); left=
-    blocked filter || for p in $(unseen); do
+    managed || for p in $(unseen); do
         grep -q "^$p " "$OWN/hidden" && continue
         pm unhide --user 0 "$p" < /dev/null > /dev/null 2>&1; pm path --user 0 "$p" < /dev/null > /dev/null 2>&1 && left="$left $p"
     done
@@ -596,20 +598,30 @@ volte_apn() {
     done
 }
 
-# our own player, for phones where none can be installed (the system has none)
-player() {
-    w=disable; { blocked no_play || blocked no_install; } && [ "$(edition)" != 4 ] && w=enable
-    # both: since Android 13 the one for all the files shows no music without the one for music
-    [ $w = enable ] && for x in READ_EXTERNAL_STORAGE READ_MEDIA_AUDIO; do
-        pm grant --user 0 $PKG android.permission.$x > /dev/null 2>&1 || say "$x was not granted"
+# a small window that plays one recording, for phones where no app can be installed: the system has none that would do it
+sound() {
+    w=disable; { blocked no_play || blocked no_install; } && w=enable
+    pm $w --user 0 $PKG/.SoundActivity > /dev/null 2>&1
+}
+
+# The recorded calls. The app that records them keeps them in a folder of its own, and no file manager may show that one. In a
+# kosher phone, where nobody would know how to choose another one, the same folder is also seen among the other recordings.
+MEDIA=${F25ED_MEDIA:-/data/media/0}
+calls() {
+    strict && ! blocked no_recorder && ! blocked no_files || return 0
+    from=$MEDIA/Android/data/$CALLS/files; to=$MEDIA/Recordings/שיחות
+    until [ -d "$from" ]; do [ -n "$F25ED_STAY" ] && return; sleep 60; done      # it is made when the app is opened for the first time
+    grep -qF " $to " "${F25ED_MOUNTS:-/proc/mounts}" && return
+    for d in "$MEDIA/Recordings" "$to"; do
+        [ -d "$d" ] || { mkdir "$d"; chown "$(stat -c %u:%g "$MEDIA")" "$d"; chmod 2770 "$d"; chcon "$(stat -c %C "$MEDIA")" "$d" 2> /dev/null; }
     done
-    pm $w --user 0 $PKG/.PlayerActivity > /dev/null 2>&1
+    if mount -o bind "$from" "$to"; then say "the recorded calls are among the recordings"; else say "the recorded calls stay in their own folder"; fi
 }
 
 # Apps for phones that cannot install any (a calendar, notes, a siddur). They are not a part of this system: the seller has their
 # files, and the program of the shop writes them into a partition of their own beside the system, where a factory reset does
 # not reach. It is a tar; its first file is an index of 8 KB: "f25apps 1", and for every app "EDITIONS PACKAGE STAMP"
-# ("34 com.example.notes 5f3a": for the editions 3 and 4). The others are PACKAGE/*.apk, more than one where Google splits an app.
+# ("34 com.example.notes 5f3a": for the editions 3 and 4; "a" is edition 4 with a player). The others are PACKAGE/*.apk, more than one where Google splits an app.
 pack_index() {
     [ -e "$PACK" ] || return
     dd if="$PACK" bs=512 skip=1 count=16 2> /dev/null | tr -d '\0' | {
@@ -640,27 +652,28 @@ pack_put() {
     case "$why" in *Success*) say "$1 came with the phone"; return 0 ;; esac
     say "$1 was not installed: ${why:-its file cannot be read}"; return 1
 }
+# does it belong to this edition?
+ours() { case "$1" in *"$(edition)"*) true ;; *a*) [ "$(edition)" = 4 ] && [ "$(val player)" = 1 ] ;; *) false ;; esac; }
 # installs what belongs to this edition, and takes away what came for another one. An app that is no longer in the pack, or a
 # pack that is gone, changes nothing: the customer's notes are in there.
 pack() {
-    I=$OWN/packed; [ -f "$I" ] || : > "$I"; e=$(edition)
+    I=$OWN/packed; [ -f "$I" ] || : > "$I"
     pack_index > "$I.all"
     while read -r for p s; do
         [ "$p" = "$(val package "$STORE")" ] && continue     # store_install puts it in, after the app looked who signed it
-        case "$for" in
-            *"$e"*)
-                if ! grep -qxF "$p $s" "$I" || ! pm path --user 0 "$p" < /dev/null > /dev/null 2>&1; then
-                    pack_put "$p" < /dev/null || continue
-                    pack_note "$p" "$I"; echo "$p $s" >> "$I"
-                    # its reminders: nobody could allow them later
-                    pm grant --user 0 "$p" android.permission.POST_NOTIFICATIONS < /dev/null > /dev/null 2>&1
-                fi
-                grep -qxF "$p" "$OWN/allowed" 2> /dev/null || echo "$p" >> "$OWN/allowed" ;;
-            *)
-                grep -q "^$p " "$I" || continue
-                pm uninstall --user 0 "$p" < /dev/null > /dev/null 2>&1; say "$p does not belong to edition $e"
-                pack_note "$p" "$I"; pack_note "$p" "$OWN/allowed" ;;
-        esac
+        if ours "$for"; then
+            if ! grep -qxF "$p $s" "$I" || ! pm path --user 0 "$p" < /dev/null > /dev/null 2>&1; then
+                pack_put "$p" < /dev/null || continue
+                pack_note "$p" "$I"; echo "$p $s" >> "$I"
+                # its reminders: nobody could allow them later
+                pm grant --user 0 "$p" android.permission.POST_NOTIFICATIONS < /dev/null > /dev/null 2>&1
+            fi
+            grep -qxF "$p" "$OWN/allowed" 2> /dev/null || echo "$p" >> "$OWN/allowed"
+        else
+            grep -q "^$p " "$I" || continue
+            pm uninstall --user 0 "$p" < /dev/null > /dev/null 2>&1; say "$p does not belong to edition $(edition)"
+            pack_note "$p" "$I"; pack_note "$p" "$OWN/allowed"
+        fi
     done < "$I.all"
     rm -f "$I.all"
 }
@@ -791,6 +804,8 @@ tell() {
         [ -s "$BACK" ] && echo "back=1"
         for i in $ITEMS; do blocked "$i" && echo "$i=1"; done
         blocked store && echo "dealer=$(val dealer)"
+        [ "$(edition)" = 4 ] && [ "$(val player)" = 1 ] && echo "player=1"
+        pack_index | grep -q '^[0-9]*a' && echo "music=1"          # the seller put a player in
         dev_on && echo "dev=1"
         apps_on && echo "apps=1"
         [ -n "$1" ] && echo "phase=$1"
@@ -815,12 +830,11 @@ enforce() {
     track
     [ "$1" = new ] || look_again                         # before the hiding: what it shows by mistake is hidden again at once
     apps $1
-    player
+    sound
     shortcuts
     parts
     radios
     restrictions
-    sources
     chip
     tiles $1
     say "edition $(edition) is in force, $(cut -d" " -f1 "$OWN/hidden" | sort -u | grep -c .) apps hidden"
@@ -834,6 +848,7 @@ enforce() {
 conf() { if [ "$1" = store ]; then echo "$STORE"; else echo "$FILTER"; fi; }
 named() { val package "$(conf "$1")"; }
 here() { [ -n "$(named "$1")" ] && pm path --user 0 "$(named "$1")" > /dev/null 2>&1; }
+managed() { blocked filter || { blocked store && owns store; }; }          # what a manager hides is its own business
 owns() { [ -n "$(named "$1")" ] && dpm list-owners 2> /dev/null | grep -q "$(named "$1")/"; }
 owner() { CLASSPATH=$APP app_process / $PKG.Owner "$@" 2>&1; }      # f25/app: Owner.java
 
@@ -960,11 +975,19 @@ store_can() { a=$(val admin "$STORE"); [ -n "$a" ] && dumpsys package "$(named s
 store_manage() {
     p=$(named store); touch "$OWN/managed"
     manage store || return 1
+    store_grant
+}
+store_grant() {
+    p=$(named store); echo 2 > "$OWN/managed"
     for g in WRITE_SECURE_SETTINGS PACKAGE_USAGE_STATS POST_NOTIFICATIONS READ_EXTERNAL_STORAGE WRITE_EXTERNAL_STORAGE; do
         pm grant --user 0 "$p" android.permission.$g > /dev/null 2>&1
     done
-    for op in GET_USAGE_STATS SYSTEM_ALERT_WINDOW MANAGE_EXTERNAL_STORAGE WRITE_SETTINGS RUN_ANY_IN_BACKGROUND; do cmd appops set --user 0 "$p" $op allow > /dev/null 2>&1; done
+    for op in GET_USAGE_STATS SYSTEM_ALERT_WINDOW MANAGE_EXTERNAL_STORAGE WRITE_SETTINGS RUN_ANY_IN_BACKGROUND RUN_IN_BACKGROUND POST_NOTIFICATION; do cmd appops set --user 0 "$p" $op allow > /dev/null 2>&1; done
     cmd deviceidle whitelist "+$p" > /dev/null 2>&1
+    u=$(dumpsys package "$p" 2> /dev/null | sed -n 's/.*[uU]\(serId\|id\)=\([0-9]*\).*/\2/p' | head -1)
+    [ -n "$u" ] && cmd netpolicy add restrict-background-whitelist "$u" > /dev/null 2>&1
+    settings put global guest_user_enabled 0 > /dev/null 2>&1; settings put global user_switcher_enabled 0 > /dev/null 2>&1
+    settings put global add_users_when_locked 0 > /dev/null 2>&1
     g=$(val guard "$STORE"); [ -n "$g" ] && service_on "$g"
     return 0
 }
@@ -977,7 +1000,11 @@ managers() {
         blocked store && here store && store_can && store_manage
         [ -f "$OWN/filter_first" ] || provisioned
         rm -f "$OWN/switching"
-    elif blocked store && [ ! -f "$OWN/managed" ] && [ ! -f "$OWN/filter_first" ] && store_can; then store_manage; fi
+    elif blocked store && [ ! -f "$OWN/filter_first" ]; then
+        if [ ! -f "$OWN/managed" ]; then store_can && store_manage
+        # one that manages since before update 28 gets the rest of what its maker gives it
+        elif [ "$(cat "$OWN/managed")" != 2 ] && owns store; then store_grant; fi
+    fi
     leave
 }
 fetched_install() { if [ "$1" = store ]; then store_install; else filter_install; fi; }
@@ -1172,6 +1199,7 @@ boot() {
     [ "$(edition)" -ge 2 ] && later 240                  # Google's services put themselves in order after the start
     filter_show &
     volte_apn &
+    if [ -n "$F25ED_STAY" ]; then calls; else setsid sh "$0" calls > /dev/null 2>&1 < /dev/null & fi
 }
 provisioned() { settings put global device_provisioned 1; settings put secure user_setup_complete 1; }
 
@@ -1264,7 +1292,7 @@ dial() {
 # ---------- installing, by the code ----------
 storage() { sm list-volumes public 2> /dev/null | while read -r id state rest; do sm "$1" "$id" < /dev/null > /dev/null 2>&1; done; }
 apps_close() {
-    rm -f "$OWN/open_apps" "$DIR/app.apk"
+    rm -f "$OWN/open_apps" "$DIR/app.apk"; rm -rf "${OWN:?}/parts_of"
     blocked no_usb && storage unmount
     svc usb setScreenUnlockedFunctions > /dev/null 2>&1; svc usb setFunctions > /dev/null 2>&1
     installing; tell
@@ -1272,15 +1300,44 @@ apps_close() {
 # the files that can be installed: "size path"
 apks() {
     for d in ${F25ED_FILES:-/data/media/0 /mnt/media_rw/*}; do
-        [ -d "$d" ] && find "$d" -maxdepth 6 -type f -iname '*.apk' ! -path '*/.*' 2> /dev/null
+        [ -d "$d" ] && find "$d" -maxdepth 6 -type f \( -iname '*.apk' -o -iname '*.apks' -o -iname '*.xapk' -o -iname '*.apkm' -o -iname '*.apk+' -o -iname '*.apk_' \) ! -path '*/.*' 2> /dev/null
     done | head -100 | while IFS= read -r f; do echo "$(stat -c %s "$f") $f"; done
+}
+# Many sites give an app in parts, packed into one file (.apks, .xapk, .apkm, .apk+). Its parts go to a folder, all but those for
+# other processors; "base" is the one that is the app itself.
+inside() { unzip -l "$1" 2> /dev/null | sed -n 's/^ *[0-9][0-9]* .*[0-9][0-9]:[0-9][0-9] *//p'; }
+parts_of() {
+    d=$OWN/parts_of; rm -rf "${d:?}"; base=
+    inside "$1" > "$OWN/inside"
+    grep -qxF AndroidManifest.xml "$OWN/inside" && { rm -f "$OWN/inside"; return 1; }
+    mkdir -p "$d"
+    grep '\.apk$' "$OWN/inside" | grep -v '[][*?\\]' | while IFS= read -r x; do
+        n=${x##*/}
+        case "$n" in
+            *arm64_v8a*) ;;
+            *armeabi*|*x86*|*mips*|*riscv*) continue ;;
+        esac
+        unzip -p "$1" "$x" > "$d/$n" 2> /dev/null; [ -s "$d/$n" ] || rm -f "$d/$n"
+    done
+    rm -f "$OWN/inside"
+    [ -s "$d/base.apk" ] && base=$d/base.apk
+    [ -n "$base" ] || for x in "$d"/*.apk; do case "${x##*/}" in split_*|config.*|*.config.*) ;; *) [ -s "$x" ] && base=$x && break ;; esac; done
+    [ -n "$base" ] || { rm -rf "${d:?}"; return 1; }
 }
 # puts the file where the app can look into it, and later installs the one it looked at. Android may ask Google about it: without
 # internet that takes a few seconds.
-app_look() { want=$1; apks | cut -d' ' -f2- | grep -qxF "$want" && give app.apk < "$want"; { echo "t=$(date +%s)"; [ -s "$DIR/app.apk" ] && echo "path=$want"; } | give app; }
+app_look() {
+    want=$1; rm -rf "${OWN:?}/parts_of"
+    if apks | cut -d' ' -f2- | grep -qxF "$want"; then
+        if parts_of "$want"; then give app.apk < "$base"; else give app.apk < "$want"; fi
+    fi
+    { echo "t=$(date +%s)"; [ -s "$DIR/app.apk" ] && echo "path=$want"; } | give app
+}
 app_put() {
     f=$DIR/app.apk; app=$1; case "$app" in ''|*[!A-Za-z0-9._]*) app=none ;; esac      # (apps uses p itself)
-    out=$(pm install --user 0 -r --bypass-low-target-sdk-block -i $PKG -S "$(stat -c %s "$f")" < "$f" 2>&1); rm -f "$f"
+    if [ -d "$OWN/parts_of" ]; then parts_put "$OWN/parts_of"; rm -rf "${OWN:?}/parts_of"
+    else out=$(pm install --user 0 -r --bypass-low-target-sdk-block -i $PKG -S "$(stat -c %s "$f")" < "$f" 2>&1); fi
+    rm -f "$f"
     case "$out" in
         *Success*)
             grep -qxF "$app" "$OWN/allowed" 2> /dev/null || echo "$app" >> "$OWN/allowed"
@@ -1363,6 +1420,7 @@ choose() {
     {
         echo "edition=$e"
         [ "$e" = 3 ] && [ "$(val no_sms "$1")" = 1 ] && echo "no_sms=1"
+        [ "$e" = 4 ] && [ "$(val player "$1")" = 1 ] && echo "player=1"
         if [ "$e" = 2 ]; then for i in $ITEMS; do [ $i != store ] && [ "$(val "$i" "$1")" = 1 ] && echo "$i=1"; done; fi
         [ "$e" = 6 ] && [ -n "$who" ] && echo "dealer=$who"
         echo "end=1"
@@ -1419,6 +1477,7 @@ case "$1" in
     filter-get) filter_get "$2" ;;
     check) facts ;;
     late) late ;;
+    calls) calls ;;
     is) shift; for i in "$@"; do blocked "$i" && exit 0; done; exit 1 ;;
     show) echo "edition $(edition)"; for i in $ITEMS; do blocked "$i" && echo "  $i"; done; echo "hidden:"; cat "$OWN/hidden" 2> /dev/null ;;
     *) sed -n '2,14p' "$0" ;;

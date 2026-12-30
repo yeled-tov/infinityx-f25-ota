@@ -37,7 +37,7 @@ test -f "$W/classes/org/f25/settings/PinnedAppsService.class"
 test -f "$W/classes/org/f25/settings/DrawerAppsActivity.class"
 test -f "$W/classes/org/f25/settings/GoogleWeather.class"
 test -f "$W/classes/org/f25/settings/EditionActivity.class"
-test -f "$W/classes/org/f25/settings/PlayerActivity.class"
+test -f "$W/classes/org/f25/settings/SoundActivity.class"
 test -f "$W/classes/org/f25/settings/CheckActivity.class"
 test -f "$W/classes/org/f25/settings/InstallActivity.class"
 ! find "$W/classes" -path '*/android/*' -name '*.class' | grep -q .   # no stub may end up in the app

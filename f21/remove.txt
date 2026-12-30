@@ -6,10 +6,14 @@
 /system/system_ext/apex/com.android.vndk.v32.apex
 /system/system_ext/apex/com.android.vndk.v33.apex
 /system/system_ext/apex/com.android.vndk.v34.apex
-# Face unlock: there is no camera on the front
-/system/system_ext/priv-app/FaceUnlock
+# The settings of face unlock: scripts/make_f21.sh puts them back into a folder of their own, so that a phone without a camera on the
+# front can do without them (f21face.sh)
 /system/product/overlay/FaceUnlockOverlay.apk
 /system/product/overlay/FaceUnlock__infinity_gsi__auto_generated_rro_product.apk
+# Chinese, Japanese and Korean for the keyboard, which fetches a language by itself when somebody adds it
+/system/product/usr/share/ime/google/d3_lms
+# A tool of Android's developers that no page leads to
+/system/system_ext/app/BatteryStatsViewer
 # Taps on the back of the phone: there is no motion sensor
 /system/system_ext/priv-app/ColumbusService
 /system/product/overlay/ColumbusService__infinity_gsi__auto_generated_rro_product.apk
