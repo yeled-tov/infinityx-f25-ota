@@ -1,0 +1,61 @@
+name: Try the edition with the real KosherPlay
+
+# The edition "KosherPlay" on an emulator with the real app from its maker's page (tests/kosherplay/real.py). It is only opened: nobody
+# signs up, nothing is typed. The app itself is not kept here.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [f25-kosherplay]
+    paths: ["tests/kosherplay/**", ".github/workflows/kosherplay-real.yml", "f25/system/bin/f25ed.sh", "f25/system/etc/f25-store"]
+
+permissions:
+  contents: read
+
+jobs:
+  real:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [new, old]
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Build
+        run: |
+          K=$(mktemp -d)
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout "$K/key.pem" -out "$K/cert.pem" -days 10000 -subj "/CN=F25 test" 2>/dev/null
+          openssl pkcs8 -topk8 -inform PEM -outform DER -in "$K/key.pem" -out "$K/key.pk8" -nocrypt
+          bash scripts/build_f25app.sh F25Settings.apk "$K/key.pk8" "$K/cert.pem"
+          if [ ${{ matrix.kind }} = old ]; then       # the version before: update 26 of the F25, 27 of the F21
+              git worktree add -q old f25-update-26; (cd old && bash scripts/build_f25app.sh F25Settings.apk "$K/key.pk8" "$K/cert.pem")
+          fi
+          F25_CODES="menu=31415 dev=271 reset=1618 apps=5772" python3 scripts/make_codes.py f25-codes
+      - name: Emulator
+        run: bash tests/emulator.sh start
+      - name: Put the pieces into the system
+        run: |
+          export PATH=$ANDROID_HOME/platform-tools:$PATH
+          bash tests/emulator.sh writable
+          D=.; [ ${{ matrix.kind }} = old ] && D=old
+          adb shell mkdir -p /system/priv-app/F25Settings
+          adb push $D/F25Settings.apk /system/priv-app/F25Settings/
+          adb push $D/f25/system/etc/permissions/privapp-permissions-f25.xml /system/etc/permissions/
+          adb push $D/f25/system/bin/f25ed.sh /system/bin/
+          adb push $D/f25/system/etc/f25-filter $D/f25/system/etc/f25-store f25-codes /system/etc/
+          adb shell ln -s /dev/f25ed.fk /system/etc/fk
+          [ -n "$(adb shell command -v curl)" ] || adb push tests/editions/curl.sh /system/bin/curl
+          adb push tests/editions/daemon.sh /system/bin/f25test.sh
+          adb push tests/editions/test.rc /system/etc/init/f25test.rc
+          adb shell chmod 755 /system/bin/f25ed.sh /system/bin/f25test.sh /system/bin/curl
+          adb shell 'mkdir -p /data/system/f25 /mnt/vendor/nvcfg 2>/dev/null; touch /data/system/f25/fresh; settings put global device_provisioned 0; settings put secure user_setup_complete 0; sync'
+          adb reboot; sleep 8
+      - name: Try it
+        run: |
+          export PATH=$ANDROID_HOME/platform-tools:$PATH
+          python3 -u tests/kosherplay/real.py ${{ matrix.kind }} shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "shots-kosherplay-${{ matrix.kind }}", path: shots, retention-days: 2 }
