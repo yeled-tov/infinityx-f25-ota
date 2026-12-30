@@ -23,3 +23,6 @@
 /system/product/app/SwitchAccessPrebuilt_*
 # For the modem of Qualcomm phones; it is always running
 /system/app/QcRilAm
+# English speech for typing without internet (92 MB); Google's app fetches a language by itself when somebody wants it. In its place the
+# newer phone has room for the apps that a shop puts into a kosher phone (flasher/src/Pack.cs)
+/system/product/usr/srec/en-US

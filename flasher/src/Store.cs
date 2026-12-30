@@ -190,8 +190,8 @@ namespace F25Flasher
             long blocks = BitConverter.ToUInt32(b, 1028), each = 1024L << b[1048];
             if (!ext4 || blocks * each > v.ImageSize || v.ImageSize < 1L << 30 && !Testing)
                 throw new Trouble("זה לא קובץ של המערכת", "בוחרים את הקובץ שמסתיים ב־.img.xz או ב־.img, בדיוק כמו שהורד מאתר העדכונים.");
-            // the image of the F21 always has the same size, and no F25 has it (scripts/make_f21.sh)
-            if ((v.ImageSize == 3268L << 20) != (Kind.Now == Kind.F21) && !Testing)
+            // the image of the F21 is never bigger than this, and that of the F25 always is (scripts/make_f21.sh)
+            if ((v.ImageSize <= 3268L << 20) != (Kind.Now == Kind.F21) && !Testing)
                 throw new Trouble("הקובץ הזה הוא לא של " + Kind.Now.Id, "לכל טלפון יש קובץ משלו. בוחרים את הקובץ של " + Kind.Now.Id + ", או מחליפים את הטלפון במסך הראשון.");
             Checked = v.Image;
             return v;

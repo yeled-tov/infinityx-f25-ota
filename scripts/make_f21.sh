@@ -22,8 +22,9 @@ set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 IN=$1 OUT=$2 APK=$3 MTP=$4 IMS=$5 NUMBER=$6
 # There are two phones of this name. "super" is 4 GiB in the older one and 3.5 GiB in the newer (a red strip in its charging socket), where the vendor takes 313 MiB, the
-# partition table 1 and the group 1 more: what is left there is the most that both can take.
-BYTES=$((3268 * 1048576))
+# partition table 1 and the group 1 more: 3268 MiB is the most that both can take. 64 of them are left for the apps that a shop puts into a
+# kosher phone. Never more than this again: a phone that has such apps could not finish an update that is bigger.
+BYTES=$((3204 * 1048576))
 python3 "$HERE/shrink_ext4.py" make "$IN" "$OUT" $BYTES "$HERE/../f21/remove.txt"
 python3 "$HERE/shrink_ext4.py" check "$IN" "$OUT" "$HERE/../f21/remove.txt"
 python3 "$HERE/../patch/patch_gsi.py" "$OUT" --slot-4g --renumber "$NUMBER"

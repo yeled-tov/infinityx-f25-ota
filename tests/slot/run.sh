@@ -59,11 +59,19 @@ rm -f "$W/new.img" "$W/installed.img"
 # ---- the ramdisk
 mkdir "$W/rd"
 aarch64-linux-gnu-gcc -static -Os -Wall -Werror -o "$W/rd/init" "$HERE/first.c"
-# the drivers of the disk come from the ramdisk that lies beside the kernel
-mkdir "$W/k"; unzip -q -j "$MAGISKS/31.1.apk" lib/x86_64/libmagiskboot.so -d "$W/k"; chmod 755 "$W/k/libmagiskboot.so"
-"$W/k/libmagiskboot.so" decompress "$(dirname "$KERNEL")/ramdisk.img" "$W/k/cpio" 2> /dev/null || cp "$(dirname "$KERNEL")/ramdisk.img" "$W/k/cpio"
-(cd "$W/k" && cpio -idm --quiet --no-absolute-filenames '*.ko' < cpio; find . -name '*.ko' | tr '\n' ' '; echo
- mkdir "$W/rd/drivers"; find . -name 'virtio*.ko' -exec cp {} "$W/rd/drivers/" \;) || true
+# the drivers of the disk come from the ramdisk that lies beside the kernel: two archives, one after the other, the drivers in the second
+mkdir -p "$W/k" "$W/rd/drivers"
+python3 - "$(dirname "$KERNEL")/ramdisk.img" "$W/k" <<'P'
+import subprocess, sys, zlib
+b, n = open(sys.argv[1], 'rb').read(), 0
+while b[:2] == b'\x1f\x8b':
+    d = zlib.decompressobj(31)
+    archive, b, n = d.decompress(b), d.unused_data.lstrip(b'\0'), n + 1
+    subprocess.run(['cpio', '-idm', '--quiet', '--no-absolute-filenames', '*virtio_*.ko'], input=archive, cwd=sys.argv[2], check=True)
+print(n, 'archives beside the kernel')
+P
+find "$W/k" -name 'virtio_mmio.ko' -exec cp {} "$W/rd/drivers/" \; -o -name 'virtio_blk.ko' -exec cp {} "$W/rd/drivers/" \;
+[ "$(ls "$W/rd/drivers" | wc -l)" = 2 ] || { echo "::error::no driver for the disk"; exit 2; }
 (cd "$W/rd" && find init drivers | cpio -o -H newc --quiet -R 0:0 > "$W/ramdisk.cpio")
 if [ -n "$magisk" ]; then
     mkdir "$W/m"; unzip -q "$MAGISKS/$magisk.apk" 'lib/*' 'assets/*' -d "$W/m"; cd "$W/m"

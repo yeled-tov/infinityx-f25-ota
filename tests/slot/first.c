@@ -25,10 +25,10 @@ static void must(int r, const char *what) { if (r) { say("FAILED", what); sleep(
 
 /* the drivers of the disk, which this kernel has beside it. One needs another: they are tried until nothing changes */
 static void drivers(void) {
-    static const char *const names[] = {"virtio", "virtio_ring", "virtio_mmio", "virtio_blk"};
+    static const char *const names[] = {"virtio_mmio", "virtio_blk"};
     int done = 0;
-    for (int round = 0; round < 4; round++)
-        for (int i = 0; i < 4; i++) {
+    for (int round = 0; round < 2; round++)
+        for (int i = 0; i < 2; i++) {
             char f[40];
             snprintf(f, sizeof f, "/drivers/%s.ko", names[i]);
             int fd = open(f, O_RDONLY | O_CLOEXEC);
