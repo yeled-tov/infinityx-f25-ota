@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # The edition "KosherPlay" on an emulator with the real app from its maker's page, as a phone gets it: what it does to a phone it
 # manages, before anybody signed up. Nothing is typed or sent: the app is only opened, and the phone's own pages beside it.
-#   real.py new|old SHOTS     old = the phone chose it with the version before (folder "old"), and is then brought up to date
+#   real.py new|old|probe SHOTS     probe = which pages of the settings it closes, and when; old = the phone chose it with the version before (folder "old"), and is then brought up to date
 import os, re, subprocess, sys, time
 
 KIND, SHOTS = sys.argv[1], sys.argv[2]
@@ -22,7 +22,7 @@ def shot(name):
     with open(f'{SHOTS}/{name}.png', 'wb') as f: subprocess.run(['adb', 'exec-out', 'screencap', '-p'], stdout=f, timeout=60)
 
 
-def front(): return re.sub(r'.*ActivityRecord\{\S+ \S+ (\S+).*', r'\1', (sh('dumpsys activity activities | grep -m1 -E "ResumedActivity"') or '?').strip())
+def front(): return re.sub(r'.*ActivityRecord\{\S+ \S+ (\S+).*', r'\1', (sh('dumpsys activity activities 2>/dev/null | grep -m1 -E "ResumedActivity"') or '?').strip().split('\n')[0])
 
 
 def up(seconds=420):
@@ -88,7 +88,39 @@ for i in range(60):
 print('download:', f.replace('\n', ' '))
 was = sh('cat /proc/sys/kernel/random/boot_id'); ask('act=choose\\nwant=6\\n'); print('starts:', again(was)); time.sleep(30)
 ALL |= {KP}; ALL -= {'x'}
-print(sh(f'dumpsys package {KP} | grep -E "versionName|installPermissionsFixed" | head -2')); look('chosen'); pages('chosen')
+print(sh(f'dumpsys package {KP} | grep -E "versionName|installPermissionsFixed" | head -2'))
+if KIND == 'probe':     # who closes the settings, which pages, and until when
+    GUARD = f'{KP}/{KP}.services.AccessService'
+    PAGES = {'home': 'android.settings.SETTINGS', 'wifi': 'android.settings.WIFI_SETTINGS', 'display': 'android.settings.DISPLAY_SETTINGS', 'sound': 'android.settings.SOUND_SETTINGS',
+             'bluetooth': 'android.settings.BLUETOOTH_SETTINGS', 'battery': 'android.intent.action.POWER_USAGE_SUMMARY', 'date': 'android.settings.DATE_SETTINGS', 'language': 'android.settings.LOCALE_SETTINGS',
+             'about': 'android.settings.DEVICE_INFO_SETTINGS', 'apps': 'android.settings.MANAGE_ALL_APPLICATIONS_SETTINGS', 'app-other': 'android.settings.APPLICATION_DETAILS_SETTINGS -d package:com.google.android.gm',
+             'app-self': f'android.settings.APPLICATION_DETAILS_SETTINGS -d package:{KP}', 'accessibility': 'android.settings.ACCESSIBILITY_SETTINGS', 'security': 'android.settings.SECURITY_SETTINGS'}
+
+    def probe(when):
+        print('==', when, '| service', sh('settings get secure enabled_accessibility_services').strip().replace(KP, 'KP'), flush=True)
+        for n, a in PAGES.items():
+            sh(f'am start --user 0 -f 0x10008000 -a {a}'); time.sleep(1.5); one = front().split()[0]; time.sleep(3); two = front().split()[0]
+            print(f'   {n:14} {"STAYS " if "settings" in two else "CLOSED"} {one} -> {two}', flush=True)
+            if n == 'home': shot(when.replace(' ', '-') + '-home')
+            sh('input keyevent HOME'); time.sleep(1)
+
+    def screen(name):
+        shot(name); sh('uiautomator dump /data/local/tmp/ui.xml', 30); x = sh('cat /data/local/tmp/ui.xml')
+        print('  ', name, front().split()[0], '|', ' / '.join(t for t in re.findall(r' text="([^"]+)"', x))[:900], flush=True); return x
+
+    sh('input keyevent WAKEUP; wm dismiss-keyguard'); sh('logcat -c'); probe('as it comes')
+    open(f'{SHOTS}/log-closed.txt', 'w').write(sh("logcat -d | grep -vE 'nativeloader|artd|dex2oat' | tail -n 3000", 60))
+    sh('settings delete secure enabled_accessibility_services'); time.sleep(4); probe('service off')
+    sh(f'settings put secure enabled_accessibility_services {GUARD}'); time.sleep(4)
+    sh(f'am start --user 0 -n {KP}/.bootact.LoadingActivityDefault'); time.sleep(20); x = screen('welcome'); probe('app was opened')
+    # only on, page by page, to what it asks. Nothing is typed, and nothing that would sign anybody up is pressed
+    sh(f'am start --user 0 -n {KP}/.bootact.LoadingActivityDefault'); time.sleep(8); x = screen('again')
+    for i in range(4):
+        m = re.search(r'text="(Continue|CONTINUE|Next|NEXT|המשך|הבא)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x)
+        if not m or 'EditText' in x: break
+        sh(f'input tap {(int(m[2]) + int(m[4])) // 2} {(int(m[3]) + int(m[5])) // 2}'); time.sleep(8); x = screen(f'on-{i}')
+    probe('after its first page'); look('probe-end'); sys.exit(bool(bad))
+look('chosen'); pages('chosen')
 print('starts again:'); restart(); time.sleep(60); look('second'); pages('second')
 if KIND == 'old':
     print('==== the update'); run('adb', 'remount', timeout=90)
