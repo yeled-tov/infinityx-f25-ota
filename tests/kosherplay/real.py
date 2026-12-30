@@ -69,7 +69,9 @@ def regular(tag):
     if gone: bad.append(f'{tag}: hidden {gone}')
     if KP + '/' not in sh('dpm list-owners'): bad.append(tag + ': it does not manage the phone')
     for n, a in (('settings', 'android.settings.SETTINGS'), ('an app', 'android.settings.APPLICATION_DETAILS_SETTINGS -d package:com.google.android.gm'), ('wifi', 'android.settings.WIFI_SETTINGS')):
-        sh(f'am start --user 0 -f 0x10008000 -a {a}'); time.sleep(6); f = front(); print(f'   {n}: {f}', flush=True)
+        for again in range(3):
+            sh(f'am start --user 0 -f 0x10008000 -a {a}'); time.sleep(6); f = front(); print(f'   {n}: {f}', flush=True)
+            if KP not in f: break              # until somebody signed up, its own page opens by itself once after every start
         if 'settings' not in f: bad.append(f'{tag}: {n} closed ({f})')
         sh('input keyevent HOME'); time.sleep(1)
 
@@ -106,6 +108,7 @@ for i in range(60):
     time.sleep(2)
 print('download:', f.replace('\n', ' '))
 was = sh('cat /proc/sys/kernel/random/boot_id'); ask('act=choose\\nwant=6\\n'); print('starts:', again(was)); time.sleep(30)
+print(sh("dmesg | grep f25ed: | tail -12"))
 if KIND != 'old': questions()
 ALL |= {KP}; ALL -= {'x'}
 print(sh(f'dumpsys package {KP} | grep -E "versionName|installPermissionsFixed" | head -2'))
@@ -146,7 +149,7 @@ print('starts again:'); restart(); time.sleep(60); look('second'); pages('second
 if KIND == 'old':
     print('==== the update'); run('adb', 'remount', timeout=90)
     for f, t in (('F25Settings.apk', '/system/priv-app/F25Settings/'), ('f25/system/bin/f25ed.sh', '/system/bin/'), ('f25/system/etc/f25-store', '/system/etc/')): print('  ', run('adb', 'push', f, t, timeout=90).strip()[-90:])
-    sh('chmod 755 /system/bin/f25ed.sh'); restart(); time.sleep(60); look('updated'); pages('updated'); restart(); time.sleep(40); questions(); look('updated-again'); regular('old')
+    sh('chmod 755 /system/bin/f25ed.sh'); restart(); time.sleep(60); print(sh("dmesg | grep f25ed: | tail -12")); look('updated'); pages('updated'); restart(); time.sleep(40); questions(); look('updated-again'); regular('old')
 open(f'{SHOTS}/f25ed.txt', 'w').write(sh('dmesg | grep f25ed:') + sh('logcat -d -b crash | tail -n 400', 60))
 open(f'{SHOTS}/kosherplay.txt', 'w').write(sh("logcat -d | grep -iE 'libmdm|DevicePolicyManager|device.?owner|kmarket' | tail -n 1500", 60))
 print('trouble:', bad or 'none'); sys.exit(bool(bad))
