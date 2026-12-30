@@ -17,6 +17,8 @@ Extra:
     by the phh-ota of the system that is *running* when the update is installed.
  5. the OS sees a locked bootloader / verified boot (INTEGRITY_BLOCK) without Magisk; the TEE keeps the real state.
  6. rw-system.sh does its work in 2 seconds instead of 5: init waits for it at every start (see quicker()).
+ 7. /system/bin/init starts a new system from the update slot once only, and works with an old Magisk in the boot
+    partition (patch_init.py).
 
 usage: patch_gsi.py IMAGE [--ota-url URL] [--date-utc N] [--check]
 """
@@ -28,6 +30,7 @@ import struct
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import patch_init  # noqa: E402
 from ext4x import Ext4  # noqa: E402
 
 RW = '/system/bin/rw-system.sh'
@@ -99,6 +102,7 @@ for a, b in (('ro.boot.verifiedbootstate', 'ro.keymaster.xxx.vbootstt'),
 
 
 PHH_OTA = '/system/bin/phh-ota'
+INIT = '/system/bin/init'
 # IImageManager::CreateBackingImage(name, size, flags, ...) is called with the size in x2
 SLOT_OLD = struct.pack('<II', 0xD2C00022, 0x2A1F03E3)  # mov x2, #0x100000000 (4 GiB) ; mov w3, wzr
 SLOT_NEW = struct.pack('<II', 0xB26107E2, 0x2A1F03E3)  # mov x2, #0x180000000 (6 GiB) ; mov w3, wzr
@@ -404,6 +408,13 @@ def main():
     new = fit_length(build_new_text(text, a.ota_url, a.date_utc, a.f25_update), len(orig)).encode('utf-8')
     on, onew = phh_ota_new_data(fs)
     writes = {n: (exts, new)}
+    # a start from an update slot: once only, and without what an old Magisk left (patch_init.py). A phone that cannot return from
+    # an update by itself is not what we promise, so without this there is no update.
+    i = fs.lookup(INIT)
+    try:
+        writes[i] = (file_extents(fs, i), patch_init.patched(fs.data(i)))
+    except patch_init.InitError as e:
+        raise PatchError('%s: %s' % (INIT, e))
     if on is None:
         print('::warning::%s' % onew)
     else:
@@ -420,6 +431,7 @@ def main():
         if back.data(k) != d:
             raise PatchError('verification failed for inode %d' % k)
     print('patched %s (%d bytes, same length)' % (RW, len(orig)))
+    print('patched %s: a new system is started once, and without what an old Magisk left' % INIT)
     if on is not None:
         print('patched %s: update slot 4 GiB -> 6 GiB' % PHH_OTA)
 

@@ -1,0 +1,51 @@
+name: Start from an update slot
+
+# Starts the real first program of our system in a simulated ARM computer, from the installed system into a new one, with and without
+# an old Magisk in the ramdisk (tests/slot/run.sh says what each case is).
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [f25-kosherplay]
+    paths: ['patch/patch_init.py', 'patch/patch_gsi.py', 'tests/slot/**', '.github/workflows/slot.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  start:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [broken, repaired, newer, clean, back, rooted]
+    steps:
+      - uses: actions/checkout@v4
+      - name: What it needs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost || true
+          (sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-arm gcc-aarch64-linux-gnu e2fsprogs cpio > /dev/null) &
+          (yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "system-images;android-30;default;arm64-v8a" > /dev/null) &
+          mkdir magisk
+          gh release download v26.4 -R topjohnwu/Magisk -p Magisk-v26.4.apk -O magisk/26.4.apk
+          gh release download v31.1 -R topjohnwu/Magisk -p Magisk-v31.1.apk -O magisk/31.1.apk
+          # the last system without the correction
+          gh release download f21-update-28 -R "$GITHUB_REPOSITORY" -p 'F21-Update-28_*.img.xz' -O system.img.xz
+          xz -T0 -d system.img.xz
+          wait
+          ls -l "$ANDROID_HOME/system-images/android-30/default/arm64-v8a"
+          df -h .
+      - name: Start
+        run: |
+          K=$(ls "$ANDROID_HOME"/system-images/android-30/default/arm64-v8a/kernel-ranchu* | head -1)
+          file "$K"
+          bash tests/slot/run.sh system.img "$K" magisk ${{ matrix.case }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: slot-${{ matrix.case }}
+          path: slot-*.log
+          retention-days: 3

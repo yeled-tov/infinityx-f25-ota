@@ -27,6 +27,7 @@ jobs:
           bash scripts/test_policy.sh
           bash scripts/test_wfc.sh
           bash tests/updates.sh
+          bash tests/slot.sh
           python3 tests/release.py
           python3 tests/publish.py
           mkdir -p out

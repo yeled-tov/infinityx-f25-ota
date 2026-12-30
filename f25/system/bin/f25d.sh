@@ -423,7 +423,17 @@ u16_at() { dd if="$1" bs=1 skip="$2" count=2 2> /dev/null | od -A n -t u2 | tr -
 awake() { echo f25d > /sys/power/wake_lock 2>/dev/null; }
 sleepy() { echo f25d > /sys/power/wake_unlock 2>/dev/null; }
 
-on_slot() { grep -q '^/dev/root-otaphh / ' /proc/mounts && [ -s /metadata/phh/img ]; }
+# /metadata/phh/img names the new system that starts next time. The system it is started from calls it "tried" before that
+# (patch/patch_init.py), so a new system that does not come up is started once only and the phone returns to the one it had.
+SLOT_IS=${F25_SLOT_IS:-/metadata/phh/img}
+SLOT_TRIED=${F25_SLOT_TRIED:-/metadata/phh/tried}
+on_slot() { grep -q '^/dev/root-otaphh / ' "${F25_MOUNTS:-/proc/mounts}" && { [ -s "$SLOT_IS" ] || [ -s "$SLOT_TRIED" ]; }; }
+# the new system runs: from here on it is the one to start, also if the phone is switched off while it is being copied
+keep_slot() {
+    [ -s "$SLOT_TRIED" ] || return 0
+    mv -f "$SLOT_TRIED" "$SLOT_IS"
+    sync
+}
 
 # run a long job in the background, one at a time
 start_bg() {
@@ -493,6 +503,7 @@ ota_commit() {
         fi
         dst=$rw
     fi
+    keep_slot                                    # half a system in the partition must never be started
     say "commit: writing to $dst"
     n=20; step=$(( (blocks + n - 1) / n )); done_b=0
     while [ $done_b -lt $blocks ]; do
@@ -511,7 +522,7 @@ ota_commit() {
     b=$(dd if="$dst" bs=$bs count=$blocks 2> /dev/null | sha256sum | cut -c1-64)
     [ -n "$rw" ] && dmctl delete f25_system_w > /dev/null 2>&1
     if [ ${#a} = 64 ] && [ "$a" = "$b" ]; then
-        rm -f /metadata/phh/img
+        rm -f "$SLOT_IS" "$SLOT_TRIED"
         sync
         say "commit: done ($a)"
         if [ "${AUTO_REBOOT:-0}" = 1 ]; then
@@ -672,9 +683,9 @@ ota_install() {
     got=$(head -c "$ISIZE" "$dev" | sha256sum | cut -c1-64)
     if [ "$got" != "$ISHA" ]; then ota_fail "slot sha256 mismatch ($got)" "בדיקת ההתקנה נכשלה. אפשר לנסות שוב." "$E"; return 0; fi
     out=$(phh-ota switch-slot 2>&1); say "ota: phh-ota switch-slot: $(echo $out)"
-    if ! [ -s /metadata/phh/img ]; then ota_fail "switch-slot failed" "הפעלת העדכון נכשלה." "$E"; return 0; fi
+    if ! [ -s "$SLOT_IS" ]; then ota_fail "switch-slot failed" "הפעלת העדכון נכשלה." "$E"; return 0; fi
     rm -f "$f"
-    say "ota: update $N installed into $(cat /metadata/phh/img)"
+    say "ota: update $N installed into $(cat "$SLOT_IS")"
     ota_set ready_reboot 100 "עדכון $N הותקן ונבדק. הפעל מחדש פעם אחת: הטלפון יעלה עם המערכת החדשה, ישלים את העדכון לבד (כשתי דקות) ויופעל מחדש לבד."
     notify "עדכון $N מוכן" "הפעל מחדש כדי לעבור למערכת החדשה (אפשר מהגדרות ← הגדרות $PHONE)."
 }
@@ -737,9 +748,9 @@ ota_delta() {
     got=$(dd if="$SLOT" bs=4096 count="$DBLOCKS" 2> /dev/null | sha256sum | cut -c1-64)
     if [ "$got" != "$DSHA" ]; then say "delta: result sha256 differs ($got)"; return 1; fi
     out=$(phh-ota switch-slot 2>&1); say "ota: phh-ota switch-slot: $(echo $out)"
-    [ -s /metadata/phh/img ] || { ota_fail "switch-slot failed" "הפעלת העדכון נכשלה." "העדכון נכשל"; return 2; }
+    [ -s "$SLOT_IS" ] || { ota_fail "switch-slot failed" "הפעלת העדכון נכשלה." "העדכון נכשל"; return 2; }
     rm -f "$x" "$r"
-    say "ota: update $N (delta from $DFROM) installed into $(cat /metadata/phh/img)"
+    say "ota: update $N (delta from $DFROM) installed into $(cat "$SLOT_IS")"
     ota_set ready_reboot 100 "עדכון $N הותקן ונבדק (הורדו רק השינויים). הפעל מחדש פעם אחת: הטלפון יעלה עם המערכת החדשה, ישלים את העדכון לבד (כשתי דקות) ויופעל מחדש לבד."
     notify "עדכון $N מוכן" "הפעל מחדש כדי לעבור למערכת החדשה (אפשר מהגדרות ← הגדרות $PHONE)."
     return 0
@@ -769,8 +780,9 @@ auto_reboot() {
     sync; svc power reboot 2> /dev/null || reboot
 }
 ota_cleanup() {
-    grep -q '^/dev/root-otaphh / ' /proc/mounts && return 0
-    [ -e /metadata/phh/img ] && return 0
+    grep -q '^/dev/root-otaphh / ' "${F25_MOUNTS:-/proc/mounts}" && return 0
+    [ -e "$SLOT_IS" ] && return 0
+    rm -f "$SLOT_TRIED"
     getprop | grep -q 'gsid.mapped_image.system_otaphh.*/dev' && return 0
     ls /data/gsi/phh/system_otaphh_* > /dev/null 2>&1 || return 0
     rm -f /data/gsi/phh/system_otaphh_* /metadata/gsi/phh/system_otaphh_* /metadata/gsi/phh/lp_metadata
@@ -779,6 +791,7 @@ ota_cleanup() {
 
 ota_boot() {
     O_TARGET=$(getprop ro.f25.update)
+    on_slot && keep_slot                          # it came up
     # the early boot service (f25d.sh boot-commit) may already be finishing the update
     if [ -d "$LOCK" ]; then say "update job already running"; return 0; fi
     case "$(ota_phase)" in
@@ -792,7 +805,12 @@ ota_boot() {
     fi
     case "$(ota_phase)" in
         commit_done) ota_set idle 0 "העדכון הושלם ✓ (עדכון $O_TARGET)." ;;
-        ready_reboot) ota_set error 0 "הטלפון הופעל מחדש אבל המערכת החדשה לא נטענה. אפשר לנסות להתקין שוב." ;;
+        ready_reboot)
+            if [ -s "$SLOT_TRIED" ]; then
+                ota_fail "the new system did not start" "המערכת החדשה לא עלתה, ולכן הטלפון חזר לבד לקודמת. שום דבר לא נמחק. אפשר לנסות להתקין שוב." "הטלפון חזר למערכת הקודמת"
+            else
+                ota_set error 0 "הטלפון הופעל מחדש אבל המערכת החדשה לא נטענה. אפשר לנסות להתקין שוב."
+            fi ;;
     esac
     ota_cleanup
 }
