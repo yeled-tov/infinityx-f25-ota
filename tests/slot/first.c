@@ -10,6 +10,7 @@
 #include <sys/mount.h>
 #include <sys/reboot.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
 #include <sys/sysmacros.h>
 #include <unistd.h>
 
@@ -21,6 +22,21 @@ static void say(const char *what, const char *more) {
     if (log_ >= 0 && write(log_, line, n) < 0) {}
 }
 static void must(int r, const char *what) { if (r) { say("FAILED", what); sleep(1); reboot(RB_POWER_OFF); for (;;) pause(); } }
+
+/* the drivers of the disk, which this kernel has beside it. One needs another: they are tried until nothing changes */
+static void drivers(void) {
+    static const char *const names[] = {"virtio", "virtio_ring", "virtio_mmio", "virtio_blk"};
+    int done = 0;
+    for (int round = 0; round < 4; round++)
+        for (int i = 0; i < 4; i++) {
+            char f[40];
+            snprintf(f, sizeof f, "/drivers/%s.ko", names[i]);
+            int fd = open(f, O_RDONLY | O_CLOEXEC);
+            if (fd < 0 || done >> i & 1) continue;
+            if (!syscall(SYS_finit_module, fd, "", 0)) { done |= 1 << i; say("driver", names[i]); }
+            close(fd);
+        }
+}
 
 /* the partition with this name, from what the kernel says about it */
 static void node(const char *name, const char *path) {
@@ -80,6 +96,7 @@ int main(void) {
     mknod("/dev/urandom", S_IFCHR | 0666, makedev(1, 9));
     mknod("/dev/null", S_IFCHR | 0666, makedev(1, 3));
     mknod("/dev/ptmx", S_IFCHR | 0666, makedev(5, 2));
+    drivers();
     for (int i = 0; i < 100 && access("/sys/class/block/vda1", F_OK); i++) usleep(100000);
     node("system_a", "/dev/system.block"); node("metadata", "/dev/names.block"); node("vendor", "/dev/vendor.block");
     must(mount("/dev/system.block", "/system", "ext4", MS_RDONLY, ""), "system");

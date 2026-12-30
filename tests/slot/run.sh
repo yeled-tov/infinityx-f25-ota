@@ -59,7 +59,12 @@ rm -f "$W/new.img" "$W/installed.img"
 # ---- the ramdisk
 mkdir "$W/rd"
 aarch64-linux-gnu-gcc -static -Os -Wall -Werror -o "$W/rd/init" "$HERE/first.c"
-(cd "$W/rd" && echo init | cpio -o -H newc --quiet -R 0:0 > "$W/ramdisk.cpio")
+# the drivers of the disk come from the ramdisk that lies beside the kernel
+mkdir "$W/k"; unzip -q -j "$MAGISKS/31.1.apk" lib/x86_64/libmagiskboot.so -d "$W/k"; chmod 755 "$W/k/libmagiskboot.so"
+"$W/k/libmagiskboot.so" decompress "$(dirname "$KERNEL")/ramdisk.img" "$W/k/cpio" 2> /dev/null || cp "$(dirname "$KERNEL")/ramdisk.img" "$W/k/cpio"
+(cd "$W/k" && cpio -idm --quiet --no-absolute-filenames '*.ko' < cpio; find . -name '*.ko' | tr '\n' ' '; echo
+ mkdir "$W/rd/drivers"; find . -name 'virtio*.ko' -exec cp {} "$W/rd/drivers/" \;) || true
+(cd "$W/rd" && find init drivers | cpio -o -H newc --quiet -R 0:0 > "$W/ramdisk.cpio")
 if [ -n "$magisk" ]; then
     mkdir "$W/m"; unzip -q "$MAGISKS/$magisk.apk" 'lib/*' 'assets/*' -d "$W/m"; cd "$W/m"
     cp lib/x86_64/libmagiskboot.so magiskboot; chmod 755 magiskboot

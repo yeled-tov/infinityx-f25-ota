@@ -14,7 +14,7 @@
         <item name="android:windowLightNavigationBar">false</item>
     </style>
     <!-- the window of one recording -->
-    <style name="Sound" parent="@android:style/Theme.DeviceDefault.Dialog.Alert.DayNight">
+    <style name="Sound" parent="@android:style/Theme.DeviceDefault.Dialog.Alert">
         <item name="android:windowCloseOnTouchOutside">true</item>
         <item name="android:windowMinWidthMinor">90%</item>
         <item name="android:windowMinWidthMajor">60%</item>
