@@ -856,13 +856,15 @@ managed() { blocked filter || { blocked store && owns store; }; }          # wha
 owns() { [ -n "$(named "$1")" ] && dpm list-owners 2> /dev/null | grep -q "$(named "$1")/"; }
 owner() { CLASSPATH=$APP app_process / $PKG.Owner "$@" 2>&1; }      # f25/app: Owner.java
 
-# One that was refused is still being taken from the list of administrators, and until that is over Android does not take it again
+# One that was refused is still being taken from the list of administrators, and until that is over Android does not take it again.
+# The same answer comes when there are accounts that Android has not counted yet: then it is told to count, and says so
 set_owner() {
     asks=0
     while :; do
         out=$(dpm set-device-owner --user 0 "$1" 2>&1)
         case "$out" in *"Can't set package"*) ;; *) return ;; esac
-        asks=$((asks + 1)); [ $asks -ge 30 ] && return; sleep 0.5
+        [ $asks = 0 ] && owner accounts > /dev/null
+        asks=$((asks + 1)); [ $asks -ge 40 ] && return; sleep 0.5
     done
 }
 
@@ -977,7 +979,6 @@ store_install() {
 store_can() { a=$(val admin "$STORE"); [ -n "$a" ] && dumpsys package "$(named store)" 2> /dev/null | grep -qF "${a#*/}"; }
 # and what the installing program of its maker gives it from a computer
 store_manage() {
-    p=$(named store); touch "$OWN/managed"
     manage store || return 1
     store_grant
 }
@@ -1005,9 +1006,11 @@ managers() {
         [ -f "$OWN/filter_first" ] || provisioned
         rm -f "$OWN/switching"
     elif blocked store && [ ! -f "$OWN/filter_first" ]; then
-        if [ ! -f "$OWN/managed" ]; then store_can && store_manage
-        # one that manages since before update 28 gets the rest of what its maker gives it
-        elif [ "$(cat "$OWN/managed")" != 2 ] && owns store; then store_grant; fi
+        # "managed" is 2 once it had the phone and all that its maker gives it: what its maker lets go after that stays free. Until
+        # then every start tries again (a phone from before update 28, or one where Android refused)
+        if [ "$(cat "$OWN/managed" 2> /dev/null)" != 2 ]; then
+            if owns store; then store_grant; elif store_can; then store_manage; fi
+        fi
     fi
     leave
 }
@@ -1210,12 +1213,13 @@ provisioned() { settings put global device_provisioned 1; settings put secure us
 
 # The first questions of a phone are an app of Google. Where it ended without having said so, or could not run at all, Android
 # believes for ever that the phone is new: the home page of its settings then closes by itself, and no page of a filter opens.
-# So when somebody has stood on the home screen for two minutes and nobody asks, the questions are over.
+# So when somebody has stood on the home screen for two minutes and nobody asks, the questions are over. The same goes for the page of
+# the filter: it opens by itself, and waits for somebody to sign in.
 questions() {
-    n=0
+    n=0; a=$(named store); b=$(named filter)
     until [ "$(settings get secure user_setup_complete)" = 1 ]; do
         case "$(dumpsys activity activities 2> /dev/null | grep -m1 -E 'topResumedActivity|mResumedActivity')" in
-            *.launcher3/*|*launcher/*) n=$((n + 1)) ;;
+            *.launcher3/*|*launcher/*|*" ${a:-none}/"*|*" ${b:-none}/"*) n=$((n + 1)) ;;
             *) n=0 ;;
         esac
         [ $n -ge 9 ] && { say "the first questions are not asked by anybody, so they are over"; provisioned; return; }

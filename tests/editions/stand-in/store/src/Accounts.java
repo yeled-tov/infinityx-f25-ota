@@ -15,7 +15,7 @@ public class Accounts extends android.app.Service {
             public Bundle getAuthToken(AccountAuthenticatorResponse r, Account a, String t, Bundle o) { return null; }
             public String getAuthTokenLabel(String t) { return t; }
             public Bundle updateCredentials(AccountAuthenticatorResponse r, Account a, String t, Bundle o) { return null; }
-            public Bundle hasFeatures(AccountAuthenticatorResponse r, Account a, String[] f) { return null; }
+            public Bundle hasFeatures(AccountAuthenticatorResponse r, Account a, String[] f) { Bundle b = new Bundle(); b.putBoolean(android.accounts.AccountManager.KEY_BOOLEAN_RESULT, false); return b; }
         }.getIBinder();
     }
 }

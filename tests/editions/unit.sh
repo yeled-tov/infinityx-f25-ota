@@ -76,6 +76,8 @@ new; : > "$W/calls"; echo 'topResumedActivity=ActivityRecord{1 u0 com.android.la
 F25ED_WAIT=0 ed questions; is "somebody stands on the home screen: the questions are over" "$(cat "$W/set/user_setup_complete" "$W/set/device_provisioned" 2> /dev/null)" 11
 new; : > "$W/calls"; echo 'topResumedActivity=ActivityRecord{1 u0 com.google.android.setupwizard/.WelcomeActivity t5}' > "$W/front"
 F25ED_WAIT=0 timeout 5 $SH "$ED" questions 2> /dev/null; is "while they are asked nobody ends them" "$(cat "$W/set/user_setup_complete" 2> /dev/null)" ""
+printf 'package=a.shop\n' > "$W/store"; new; : > "$W/calls"; echo 'topResumedActivity=ActivityRecord{1 u0 a.shop/.bootact.WelcomeActivity t5}' > "$W/front"
+F25ED_WAIT=0 timeout 20 $SH "$ED" questions 2> /dev/null; is "nor does anybody ask them behind the page of the filter" "$(cat "$W/set/user_setup_complete" 2> /dev/null)" 1; rm -f "$W/store"
 rm -f "$W/front"
 new; : > "$W/calls"; ed language; is "an empty phone begins in Hebrew" "$(speaks)" 1
 new; : > "$W/calls"; touch "$W/sys/packages.xml"; ed language; is "a phone in use keeps its language" "$(speaks)" 0
@@ -431,6 +433,9 @@ is "an older shop manages nothing" "$(cat "$W/owner" 2> /dev/null)$(grep -c 'set
 echo '  a.shop/.Dpm filter 1' > "$W/version"; ed boot
 is "one that brought itself up to date does" "$(cat "$W/owner") $(grep -o 'a.shop/.Guard' "$W/set/enabled_accessibility_services")" "a.shop/.Dpm a.shop/.Guard"
 rm -f "$W/owner"; ed boot; is "but only once: what its maker let go stays free" "$(ls "$W" | grep -cx owner)" 0
+rm -f "$W/sys/f25/managed"; owner "echo \"Can't set package a.shop as device owner.\""; : > "$W/calls"; ed boot
+is "when Android refuses, it is told to count the accounts" "$(ls "$W" | grep -cx owner) $(grep -c 'app_process .*Owner accounts' "$W/calls")" "0 1"
+owner "$takes"; ed boot; is "and the next start tries again" "$(cat "$W/owner")" a.shop/.Dpm
 echo a.shop/.Dpm > "$W/owner"; code $MENU; ed filter-get; ask act=choose want=5
 is "from the shop to the filter" "$(edition) $(cat "$W/owner") $(cat "$W/removed" 2> /dev/null) $(ls "$W" | grep -cx free)$(left)" "5 a.filter/.Admin a.shop 00"
 ed boot; code $MENU; ask act=choose want=6 dealer=77

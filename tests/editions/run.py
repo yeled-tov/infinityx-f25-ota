@@ -392,6 +392,7 @@ def after_reset():
     sh('pm enable --user 0 org.f25.settings/.EditionHome; settings put global device_provisioned 0; settings put secure user_setup_complete 0'); time.sleep(12)
     sh('stop'); time.sleep(3)                            # so that Android does not write again what is taken away
     sh('rm -f /data/system/device_owner_2.xml /data/system/device_policies.xml /data/system/device_policy_state.xml;'
+       'rm -f /data/system_ce/0/accounts_ce.db* /data/system_de/0/accounts_de.db*;'
        'rm -rf /data/app/*/%s-* /data/data/%s /data/user_de/0/%s; touch /data/system/f25/filter_first /data/system/f25/reset;'
        'sync' % (package, package, package))
     before, other = wait_restart()
@@ -527,7 +528,8 @@ def shop_blocks(r, h, icons):
     check('its guard is on, as its own installing program does it', GUARD in sh('settings get secure enabled_accessibility_services'), sh('settings get secure enabled_accessibility_services'))
     check('no safe mode, no second user', {'no_safe_boot', 'no_add_user'} <= r, r)
     check('nothing else is blocked', not r & {'no_install_apps', 'no_install_unknown_sources', 'no_install_unknown_sources_globally', 'no_config_wifi', 'no_uninstall_apps', 'no_modify_accounts'} and set(h[1::2]) <= {'locked'}, (r, h))
-    check('Google Play and the browser are there', all(x in ' '.join(icons) for x in ('com.android.vending', 'com.android.chrome')), icons)
+    # (on this emulator Google Play has no icon in an open phone either)
+    check('Google Play and the browser are there', 'com.android.chrome' in ' '.join(icons) and all(sh('pm path --user 0 ' + x).strip() for x in ('com.android.vending', 'com.google.android.gms')), (icons, h))
     check('KosherPlay has an icon', p in ' '.join(icons), icons)
     # nobody asks the first questions on this emulator: as on a phone whose questions got stuck
     print('the first questions:', sh('settings get secure user_setup_complete').strip())
@@ -629,7 +631,8 @@ def new_number():
         type_number('77')
         shot('k-other-number')
         check('save', tap('שמירה'))
-    # the time of the menu is over (the self-check above ran "boot"): it may not say that the number was saved
+    # the time of the menu is over: it may not say that the number was saved
+    sh('rm -f /data/system/f25/open_menu')
     write()
     check('a menu whose time is over does not save, and says so', until(lambda: find('The time is up. Start again.'), 12) and 'dealer=77' not in sh('cat /data/system/f25/edition'), texts())
     shot('k-too-late')
@@ -820,7 +823,7 @@ VOICES = 'שיחות'
 def recordings():
     """a recorded call is found with the files app, among the recordings, and plays there. The app that records calls is not on this
     emulator, so its folder is made here"""
-    wave_file('t.wav', 60, 440)
+    wave_file('t.wav', 600, 440)
     run('push', 't.wav', '/data/local/tmp/t.wav')
     sh('mkdir -p %s; cp /data/local/tmp/t.wav %s/call-1.wav; chown -R 10999:ext_data_rw /data/media/0/Android/data/com.chiller3.bcr; restorecon -R /data/media/0/Android/data/com.chiller3.bcr' % (CALLS, CALLS))
     check('its folder comes among the recordings', until(lambda: ' /data/media/0/Recordings/' + VOICES + ' ' in sh('cat /proc/mounts'), 90, 3), sh('logcat -d -s f25ed | tail -4; ls -laZ /data/media/0/Recordings; ps -A | grep f25ed'))
@@ -830,7 +833,8 @@ def recordings():
     check('the files app shows the folder of the calls', tap(VOICES, 1), (front(), texts())); time.sleep(3)
     shot('p2-calls')
     check('and the call in it', tap('call-1.wav', 1), texts())
-    check('a tap plays it, in a window of ours', until(lambda: 'SoundActivity' in front(), 15), (front(), texts()))
+    # (the texts of a page that moves cannot be read)
+    check('a tap plays it, in a window of ours', until(lambda: 'SoundActivity' in front(), 15), front())
     playing = lambda: re.search(r'(?m)^.*u/pid:.*state:started', sh('dumpsys audio | grep -A40 "PlaybackActivityMonitor dump time"'))
     check('it is heard', until(playing, 10), sh('dumpsys audio | grep -A30 "PlaybackActivityMonitor dump time"'))
     time.sleep(1); shot('p3-sound')

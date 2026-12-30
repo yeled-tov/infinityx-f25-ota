@@ -22,6 +22,7 @@ import java.util.List;
  *                     edition was chosen, behind the code. Android lets only the manager itself give the phone back, so this
  *                     speaks in its name; first it takes back what the manager had set and Android would keep after it.
  *   setup             Android looks again whether the first questions of the phone are over (user_setup_complete)
+ *   accounts          Android counts the accounts of the phone again. It does that by itself only when one is added, and takes a while
  *
  * The last line says "released", or what is in the way.
  */
@@ -52,7 +53,10 @@ public final class Owner {
         try {
             if (a.length == 2 && "release".equals(a[0])) code = release(a[1]) ? 0 : 1;
             else if (a.length == 1 && "setup".equals(a[0])) {
-                setup();
+                again("forceUpdateUserSetupComplete");
+                code = 0;
+            } else if (a.length == 1 && "accounts".equals(a[0])) {
+                again("calculateHasIncompatibleAccounts");
                 code = 0;
             }
         } catch (Throwable t) {
@@ -67,16 +71,16 @@ public final class Owner {
         return Class.forName("android.app.admin.IDevicePolicyManager$Stub").getMethod("asInterface", Class.forName("android.os.IBinder")).invoke(null, binder);
     }
 
-    private static void setup() throws Exception {
+    private static void again(String what) throws Exception {
         Object p = policy();
         for (Method m : p.getClass().getMethods()) {
-            if (!"forceUpdateUserSetupComplete".equals(m.getName())) continue;
+            if (!what.equals(m.getName())) continue;
             if (m.getParameterTypes().length == 0) m.invoke(p);
             else m.invoke(p, 0);
-            System.out.println("setup");
+            System.out.println(what);
             return;
         }
-        System.out.println("this Android has no forceUpdateUserSetupComplete");
+        System.out.println("this Android has no " + what);
     }
 
     private static boolean release(String name) throws Exception {
