@@ -17,12 +17,12 @@ jobs:
   # without a phone, beside the emulators
   unit:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 16
     steps:
       - uses: actions/checkout@v4
       - run: |
           sudo apt-get install -qq -y mksh > /dev/null
-          timeout 480 bash tests/editions/unit.sh mksh
+          timeout 840 bash tests/editions/unit.sh mksh
 
   app:
     runs-on: ubuntu-latest

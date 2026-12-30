@@ -435,9 +435,8 @@ is "one that brought itself up to date does" "$(cat "$W/owner") $(grep -o 'a.sho
 rm -f "$W/owner"; ed boot; is "but only once: what its maker let go stays free" "$(ls "$W" | grep -cx owner)" 0
 rm -f "$W/sys/f25/managed"; owner "echo \"Can't set package a.shop as device owner.\""; : > "$W/calls"; ed boot
 is "when Android refuses, it is told to count the accounts" "$(ls "$W" | grep -cx owner) $(grep -c 'app_process .*Owner accounts' "$W/calls")" "0 1"
-owner "$takes"; ed boot; is "and the next start tries again" "$(cat "$W/owner")" a.shop/.Dpm
-rm -f "$W/owner" "$W/sys/f25/managed"; owner "echo \"Can't set package a.shop as device owner.\""; ed boot; owner "$takes"; ed late
-is "or some minutes later" "$(cat "$W/owner") $(cat "$W/sys/f25/managed")" "a.shop/.Dpm 2"
+owner "$takes"; ed late; is "some minutes later it tries again" "$(cat "$W/owner") $(cat "$W/sys/f25/managed")" "a.shop/.Dpm 2"
+rm -f "$W/owner" "$W/sys/f25/managed"; ed boot; is "and so does the next start" "$(cat "$W/owner")" a.shop/.Dpm
 rm -f "$W/owner" "$W/sys/f25/managed"; owner "[ -f \"\$UNIT/ready\" ] || { : > \"\$UNIT/ready\"; echo 'java.lang.IllegalStateException: not now'; exit 1; }; $takes"; ed boot
 is "a phone that is not ready for it yet is asked again at once" "$(cat "$W/owner")" a.shop/.Dpm; rm -f "$W/ready"; owner "$takes"
 echo a.shop/.Dpm > "$W/owner"; code $MENU; ed filter-get; ask act=choose want=5
