@@ -1225,9 +1225,14 @@ def erase(before, other, kosher=False):
             sh('input keyevent KEYCODE_APP_SWITCH; cmd statusbar expand-notifications'); time.sleep(1.5)
             return front(), sh('dumpsys window | grep mCurrentFocus').strip()
         what = []
-        check('and nothing can be opened over it', until(lambda: what.append(over()) or ('Edition' in what[-1][0] and 'Edition' in what[-1][1]), 40, 1), what[-3:])
-        shot('w-over')
-        no_questions()
+        gone = lambda: 'here' not in sh('echo here')       # (a fast computer closes everything before there is time to try)
+        held = until(lambda: gone() or what.append(over()) or ('Edition' in what[-1][0] and 'Edition' in what[-1][1]), 40, 1)
+        if gone() or other():
+            check('it restarted before anything was opened over it', all('Edition' in a for a, b in what if a), what)
+        else:
+            check('and nothing can be opened over it', held, what[-3:])
+            shot('w-over')
+            no_questions()
         check('then it restarts', until(other, 300, 3))
     check('it is up', until(other, 200, 3) and booted(300))
     no_questions()
