@@ -66,7 +66,7 @@ static void look(void) {
     int was = -1, end = 0;
     for (int i = 0; i < 2000 && (!end || i < end); i++) {       /* it may begin anew at any moment, so what is new is said at once */
         usleep(200000);
-        int now = !faccessat(names, "phh/img", F_OK, 0) | !faccessat(names, "phh/tried", F_OK, 0) << 1;
+        int now = (faccessat(names, "phh/img", F_OK, 0) ? 0 : 1) + (faccessat(names, "phh/tried", F_OK, 0) ? 0 : 2);
         if (now != was) say(now & 1 ? "img yes" : "img no", now & 2 ? "tried yes" : "tried no");
         was = now;
         int fd = openat(proc, "1/attr/current", O_RDONLY | O_CLOEXEC);
