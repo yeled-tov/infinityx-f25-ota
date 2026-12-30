@@ -152,6 +152,14 @@ if KIND == 'again':     # it lets the phone go, and the next start has to make i
         while time.time() < end and KP + '/' not in sh('dpm list-owners'): time.sleep(2)
         print(sh('logcat -d -s f25ed | grep " I f25ed"').strip()[:1500]); ok = KP + '/' in sh('dpm list-owners'); print('   round', i, 'manager' if ok else 'NOT the manager', flush=True)
         if not ok: bad.append(f'round {i}')
+    # with a code on the screen: the start goes on without waiting for it, and the manager comes when it was typed
+    print('== with a code:', sh(f'CLASSPATH=/system/priv-app/F25Settings/F25Settings.apk app_process / org.f25.settings.Owner release {KP}; rm -f /data/system/f25/managed; locksettings set-pin 1234').strip().split('\n')[-1], flush=True)
+    restart(); time.sleep(20); print('   before the code:', sh('am get-started-user-state 0').strip(), '|', sh('dpm list-owners').strip(), '|', sh('getprop f25.test.booted').strip(), flush=True)
+    if KP + '/' in sh('dpm list-owners'): bad.append('it was the manager before the code: nothing was tried')
+    sh('input keyevent WAKEUP; input keyevent 82'); time.sleep(3); sh('input text 1234; input keyevent 66'); end = time.time() + 60
+    while time.time() < end and KP + '/' not in sh('dpm list-owners'): time.sleep(2)
+    print('   after the code:', sh('am get-started-user-state 0').strip(), '|', sh('dpm list-owners').strip()); print(sh('logcat -d -s f25ed | grep " I f25ed"').strip()[:1500])
+    if KP + '/' not in sh('dpm list-owners'): bad.append('with a code')
     print('trouble:', bad or 'none'); sys.exit(bool(bad))
 print('starts again:'); restart(); time.sleep(60); look('second'); pages('second')
 if KIND == 'old':

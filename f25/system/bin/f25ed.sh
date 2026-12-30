@@ -864,9 +864,9 @@ set_owner() {
     while :; do
         out=$(dpm set-device-owner --user 0 "$1" 2>&1)
         case "$out" in
-            ""|*Success*|*account*|*already*) return ;;
+            ""|*Success*|*account*|*"already set"*|*"already has"*) return ;;
             *"Can't set package"*) [ $asks = 0 ] && owner accounts > /dev/null ;;
-            # anything else is a phone that has just started and is not ready for it: it is asked for ten seconds
+            # anything else is a phone that is not ready for it: it is asked for ten seconds
             *) [ $asks = 0 ] && say "not yet the manager: $out"; asks=$((asks + 1)) ;;
         esac
         asks=$((asks + 1)); [ $asks -ge 40 ] && return; sleep 0.5
@@ -1014,8 +1014,17 @@ store_grant() {
 }
 # after a start. A change of the edition that was cut off in the middle (an empty battery): the old edition holds, so its manager
 # does too. And a shop that brought itself up to date, to a version that can manage the phone, does so from now on.
+# Android takes a manager only when the apps of the phone may read their own files. After a start that is some seconds later, and in
+# a phone with a code on its screen only when somebody typed it: then this waits for it, and the start goes on.
+unlocked() { case "$(am get-started-user-state 0 2> /dev/null)" in BOOTING*|*_LOCKED*|*_UNLOCKING*) false ;; *) true ;; esac; }
+wanted() { [ -f "$OWN/switching" ] || { blocked store && [ ! -f "$OWN/filter_first" ] && [ "$(cat "$OWN/managed" 2> /dev/null)" != 2 ]; }; }
 managers() {
     [ -f "$OWN/asked" ] && { provisioned; owner setup > /dev/null; rm -f "$OWN/asked"; }
+    n=0; while wanted && ! unlocked; do
+        n=$((n + 1)); [ $n -le 20 ] || { [ -n "$F25ED_STAY" ] || setsid sh "$0" managers > /dev/null 2>&1 < /dev/null &
+            say "the manager waits for the code of the screen"; return; }
+        sleep 0.5
+    done
     if [ -f "$OWN/switching" ]; then
         blocked filter && here filter && manage filter
         blocked store && here store && store_can && store_manage
@@ -1288,7 +1297,7 @@ late() {
     [ -f "$OWN/open_apps" ] && ! apps_on && apps_close
     [ -f "$OWN/open_reset" ] && ! opened reset 600 && { rm -f "$OWN/open_reset"; rule no_factory_reset no_reset; }
     [ -f "$OWN/lent" ] && ! allowed && { rm -f "$OWN/filter_get"; take_back; }
-    blocked store && [ ! -f "$OWN/filter_first" ] && [ ! -f "$OWN/switching" ] && store_try
+    [ ! -f "$OWN/switching" ] && wanted && unlocked && store_try
     # and what an app switched on again after the start
     [ "$(edition)" -ge 2 ] && [ -n "$(parts_open)" ] && { parts; say "parts were switched on again; closed"; }
 }
@@ -1514,6 +1523,7 @@ case "$1" in
     filter-get) filter_get "$2" ;;
     check) facts ;;
     late) late ;;
+    managers) until unlocked; do sleep 2; done; managers ;;
     calls) calls ;;
     questions) questions ;;
     is) shift; for i in "$@"; do blocked "$i" && exit 0; done; exit 1 ;;

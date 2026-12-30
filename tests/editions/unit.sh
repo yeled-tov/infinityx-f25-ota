@@ -26,6 +26,8 @@ case "$1 $2" in
 esac
 exit 0
 E
+# (the file "locked": nobody typed the code of the screen yet)
+printf '#!/bin/sh\n[ "$1" = get-started-user-state ] && { cat "$UNIT/locked" 2> /dev/null || echo RUNNING_UNLOCKED; exit 0; }\necho "am $*" >> "$UNIT/calls"\n' > "$W/bin/am"
 # Android is up at once
 printf '#!/bin/sh\n[ "$1" = sys.boot_completed ] && echo 1\n[ "$1" = debug.f25.back ] && cat "$UNIT/back" 2> /dev/null\nexit 0\n' > "$W/bin/getprop"
 # what is switched off is listed as Android lists it
@@ -437,6 +439,9 @@ rm -f "$W/sys/f25/managed"; owner "echo \"Can't set package a.shop as device own
 is "when Android refuses, it is told to count the accounts" "$(ls "$W" | grep -cx owner) $(grep -c 'app_process .*Owner accounts' "$W/calls")" "0 1"
 owner "$takes"; ed late; is "some minutes later it tries again" "$(cat "$W/owner") $(cat "$W/sys/f25/managed")" "a.shop/.Dpm 2"
 rm -f "$W/owner" "$W/sys/f25/managed"; ed boot; is "and so does the next start" "$(cat "$W/owner")" a.shop/.Dpm
+rm -f "$W/owner" "$W/sys/f25/managed"; echo RUNNING_LOCKED > "$W/locked"; : > "$W/calls"; ed boot
+is "a phone with a code on its screen starts without a manager" "$(ls "$W" | grep -cx owner) $(grep -c 'set-device-owner' "$W/calls")" "0 0"
+rm -f "$W/locked"; ed managers; is "and gets it when the code was typed" "$(cat "$W/owner")" a.shop/.Dpm
 rm -f "$W/owner" "$W/sys/f25/managed"; owner "[ -f \"\$UNIT/ready\" ] || { : > \"\$UNIT/ready\"; echo 'java.lang.IllegalStateException: not now'; exit 1; }; $takes"; ed boot
 is "a phone that is not ready for it yet is asked again at once" "$(cat "$W/owner")" a.shop/.Dpm; rm -f "$W/ready"; owner "$takes"
 echo a.shop/.Dpm > "$W/owner"; code $MENU; ed filter-get; ask act=choose want=5
