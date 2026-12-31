@@ -3,7 +3,6 @@
 #   - without what that phone cannot use (f21/remove.txt), and smaller, because its "super" partition is
 #   - the settings app calls itself "F21" (built with F25_PHONE=F21)
 #   - features the vendor declares by mistake are taken back (f21/features.xml; on the newer phone fewer, f21/f21red.rc)
-#   - face unlock only on a phone that has a camera on the front (f21/f21face.sh)
 #   - the system's network program is one that this phone's kernel can work with (scripts/patch_bpf.py, f21/f21net.sh)
 #   - the star, the green key and OK of its keypad are known (scripts/f21_keys.py)
 #   - the home screen has four rows and the clock on it is as high as one of them (scripts/f21_launcher.py)
@@ -57,17 +56,6 @@ done
 echo "$HERE/../f21/features.xml /system/etc/permissions/f21-features.xml 0644" >> "$L"
 echo "$HERE/../f21/features-red.xml /system/etc/f21/features-red.xml 0644" >> "$L"
 echo "$HERE/../f21/f21red.rc /system/etc/init/f21red.rc 0644" >> "$L"
-# face unlock, for phones with a camera on the front: its two overlays go into one folder, which can be covered like that of the app
-for A in FaceUnlockOverlay FaceUnlock__infinity_gsi__auto_generated_rro_product; do
-    debugfs -R "dump /system/product/overlay/$A.apk $NET/$A.apk" "$IN" > /dev/null 2>&1
-    [ -s "$NET/$A.apk" ] || { echo "::error::F21: $A.apk is not in the image, face unlock would not work"; exit 1; }
-    echo "$NET/$A.apk /system/product/overlay/FaceUnlock/$A.apk 0644" >> "$L"
-done
-echo "nothing" > "$NET/nothing"
-echo "$NET/nothing /system/etc/f21/none/nothing 0644" >> "$L"
-echo "$HERE/../f21/features-front.xml /system/etc/f21/features-front.xml 0644" >> "$L"
-echo "$HERE/../f21/f21face.sh /system/bin/f21face.sh 0755" >> "$L"
-echo "$HERE/../f21/f21face.rc /system/etc/init/f21face.rc 0644" >> "$L"
 echo "$NET/netd.o /system/etc/f21/netd.o 0644" >> "$L"
 echo "$NET/netd.o.sha256 /system/etc/f21/netd.o.sha256 0644" >> "$L"
 echo "$NET/mtk-kpd.kl /system/usr/keylayout/mtk-kpd.kl 0644" >> "$L"

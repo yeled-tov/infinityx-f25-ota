@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- In place of f21-features.xml on an older Qin F21 Pro that does have a camera on the front, see f21face.sh. -->
-<permissions>
-    <unavailable-feature name="android.hardware.sensor.accelerometer" />
-    <unavailable-feature name="android.hardware.sensor.compass" />
-    <unavailable-feature name="android.hardware.consumerir" />
-</permissions>

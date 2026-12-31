@@ -6,10 +6,6 @@
 /system/system_ext/apex/com.android.vndk.v32.apex
 /system/system_ext/apex/com.android.vndk.v33.apex
 /system/system_ext/apex/com.android.vndk.v34.apex
-# The settings of face unlock: scripts/make_f21.sh puts them back into a folder of their own, so that a phone without a camera on the
-# front can do without them (f21face.sh)
-/system/product/overlay/FaceUnlockOverlay.apk
-/system/product/overlay/FaceUnlock__infinity_gsi__auto_generated_rro_product.apk
 # Chinese, Japanese and Korean for the keyboard, which fetches a language by itself when somebody adds it
 /system/product/usr/share/ime/google/d3_lms
 # A tool of Android's developers that no page leads to
